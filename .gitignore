@@ -1,0 +1,45 @@
+# Project-local SDKs, package caches and Flutter build output
+/.tooling/
+**/.dart_tool/
+**/.gradle/
+**/.kotlin/
+**/build/
+*.apk
+*.aab
+*.idsig
+**/.flutter-plugins*
+**/local.properties
+
+# Developer configuration and Android signing credentials
+.env
+.env.*
+!.env.example
+*.env
+*.local.json
+key.properties
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+service-account*.json
+google-services.json
+
+# Local financial data, including SQLite journals
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+
+# Machine-specific IDE state and temporary files
+.idea/
+*.iml
+.vscode/*.local.json
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+~$*

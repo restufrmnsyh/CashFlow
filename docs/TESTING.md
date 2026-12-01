@@ -1,0 +1,105 @@
+# Testing specification
+
+These are **future implementation requirements**, not executed Flutter/database/auth tests. Current Phase 5 native inspection and screenshot evidence is in [DESIGN_FREEZE](DESIGN_FREEZE.md) and [audit.json](../design/exports/audit.json). Use dependency-injected clocks/IDs, disposable databases, owned staging accounts and deterministic fixtures. Never run destructive tests on production records.
+
+## Financial unit cases
+
+| Scenario | Expected result |
+|---|---|
+| Every numerical vector in BUSINESS_RULES | Exact integer result, no floating point |
+| Valid grouped IDR, ungrouped digits, optional Rp | Same integer; formatting round-trip preserves value |
+| Empty required amount, 0, decimal, exponent, malformed grouping, max+1 | Typed validation error; no mutation |
+| Largest allowed values / cumulative aggregate cap | Safe exact result or deliberate range error, no overflow |
+| Income/expense, opening balances | Correct wallet change; opening excluded from income |
+| Transfer with/without fee | Principal cancels across total; fee deducted once and counted once |
+| Same wallet, foreign owner, archived new choice | Rejected before commit |
+| Negative transfer consent then amount/balance changes | Old consent invalid; require new review |
+| Expense amount/wallet/category/date edit | Reverse old effect, apply new; both month totals correct |
+| Delete expense/transfer in repository | Full reversal; transfer fee reversed too; no orphan leg |
+| Archive funded wallet/category | History and overall money remain; active choices hide it |
+| Initial balance correction | Not income; changes derived balance by exact delta |
+| 79.999%, 80%, 99.999%, 100%, >100% budget | Threshold based on exact ratio, not rounded display |
+| Unbudgeted fee | Total expense includes fee, assigned category budgets do not absorb it |
+| Safe allowance remainder, deficit, zero/negative days | Floor; never divide by zero; visible reason/state |
+| Jakarta midnight/month/year/leap-day, device timezone change | Accounting dates stay Jakarta; correct calendar-day difference |
+| Selected wallet archived / all selections gone | Exclusion notice; unconfigured if none eligible |
+
+Use the reconciled October/November fixture from BUSINESS_RULES. A visible recent row is a subset of its aggregate, not an extra seed. Keep fee-bearing transfer scenarios separate from the frozen baseline.
+
+## Drift, repository and migration cases
+
+| Scenario | Expected result |
+|---|---|
+| Insert every domain root and valid same-owner FK | Round-trip preserves integer/UUID/date values |
+| Cross-owner FK, invalid enum, invalid date, missing parent | Database/DAO rejects; no outbox |
+| Two active budgets for same category/month | Unique constraint fails; deleted old limit permits new UUID |
+| Exception after domain write but before outbox | Rollback restores both; observers see no partial state |
+| Exception during transfer/config child mutation | No half transfer or partial wallet membership |
+| Reactive observer during transaction | Emits committed coherent snapshot only |
+| Double Save with same operation UUID | One entity effect; duplicate returns prior result or safe dedup |
+| Stale local revision edit | Reject; preserve newer local data |
+| App process death then file reopen | Committed rows and pending operations remain |
+| Migration from each supported schema fixture | IDs, money, owners, pending/conflict metadata unchanged |
+| Migration failure / disk full / DB open failure | No silent reset; draft retained and recovery guidance |
+| Derived balances vs independent movement sum | Identical across edits, deletes and archives |
+
+Use both in-memory and file-backed databases; in-memory tests cannot establish crash/reopen durability. Check foreign_keys/integrity after migrations. Repository fakes may test presentation contracts, but financial atomicity requires actual Drift/SQLite tests.
+
+## Widget and navigation cases
+
+Compare both semantic modes to native references at 390 × 844. Assert visible Indonesian labels, amount formatting, 48 targets, accessible names and useful errors, not only pixel similarity. Include empty/loading/error/offline/success and disabled submission. Test 360-pixel width, long wallet/category names, max amounts, 200% text, keyboard insets and reachable submit controls.
+
+Verify four independent branch stacks with five visual items; centered Tambah opens and dismisses Quick Add over each branch; active tab remains selected. Test cancel/save/delete return destinations, dirty form pop guard, edit prefill, hidden balance semantics, category/wallet/date filters, missing entity and invalid parameters, owner-scoped deep links, auth/onboarding completion and logout reset. Back cannot revisit a previous account. Physical gesture/predictive Back still needs device testing.
+
+## Authentication and account isolation
+
+Use staging provider accounts, not mocked success alone. Register -> receive/verify email -> onboarding -> wallet -> Home. Invalid, expired and reused code/link must fail safely. Recovery context must permit password reset without bypassing normal guards. Wrong password and auth outage retain appropriate input and offer recovery/retry. Never log password or tokens. Password change must require provider-supported recent authentication where applicable.
+
+Returning initialized owner can read/write locally offline. Fresh installation cannot fake login offline. Expired/revoked token pauses sync and preserves outbox. Google cancellation/provider error returns to a usable auth screen if Google is implemented; otherwise no dead release CTA.
+
+Test UID A -> logout -> UID B with A's unsent edits and an in-flight request. B must see none of A's profile, wallet names, amounts, filters, cached widgets, files or pending counts. A's delayed response cannot mutate B's store. Reauthenticating A restores A's pending work. Check direct REST SELECT/DML, crafted UUIDs and RPC owner/parent tampering: all cross-owner access denied. RLS alone must not be assumed to secure a privileged RPC.
+
+## Synchronization and conflict cases
+
+| Fault / interleaving | Expected result |
+|---|---|
+| Same sealed operation delivered 2+ times | Same receipt, one mutation/version/journal entry |
+| Same operation ID, changed payload/hash | Reject ID reuse; do not apply new content |
+| Server commits but response is lost | Retry returns accepted receipt; no second payment |
+| Server crashes before commit | No domain/journal/receipt partial state |
+| Worker dies with sending lease | Restart retries same sealed envelope after lease expiry |
+| New local edit while previous operation sends | Ack updates shadow/version; newer local value remains; successor waits |
+| Parent wallet/category operation still pending | Dependent financial operation waits; no orphan remote FK |
+| Writer A locks user counter and pauses, B attempts commit | B cannot allocate later sequence until A commits/rolls back |
+| Pull while A uncommitted, then after A/B commit | No missed lower sequence; all accepted snapshots eventually arrive |
+| Pull batch fails at record N | Entire local batch and checkpoint roll back |
+| First bootstrap interrupted | Resume at durable cursor; initialized stays false until high-water reached |
+| Existing account first login on new device | Cloud history loads before onboarding decision; no duplicate first wallet |
+| Two devices edit same base version | One accepted, other conflict with both versions preserved |
+| Two UUID budgets for same owner/category/month | Structural conflict, no hidden overwrite |
+| Resolve uniqueness conflict with dependent local records | Target existing entity ID explicitly; retain/remap dependencies atomically; never rewrite a sealed envelope |
+| Edit vs tombstone | Conflict; no implicit resurrection |
+| Pick device version, server changes again | New version conflict; no silent force overwrite |
+| Pick cloud version, local draft changes during resolution | Stale resolution rejected; newer local changes retained |
+| Pick cloud version and acknowledgement lost | Idempotent resolution receipt; apply only reviewed chain |
+| Offline/retry/backoff/auth-expired/429/5xx | Correct durable state; pending data preserved; no false synced label |
+| Journal/receipt retention | No pruning in MVP; arbitrarily delayed retry remains deduplicated |
+| Owner changes during request | Response discarded from new owner's context |
+
+Run integration cases against real PostgreSQL transactions with two independent clients and synchronization barriers. Unit mocks cannot demonstrate the commit-order cursor guarantee or RLS. Test statement-level privileges, RPC auth checks and same-owner FKs together. Simulate failed conflict resolution and restart while a resolution is pending. Include a malicious request trying to call privileged helpers directly.
+
+## Manual Android acceptance record
+
+Record device model, Android version, app commit/build, text scale, theme, date/timezone, network condition and observed result. Required journeys:
+
+1. Fresh install and real email auth/onboarding; keyboard never covers the final action.
+2. Record income, expense and fee transfer in airplane mode; force stop/reopen; totals and pending count survive.
+3. Edit/delete with Cancel and Confirm; inspect affected wallets and months.
+4. Navigate each tab, Quick Add close/drag/Back, long lists and horizontal wallet scrolling.
+5. Use TalkBack traversal, meaningful icon labels, error announcements and selected-tab semantics; test large fonts and landscape.
+6. Switch both themes, reduced animations and system bars; inspect focus/contrast on device.
+7. Reconnect, lose connection mid-send, retry, compare with a second device and resolve a conflict if cloud is enabled.
+8. Logout with pending work, switch accounts, reauthenticate original owner; verify isolation and retained edits.
+9. Install upgrade over seeded prior schema; verify history and pending work, then build/install signed release candidate.
+
+Run formatting, analysis, widget tests and the Android debug build from `mobile/`. M0 added the executable startup test in `test/widget_test.dart` and verified the app on an Android emulator. Financial, auth, sync and physical-device scenarios above belong to their implementation milestones. [Run commands](../README.md#android-development) · [Executed M0 checks](TASKS.md)

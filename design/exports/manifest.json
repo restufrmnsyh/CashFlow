@@ -1,0 +1,2535 @@
+{
+  "source": "design/CashFlow.figcraft",
+  "date": "2026-11-26",
+  "png": [
+    {
+      "node": 11,
+      "name": "Tombol",
+      "theme": "Light",
+      "path": "design/exports/components/light/11-tombol.png",
+      "width": 396.0,
+      "height": 88.0
+    },
+    {
+      "node": 12,
+      "name": "Kolom / Teks",
+      "theme": "Light",
+      "path": "design/exports/components/light/12-kolom-teks.png",
+      "width": 350.0,
+      "height": 48.0
+    },
+    {
+      "node": 16,
+      "name": "Kolom / Nominal",
+      "theme": "Light",
+      "path": "design/exports/components/light/16-kolom-nominal.png",
+      "width": 350.0,
+      "height": 56.0
+    },
+    {
+      "node": 19,
+      "name": "Filter / Pilihan",
+      "theme": "Light",
+      "path": "design/exports/components/light/19-filter-pilihan.png",
+      "width": 108.0,
+      "height": 48.0
+    },
+    {
+      "node": 24,
+      "name": "Status / Lokal",
+      "theme": "Light",
+      "path": "design/exports/components/light/24-status-lokal.png",
+      "width": 82.0,
+      "height": 28.0
+    },
+    {
+      "node": 37,
+      "name": "Ikon kategori",
+      "theme": "Light",
+      "path": "design/exports/components/light/37-ikon-kategori.png",
+      "width": 340.0,
+      "height": 80.0
+    },
+    {
+      "node": 68,
+      "name": "Transaksi",
+      "theme": "Light",
+      "path": "design/exports/components/light/68-transaksi.png",
+      "width": 390.0,
+      "height": 408.0
+    },
+    {
+      "node": 84,
+      "name": "Kartu dompet",
+      "theme": "Light",
+      "path": "design/exports/components/light/84-kartu-dompet.png",
+      "width": 408.0,
+      "height": 120.0
+    },
+    {
+      "node": 85,
+      "name": "Kartu / Saldo",
+      "theme": "Light",
+      "path": "design/exports/components/light/85-kartu-saldo.png",
+      "width": 350.0,
+      "height": 176.0
+    },
+    {
+      "node": 122,
+      "name": "Progres anggaran",
+      "theme": "Light",
+      "path": "design/exports/components/light/122-progres-anggaran.png",
+      "width": 390.0,
+      "height": 312.0
+    },
+    {
+      "node": 123,
+      "name": "Bilah aplikasi",
+      "theme": "Light",
+      "path": "design/exports/components/light/123-bilah-aplikasi.png",
+      "width": 350.0,
+      "height": 56.0
+    },
+    {
+      "node": 126,
+      "name": "Android / Status",
+      "theme": "Light",
+      "path": "design/exports/components/light/126-android-status.png",
+      "width": 390.0,
+      "height": 28.0
+    },
+    {
+      "node": 216,
+      "name": "Navigasi bawah",
+      "theme": "Light",
+      "path": "design/exports/components/light/216-navigasi-bawah.png",
+      "width": 430.0,
+      "height": 494.0
+    },
+    {
+      "node": 217,
+      "name": "Lembar / Tambah cepat",
+      "theme": "Light",
+      "path": "design/exports/components/light/217-lembar-tambah-cepat.png",
+      "width": 390.0,
+      "height": 320.0
+    },
+    {
+      "node": 244,
+      "name": "Dialog / Konfirmasi",
+      "theme": "Light",
+      "path": "design/exports/components/light/244-dialog-konfirmasi.png",
+      "width": 350.0,
+      "height": 188.0
+    },
+    {
+      "node": 1214,
+      "name": "Kolom teks",
+      "theme": "Light",
+      "path": "design/exports/components/light/1214-kolom-teks.png",
+      "width": 390.0,
+      "height": 308.0
+    },
+    {
+      "node": 1241,
+      "name": "Navigasi / Kembali",
+      "theme": "Light",
+      "path": "design/exports/components/light/1241-navigasi-kembali.png",
+      "width": 48.0,
+      "height": 48.0
+    },
+    {
+      "node": 1243,
+      "name": "Tombol / Tautan",
+      "theme": "Light",
+      "path": "design/exports/components/light/1243-tombol-tautan.png",
+      "width": 190.0,
+      "height": 48.0
+    },
+    {
+      "node": 1245,
+      "name": "Tombol / Google",
+      "theme": "Light",
+      "path": "design/exports/components/light/1245-tombol-google.png",
+      "width": 350.0,
+      "height": 52.0
+    },
+    {
+      "node": 1247,
+      "name": "Pemisah metode",
+      "theme": "Light",
+      "path": "design/exports/components/light/1247-pemisah-metode.png",
+      "width": 350.0,
+      "height": 20.0
+    },
+    {
+      "node": 2449,
+      "name": "Keadaan konten",
+      "theme": "Light",
+      "path": "design/exports/components/light/2449-keadaan-konten.png",
+      "width": 390.0,
+      "height": 644.0
+    },
+    {
+      "node": 2450,
+      "name": "Memuat / kerangka",
+      "theme": "Light",
+      "path": "design/exports/components/light/2450-memuat-kerangka.png",
+      "width": 350.0,
+      "height": 80.0
+    },
+    {
+      "node": 2454,
+      "name": "Validasi",
+      "theme": "Light",
+      "path": "design/exports/components/light/2454-validasi.png",
+      "width": 350.0,
+      "height": 52.0
+    },
+    {
+      "node": 2458,
+      "name": "Pemberitahuan luring",
+      "theme": "Light",
+      "path": "design/exports/components/light/2458-pemberitahuan-luring.png",
+      "width": 350.0,
+      "height": 52.0
+    },
+    {
+      "node": 2462,
+      "name": "Notifikasi berhasil",
+      "theme": "Light",
+      "path": "design/exports/components/light/2462-notifikasi-berhasil.png",
+      "width": 350.0,
+      "height": 52.0
+    },
+    {
+      "node": 2466,
+      "name": "Saldo / Tersembunyi",
+      "theme": "Light",
+      "path": "design/exports/components/light/2466-saldo-tersembunyi.png",
+      "width": 350.0,
+      "height": 176.0
+    },
+    {
+      "node": 2480,
+      "name": "Dialog / Perubahan belum disimpan",
+      "theme": "Light",
+      "path": "design/exports/components/light/2480-dialog-perubahan-belum-disimpan.png",
+      "width": 350.0,
+      "height": 220.0
+    },
+    {
+      "node": 2812,
+      "name": "Pemilih tanggal / Bulanan",
+      "theme": "Light",
+      "path": "design/exports/components/light/2812-pemilih-tanggal-bulanan.png",
+      "width": 350.0,
+      "height": 330.0
+    },
+    {
+      "node": 3037,
+      "name": "Filter / Transaksi",
+      "theme": "Light",
+      "path": "design/exports/components/light/3037-filter-transaksi.png",
+      "width": 350.0,
+      "height": 282.0
+    },
+    {
+      "node": 4501,
+      "name": "Simbol dompet dan kategori",
+      "theme": "Light",
+      "path": "design/exports/components/light/4501-simbol-dompet-dan-kategori.png",
+      "width": 472.0,
+      "height": 88.0
+    },
+    {
+      "node": 4506,
+      "name": "Warna ikon",
+      "theme": "Light",
+      "path": "design/exports/components/light/4506-warna-ikon.png",
+      "width": 298.0,
+      "height": 88.0
+    },
+    {
+      "node": 251,
+      "name": "Beranda",
+      "theme": "Light",
+      "path": "design/exports/main/light/251-beranda.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 282,
+      "name": "Anggaran",
+      "theme": "Light",
+      "path": "design/exports/main/light/282-anggaran.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 313,
+      "name": "Aktivitas",
+      "theme": "Light",
+      "path": "design/exports/main/light/313-aktivitas.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 344,
+      "name": "Pengaturan",
+      "theme": "Light",
+      "path": "design/exports/main/light/344-pengaturan.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1107,
+      "name": "Tambah cepat",
+      "theme": "Light",
+      "path": "design/exports/main/light/1107-tambah-cepat.png",
+      "width": 390.0,
+      "height": 320.0
+    },
+    {
+      "node": 1135,
+      "name": "Konfirmasi keluar",
+      "theme": "Light",
+      "path": "design/exports/main/light/1135-konfirmasi-keluar.png",
+      "width": 350.0,
+      "height": 188.0
+    },
+    {
+      "node": 1143,
+      "name": "Pilihan tampilan",
+      "theme": "Light",
+      "path": "design/exports/main/light/1143-pilihan-tampilan.png",
+      "width": 390.0,
+      "height": 232.0
+    },
+    {
+      "node": 1221,
+      "name": "Batas harian",
+      "theme": "Light",
+      "path": "design/exports/main/light/1221-batas-harian.png",
+      "width": 390.0,
+      "height": 320.0
+    },
+    {
+      "node": 1252,
+      "name": "Splash",
+      "theme": "Light",
+      "path": "design/exports/authentication/light/1252-splash.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1254,
+      "name": "Selamat datang",
+      "theme": "Light",
+      "path": "design/exports/authentication/light/1254-selamat-datang.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1262,
+      "name": "Masuk",
+      "theme": "Light",
+      "path": "design/exports/authentication/light/1262-masuk.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1270,
+      "name": "Daftar",
+      "theme": "Light",
+      "path": "design/exports/authentication/light/1270-daftar.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1278,
+      "name": "Verifikasi email",
+      "theme": "Light",
+      "path": "design/exports/authentication/light/1278-verifikasi-email.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1286,
+      "name": "Lupa kata sandi",
+      "theme": "Light",
+      "path": "design/exports/authentication/light/1286-lupa-kata-sandi.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1294,
+      "name": "Atur ulang kata sandi",
+      "theme": "Light",
+      "path": "design/exports/authentication/light/1294-atur-ulang-kata-sandi.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1302,
+      "name": "Masuk • kolom kosong",
+      "theme": "Light",
+      "path": "design/exports/authentication/light/1302-masuk-kolom-kosong.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1310,
+      "name": "Masuk • email tidak valid",
+      "theme": "Light",
+      "path": "design/exports/authentication/light/1310-masuk-email-tidak-valid.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1318,
+      "name": "Masuk • kata sandi salah",
+      "theme": "Light",
+      "path": "design/exports/authentication/light/1318-masuk-kata-sandi-salah.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1326,
+      "name": "Masuk • memproses",
+      "theme": "Light",
+      "path": "design/exports/authentication/light/1326-masuk-memproses.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1334,
+      "name": "Masuk • autentikasi gagal",
+      "theme": "Light",
+      "path": "design/exports/authentication/light/1334-masuk-autentikasi-gagal.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1342,
+      "name": "Masuk • tanpa internet",
+      "theme": "Light",
+      "path": "design/exports/authentication/light/1342-masuk-tanpa-internet.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1350,
+      "name": "Pendaftaran berhasil",
+      "theme": "Light",
+      "path": "design/exports/authentication/light/1350-pendaftaran-berhasil.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1358,
+      "name": "Kode pemulihan terkirim",
+      "theme": "Light",
+      "path": "design/exports/authentication/light/1358-kode-pemulihan-terkirim.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1366,
+      "name": "Kata sandi diperbarui",
+      "theme": "Light",
+      "path": "design/exports/authentication/light/1366-kata-sandi-diperbarui.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1374,
+      "name": "Daftar • kolom kosong",
+      "theme": "Light",
+      "path": "design/exports/authentication/light/1374-daftar-kolom-kosong.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1382,
+      "name": "Verifikasi • kode kosong",
+      "theme": "Light",
+      "path": "design/exports/authentication/light/1382-verifikasi-kode-kosong.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1390,
+      "name": "Pemulihan • kolom kosong",
+      "theme": "Light",
+      "path": "design/exports/authentication/light/1390-pemulihan-kolom-kosong.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1398,
+      "name": "Atur ulang • kolom kosong",
+      "theme": "Light",
+      "path": "design/exports/authentication/light/1398-atur-ulang-kolom-kosong.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1454,
+      "name": "Google • pilih akun tersimpan",
+      "theme": "Light",
+      "path": "design/exports/authentication/light/1454-google-pilih-akun-tersimpan.png",
+      "width": 390.0,
+      "height": 296.0
+    },
+    {
+      "node": 1455,
+      "name": "Google • pilih akun baru",
+      "theme": "Light",
+      "path": "design/exports/authentication/light/1455-google-pilih-akun-baru.png",
+      "width": 390.0,
+      "height": 296.0
+    },
+    {
+      "node": 1829,
+      "name": "Kode dikirim ulang",
+      "theme": "Light",
+      "path": "design/exports/authentication/light/1829-kode-dikirim-ulang.png",
+      "width": 350.0,
+      "height": 180.0
+    },
+    {
+      "node": 1834,
+      "name": "Kode dikirim ulang",
+      "theme": "Light",
+      "path": "design/exports/authentication/light/1834-kode-dikirim-ulang.png",
+      "width": 350.0,
+      "height": 180.0
+    },
+    {
+      "node": 1968,
+      "name": "Masuk • kata sandi terlihat",
+      "theme": "Light",
+      "path": "design/exports/authentication/light/1968-masuk-kata-sandi-terlihat.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 4626,
+      "name": "Splash · sesi tersimpan",
+      "theme": "Light",
+      "path": "design/exports/authentication/light/4626-splash-sesi-tersimpan.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1061,
+      "name": "Tambah cepat",
+      "theme": "Light",
+      "path": "design/exports/pickers/light/1061-tambah-cepat.png",
+      "width": 390.0,
+      "height": 320.0
+    },
+    {
+      "node": 1089,
+      "name": "Konfirmasi keluar",
+      "theme": "Light",
+      "path": "design/exports/pickers/light/1089-konfirmasi-keluar.png",
+      "width": 350.0,
+      "height": 188.0
+    },
+    {
+      "node": 1097,
+      "name": "Pilihan tampilan",
+      "theme": "Light",
+      "path": "design/exports/pickers/light/1097-pilihan-tampilan.png",
+      "width": 390.0,
+      "height": 232.0
+    },
+    {
+      "node": 2009,
+      "name": "Tambah pengeluaran",
+      "theme": "Light",
+      "path": "design/exports/transactions/light/2009-tambah-pengeluaran.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2017,
+      "name": "Tambah pemasukan",
+      "theme": "Light",
+      "path": "design/exports/transactions/light/2017-tambah-pemasukan.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2025,
+      "name": "Detail transaksi",
+      "theme": "Light",
+      "path": "design/exports/transactions/light/2025-detail-transaksi.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2033,
+      "name": "Edit transaksi",
+      "theme": "Light",
+      "path": "design/exports/transactions/light/2033-edit-transaksi.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2041,
+      "name": "Hapus transaksi",
+      "theme": "Light",
+      "path": "design/exports/transactions/light/2041-hapus-transaksi.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2049,
+      "name": "Data transaksi belum lengkap",
+      "theme": "Light",
+      "path": "design/exports/transactions/light/2049-data-transaksi-belum-lengkap.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2057,
+      "name": "Nominal tidak valid",
+      "theme": "Light",
+      "path": "design/exports/transactions/light/2057-nominal-tidak-valid.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 3080,
+      "name": "Riwayat setelah dihapus",
+      "theme": "Light",
+      "path": "design/exports/transactions/light/3080-riwayat-setelah-dihapus.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 3088,
+      "name": "Hasil filter aktivitas",
+      "theme": "Light",
+      "path": "design/exports/transactions/light/3088-hasil-filter-aktivitas.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2066,
+      "name": "Daftar dompet",
+      "theme": "Light",
+      "path": "design/exports/wallets/light/2066-daftar-dompet.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2074,
+      "name": "Tambah dompet",
+      "theme": "Light",
+      "path": "design/exports/wallets/light/2074-tambah-dompet.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2082,
+      "name": "Detail dompet",
+      "theme": "Light",
+      "path": "design/exports/wallets/light/2082-detail-dompet.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2090,
+      "name": "Edit dompet",
+      "theme": "Light",
+      "path": "design/exports/wallets/light/2090-edit-dompet.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2098,
+      "name": "Arsipkan dompet",
+      "theme": "Light",
+      "path": "design/exports/wallets/light/2098-arsipkan-dompet.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2106,
+      "name": "Dompet setelah diarsipkan",
+      "theme": "Light",
+      "path": "design/exports/wallets/light/2106-dompet-setelah-diarsipkan.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2115,
+      "name": "Transfer antardompet",
+      "theme": "Light",
+      "path": "design/exports/transfers/light/2115-transfer-antardompet.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2123,
+      "name": "Konfirmasi transfer",
+      "theme": "Light",
+      "path": "design/exports/transfers/light/2123-konfirmasi-transfer.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2131,
+      "name": "Detail transfer",
+      "theme": "Light",
+      "path": "design/exports/transfers/light/2131-detail-transfer.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2139,
+      "name": "Dompet harus berbeda",
+      "theme": "Light",
+      "path": "design/exports/transfers/light/2139-dompet-harus-berbeda.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2147,
+      "name": "Konfirmasi saldo negatif",
+      "theme": "Light",
+      "path": "design/exports/transfers/light/2147-konfirmasi-saldo-negatif.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 4630,
+      "name": "Transfer tersimpan",
+      "theme": "Light",
+      "path": "design/exports/transfers/light/4630-transfer-tersimpan.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2156,
+      "name": "Kelola anggaran",
+      "theme": "Light",
+      "path": "design/exports/budgets/light/2156-kelola-anggaran.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2164,
+      "name": "Tambah anggaran",
+      "theme": "Light",
+      "path": "design/exports/budgets/light/2164-tambah-anggaran.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2172,
+      "name": "Edit anggaran",
+      "theme": "Light",
+      "path": "design/exports/budgets/light/2172-edit-anggaran.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2180,
+      "name": "Detail anggaran kategori",
+      "theme": "Light",
+      "path": "design/exports/budgets/light/2180-detail-anggaran-kategori.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2188,
+      "name": "Hapus anggaran",
+      "theme": "Light",
+      "path": "design/exports/budgets/light/2188-hapus-anggaran.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2196,
+      "name": "Anggaran sudah ada",
+      "theme": "Light",
+      "path": "design/exports/budgets/light/2196-anggaran-sudah-ada.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2204,
+      "name": "Batas anggaran tercapai",
+      "theme": "Light",
+      "path": "design/exports/budgets/light/2204-batas-anggaran-tercapai.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2212,
+      "name": "Anggaran setelah dihapus",
+      "theme": "Light",
+      "path": "design/exports/budgets/light/2212-anggaran-setelah-dihapus.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 4581,
+      "name": "Anggaran periode lain",
+      "theme": "Light",
+      "path": "design/exports/budgets/light/4581-anggaran-periode-lain.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 4589,
+      "name": "Pilih periode anggaran",
+      "theme": "Light",
+      "path": "design/exports/budgets/light/4589-pilih-periode-anggaran.png",
+      "width": 390.0,
+      "height": 320.0
+    },
+    {
+      "node": 2221,
+      "name": "Aman dibelanjakan",
+      "theme": "Light",
+      "path": "design/exports/safe-to-spend/light/2221-aman-dibelanjakan.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2229,
+      "name": "Atur batas harian",
+      "theme": "Light",
+      "path": "design/exports/safe-to-spend/light/2229-atur-batas-harian.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2237,
+      "name": "Dana tidak mencukupi",
+      "theme": "Light",
+      "path": "design/exports/safe-to-spend/light/2237-dana-tidak-mencukupi.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2245,
+      "name": "Batas belum diatur",
+      "theme": "Light",
+      "path": "design/exports/safe-to-spend/light/2245-batas-belum-diatur.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2253,
+      "name": "Tanggal pemasukan tiba",
+      "theme": "Light",
+      "path": "design/exports/safe-to-spend/light/2253-tanggal-pemasukan-tiba.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2262,
+      "name": "Kategori pengeluaran",
+      "theme": "Light",
+      "path": "design/exports/categories/light/2262-kategori-pengeluaran.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2270,
+      "name": "Kategori pemasukan",
+      "theme": "Light",
+      "path": "design/exports/categories/light/2270-kategori-pemasukan.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2278,
+      "name": "Tambah kategori",
+      "theme": "Light",
+      "path": "design/exports/categories/light/2278-tambah-kategori.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2286,
+      "name": "Edit kategori",
+      "theme": "Light",
+      "path": "design/exports/categories/light/2286-edit-kategori.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2294,
+      "name": "Arsipkan kategori",
+      "theme": "Light",
+      "path": "design/exports/categories/light/2294-arsipkan-kategori.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2302,
+      "name": "Kategori setelah diarsipkan",
+      "theme": "Light",
+      "path": "design/exports/categories/light/2302-kategori-setelah-diarsipkan.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2311,
+      "name": "Tersinkron",
+      "theme": "Light",
+      "path": "design/exports/synchronization/light/2311-tersinkron.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2319,
+      "name": "Mode luring",
+      "theme": "Light",
+      "path": "design/exports/synchronization/light/2319-mode-luring.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2327,
+      "name": "Menunggu sinkronisasi",
+      "theme": "Light",
+      "path": "design/exports/synchronization/light/2327-menunggu-sinkronisasi.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2335,
+      "name": "Sedang menyinkronkan",
+      "theme": "Light",
+      "path": "design/exports/synchronization/light/2335-sedang-menyinkronkan.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2343,
+      "name": "Sinkronisasi gagal",
+      "theme": "Light",
+      "path": "design/exports/synchronization/light/2343-sinkronisasi-gagal.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2351,
+      "name": "Konflik terdeteksi",
+      "theme": "Light",
+      "path": "design/exports/synchronization/light/2351-konflik-terdeteksi.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2359,
+      "name": "Selesaikan konflik",
+      "theme": "Light",
+      "path": "design/exports/synchronization/light/2359-selesaikan-konflik.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2368,
+      "name": "Edit profil",
+      "theme": "Light",
+      "path": "design/exports/account/light/2368-edit-profil.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2376,
+      "name": "Ubah kata sandi",
+      "theme": "Light",
+      "path": "design/exports/account/light/2376-ubah-kata-sandi.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2384,
+      "name": "Keamanan akun",
+      "theme": "Light",
+      "path": "design/exports/account/light/2384-keamanan-akun.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2392,
+      "name": "Konfirmasi keluar",
+      "theme": "Light",
+      "path": "design/exports/account/light/2392-konfirmasi-keluar.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2400,
+      "name": "Tentang CashFlow",
+      "theme": "Light",
+      "path": "design/exports/account/light/2400-tentang-cashflow.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2409,
+      "name": "Pilih dompet",
+      "theme": "Light",
+      "path": "design/exports/pickers/light/2409-pilih-dompet.png",
+      "width": 390.0,
+      "height": 340.0
+    },
+    {
+      "node": 2410,
+      "name": "Kategori pengeluaran",
+      "theme": "Light",
+      "path": "design/exports/pickers/light/2410-kategori-pengeluaran.png",
+      "width": 390.0,
+      "height": 340.0
+    },
+    {
+      "node": 2411,
+      "name": "Kategori pemasukan",
+      "theme": "Light",
+      "path": "design/exports/pickers/light/2411-kategori-pemasukan.png",
+      "width": 390.0,
+      "height": 300.0
+    },
+    {
+      "node": 2412,
+      "name": "Pilih tanggal dan waktu",
+      "theme": "Light",
+      "path": "design/exports/pickers/light/2412-pilih-tanggal-dan-waktu.png",
+      "width": 390.0,
+      "height": 490.0
+    },
+    {
+      "node": 2413,
+      "name": "Dompet asal",
+      "theme": "Light",
+      "path": "design/exports/pickers/light/2413-dompet-asal.png",
+      "width": 390.0,
+      "height": 340.0
+    },
+    {
+      "node": 2414,
+      "name": "Dompet tujuan",
+      "theme": "Light",
+      "path": "design/exports/pickers/light/2414-dompet-tujuan.png",
+      "width": 390.0,
+      "height": 340.0
+    },
+    {
+      "node": 2415,
+      "name": "Jenis dompet",
+      "theme": "Light",
+      "path": "design/exports/pickers/light/2415-jenis-dompet.png",
+      "width": 390.0,
+      "height": 310.0
+    },
+    {
+      "node": 2416,
+      "name": "Pilih ikon",
+      "theme": "Light",
+      "path": "design/exports/pickers/light/2416-pilih-ikon.png",
+      "width": 390.0,
+      "height": 370.0
+    },
+    {
+      "node": 2417,
+      "name": "Pilih warna",
+      "theme": "Light",
+      "path": "design/exports/pickers/light/2417-pilih-warna.png",
+      "width": 390.0,
+      "height": 370.0
+    },
+    {
+      "node": 2418,
+      "name": "Kategori anggaran",
+      "theme": "Light",
+      "path": "design/exports/pickers/light/2418-kategori-anggaran.png",
+      "width": 390.0,
+      "height": 370.0
+    },
+    {
+      "node": 2419,
+      "name": "Periode anggaran",
+      "theme": "Light",
+      "path": "design/exports/pickers/light/2419-periode-anggaran.png",
+      "width": 390.0,
+      "height": 320.0
+    },
+    {
+      "node": 2420,
+      "name": "Saldo dompet terpilih",
+      "theme": "Light",
+      "path": "design/exports/pickers/light/2420-saldo-dompet-terpilih.png",
+      "width": 390.0,
+      "height": 300.0
+    },
+    {
+      "node": 2421,
+      "name": "Tanggal pemasukan",
+      "theme": "Light",
+      "path": "design/exports/pickers/light/2421-tanggal-pemasukan.png",
+      "width": 390.0,
+      "height": 330.0
+    },
+    {
+      "node": 2422,
+      "name": "Jenis kategori",
+      "theme": "Light",
+      "path": "design/exports/pickers/light/2422-jenis-kategori.png",
+      "width": 390.0,
+      "height": 260.0
+    },
+    {
+      "node": 2423,
+      "name": "Filter transaksi",
+      "theme": "Light",
+      "path": "design/exports/pickers/light/2423-filter-transaksi.png",
+      "width": 390.0,
+      "height": 430.0
+    },
+    {
+      "node": 2424,
+      "name": "Filter dompet",
+      "theme": "Light",
+      "path": "design/exports/pickers/light/2424-filter-dompet.png",
+      "width": 390.0,
+      "height": 340.0
+    },
+    {
+      "node": 2425,
+      "name": "Filter kategori",
+      "theme": "Light",
+      "path": "design/exports/pickers/light/2425-filter-kategori.png",
+      "width": 390.0,
+      "height": 340.0
+    },
+    {
+      "node": 2426,
+      "name": "Filter tanggal",
+      "theme": "Light",
+      "path": "design/exports/pickers/light/2426-filter-tanggal.png",
+      "width": 390.0,
+      "height": 310.0
+    },
+    {
+      "node": 2427,
+      "name": "Buang perubahan?",
+      "theme": "Light",
+      "path": "design/exports/pickers/light/2427-buang-perubahan.png",
+      "width": 390.0,
+      "height": 240.0
+    },
+    {
+      "node": 2428,
+      "name": "Tanggal dan waktu transfer",
+      "theme": "Light",
+      "path": "design/exports/pickers/light/2428-tanggal-dan-waktu-transfer.png",
+      "width": 390.0,
+      "height": 490.0
+    },
+    {
+      "node": 4531,
+      "name": "Cari transaksi",
+      "theme": "Light",
+      "path": "design/exports/pickers/light/4531-cari-transaksi.png",
+      "width": 390.0,
+      "height": 300.0
+    },
+    {
+      "node": 590,
+      "name": "Beranda",
+      "theme": "Light",
+      "path": "design/exports/prototype/light/590-beranda.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 621,
+      "name": "Anggaran",
+      "theme": "Light",
+      "path": "design/exports/prototype/light/621-anggaran.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 652,
+      "name": "Aktivitas",
+      "theme": "Light",
+      "path": "design/exports/prototype/light/652-aktivitas.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 683,
+      "name": "Pengaturan",
+      "theme": "Light",
+      "path": "design/exports/prototype/light/683-pengaturan.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1153,
+      "name": "Tambah cepat",
+      "theme": "Light",
+      "path": "design/exports/prototype/light/1153-tambah-cepat.png",
+      "width": 390.0,
+      "height": 320.0
+    },
+    {
+      "node": 1181,
+      "name": "Konfirmasi keluar",
+      "theme": "Light",
+      "path": "design/exports/prototype/light/1181-konfirmasi-keluar.png",
+      "width": 350.0,
+      "height": 188.0
+    },
+    {
+      "node": 1189,
+      "name": "Pilihan tampilan",
+      "theme": "Light",
+      "path": "design/exports/prototype/light/1189-pilihan-tampilan.png",
+      "width": 390.0,
+      "height": 232.0
+    },
+    {
+      "node": 1234,
+      "name": "Batas harian",
+      "theme": "Light",
+      "path": "design/exports/prototype/light/1234-batas-harian.png",
+      "width": 390.0,
+      "height": 320.0
+    },
+    {
+      "node": 4647,
+      "name": "Uji kondisi sinkronisasi",
+      "theme": "Light",
+      "path": "design/exports/prototype/light/4647-uji-kondisi-sinkronisasi.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1406,
+      "name": "Selamat datang di CashFlow",
+      "theme": "Light",
+      "path": "design/exports/onboarding/light/1406-selamat-datang-di-cashflow.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1414,
+      "name": "Profil pribadi",
+      "theme": "Light",
+      "path": "design/exports/onboarding/light/1414-profil-pribadi.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1422,
+      "name": "Dompet pertama",
+      "theme": "Light",
+      "path": "design/exports/onboarding/light/1422-dompet-pertama.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1430,
+      "name": "Penyiapan selesai",
+      "theme": "Light",
+      "path": "design/exports/onboarding/light/1430-penyiapan-selesai.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1438,
+      "name": "Profil • nama kosong",
+      "theme": "Light",
+      "path": "design/exports/onboarding/light/1438-profil-nama-kosong.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1446,
+      "name": "Dompet • nama kosong",
+      "theme": "Light",
+      "path": "design/exports/onboarding/light/1446-dompet-nama-kosong.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 11,
+      "name": "Tombol",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/11-tombol.png",
+      "width": 396.0,
+      "height": 88.0
+    },
+    {
+      "node": 12,
+      "name": "Kolom / Teks",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/12-kolom-teks.png",
+      "width": 350.0,
+      "height": 48.0
+    },
+    {
+      "node": 16,
+      "name": "Kolom / Nominal",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/16-kolom-nominal.png",
+      "width": 350.0,
+      "height": 56.0
+    },
+    {
+      "node": 19,
+      "name": "Filter / Pilihan",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/19-filter-pilihan.png",
+      "width": 108.0,
+      "height": 48.0
+    },
+    {
+      "node": 24,
+      "name": "Status / Lokal",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/24-status-lokal.png",
+      "width": 82.0,
+      "height": 28.0
+    },
+    {
+      "node": 37,
+      "name": "Ikon kategori",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/37-ikon-kategori.png",
+      "width": 340.0,
+      "height": 80.0
+    },
+    {
+      "node": 68,
+      "name": "Transaksi",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/68-transaksi.png",
+      "width": 390.0,
+      "height": 408.0
+    },
+    {
+      "node": 84,
+      "name": "Kartu dompet",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/84-kartu-dompet.png",
+      "width": 408.0,
+      "height": 120.0
+    },
+    {
+      "node": 85,
+      "name": "Kartu / Saldo",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/85-kartu-saldo.png",
+      "width": 350.0,
+      "height": 176.0
+    },
+    {
+      "node": 122,
+      "name": "Progres anggaran",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/122-progres-anggaran.png",
+      "width": 390.0,
+      "height": 312.0
+    },
+    {
+      "node": 123,
+      "name": "Bilah aplikasi",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/123-bilah-aplikasi.png",
+      "width": 350.0,
+      "height": 56.0
+    },
+    {
+      "node": 126,
+      "name": "Android / Status",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/126-android-status.png",
+      "width": 390.0,
+      "height": 28.0
+    },
+    {
+      "node": 216,
+      "name": "Navigasi bawah",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/216-navigasi-bawah.png",
+      "width": 430.0,
+      "height": 494.0
+    },
+    {
+      "node": 217,
+      "name": "Lembar / Tambah cepat",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/217-lembar-tambah-cepat.png",
+      "width": 390.0,
+      "height": 320.0
+    },
+    {
+      "node": 244,
+      "name": "Dialog / Konfirmasi",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/244-dialog-konfirmasi.png",
+      "width": 350.0,
+      "height": 188.0
+    },
+    {
+      "node": 1214,
+      "name": "Kolom teks",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/1214-kolom-teks.png",
+      "width": 390.0,
+      "height": 308.0
+    },
+    {
+      "node": 1241,
+      "name": "Navigasi / Kembali",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/1241-navigasi-kembali.png",
+      "width": 48.0,
+      "height": 48.0
+    },
+    {
+      "node": 1243,
+      "name": "Tombol / Tautan",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/1243-tombol-tautan.png",
+      "width": 190.0,
+      "height": 48.0
+    },
+    {
+      "node": 1245,
+      "name": "Tombol / Google",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/1245-tombol-google.png",
+      "width": 350.0,
+      "height": 52.0
+    },
+    {
+      "node": 1247,
+      "name": "Pemisah metode",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/1247-pemisah-metode.png",
+      "width": 350.0,
+      "height": 20.0
+    },
+    {
+      "node": 2449,
+      "name": "Keadaan konten",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/2449-keadaan-konten.png",
+      "width": 390.0,
+      "height": 644.0
+    },
+    {
+      "node": 2450,
+      "name": "Memuat / kerangka",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/2450-memuat-kerangka.png",
+      "width": 350.0,
+      "height": 80.0
+    },
+    {
+      "node": 2454,
+      "name": "Validasi",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/2454-validasi.png",
+      "width": 350.0,
+      "height": 52.0
+    },
+    {
+      "node": 2458,
+      "name": "Pemberitahuan luring",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/2458-pemberitahuan-luring.png",
+      "width": 350.0,
+      "height": 52.0
+    },
+    {
+      "node": 2462,
+      "name": "Notifikasi berhasil",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/2462-notifikasi-berhasil.png",
+      "width": 350.0,
+      "height": 52.0
+    },
+    {
+      "node": 2466,
+      "name": "Saldo / Tersembunyi",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/2466-saldo-tersembunyi.png",
+      "width": 350.0,
+      "height": 176.0
+    },
+    {
+      "node": 2480,
+      "name": "Dialog / Perubahan belum disimpan",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/2480-dialog-perubahan-belum-disimpan.png",
+      "width": 350.0,
+      "height": 220.0
+    },
+    {
+      "node": 2812,
+      "name": "Pemilih tanggal / Bulanan",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/2812-pemilih-tanggal-bulanan.png",
+      "width": 350.0,
+      "height": 330.0
+    },
+    {
+      "node": 3037,
+      "name": "Filter / Transaksi",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/3037-filter-transaksi.png",
+      "width": 350.0,
+      "height": 282.0
+    },
+    {
+      "node": 4501,
+      "name": "Simbol dompet dan kategori",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/4501-simbol-dompet-dan-kategori.png",
+      "width": 472.0,
+      "height": 88.0
+    },
+    {
+      "node": 4506,
+      "name": "Warna ikon",
+      "theme": "Dark",
+      "path": "design/exports/components/dark/4506-warna-ikon.png",
+      "width": 298.0,
+      "height": 88.0
+    },
+    {
+      "node": 251,
+      "name": "Beranda",
+      "theme": "Dark",
+      "path": "design/exports/main/dark/251-beranda.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 282,
+      "name": "Anggaran",
+      "theme": "Dark",
+      "path": "design/exports/main/dark/282-anggaran.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 313,
+      "name": "Aktivitas",
+      "theme": "Dark",
+      "path": "design/exports/main/dark/313-aktivitas.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 344,
+      "name": "Pengaturan",
+      "theme": "Dark",
+      "path": "design/exports/main/dark/344-pengaturan.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1107,
+      "name": "Tambah cepat",
+      "theme": "Dark",
+      "path": "design/exports/main/dark/1107-tambah-cepat.png",
+      "width": 390.0,
+      "height": 320.0
+    },
+    {
+      "node": 1135,
+      "name": "Konfirmasi keluar",
+      "theme": "Dark",
+      "path": "design/exports/main/dark/1135-konfirmasi-keluar.png",
+      "width": 350.0,
+      "height": 188.0
+    },
+    {
+      "node": 1143,
+      "name": "Pilihan tampilan",
+      "theme": "Dark",
+      "path": "design/exports/main/dark/1143-pilihan-tampilan.png",
+      "width": 390.0,
+      "height": 232.0
+    },
+    {
+      "node": 1221,
+      "name": "Batas harian",
+      "theme": "Dark",
+      "path": "design/exports/main/dark/1221-batas-harian.png",
+      "width": 390.0,
+      "height": 320.0
+    },
+    {
+      "node": 1252,
+      "name": "Splash",
+      "theme": "Dark",
+      "path": "design/exports/authentication/dark/1252-splash.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1254,
+      "name": "Selamat datang",
+      "theme": "Dark",
+      "path": "design/exports/authentication/dark/1254-selamat-datang.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1262,
+      "name": "Masuk",
+      "theme": "Dark",
+      "path": "design/exports/authentication/dark/1262-masuk.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1270,
+      "name": "Daftar",
+      "theme": "Dark",
+      "path": "design/exports/authentication/dark/1270-daftar.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1278,
+      "name": "Verifikasi email",
+      "theme": "Dark",
+      "path": "design/exports/authentication/dark/1278-verifikasi-email.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1286,
+      "name": "Lupa kata sandi",
+      "theme": "Dark",
+      "path": "design/exports/authentication/dark/1286-lupa-kata-sandi.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1294,
+      "name": "Atur ulang kata sandi",
+      "theme": "Dark",
+      "path": "design/exports/authentication/dark/1294-atur-ulang-kata-sandi.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1302,
+      "name": "Masuk • kolom kosong",
+      "theme": "Dark",
+      "path": "design/exports/authentication/dark/1302-masuk-kolom-kosong.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1310,
+      "name": "Masuk • email tidak valid",
+      "theme": "Dark",
+      "path": "design/exports/authentication/dark/1310-masuk-email-tidak-valid.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1318,
+      "name": "Masuk • kata sandi salah",
+      "theme": "Dark",
+      "path": "design/exports/authentication/dark/1318-masuk-kata-sandi-salah.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1326,
+      "name": "Masuk • memproses",
+      "theme": "Dark",
+      "path": "design/exports/authentication/dark/1326-masuk-memproses.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1334,
+      "name": "Masuk • autentikasi gagal",
+      "theme": "Dark",
+      "path": "design/exports/authentication/dark/1334-masuk-autentikasi-gagal.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1342,
+      "name": "Masuk • tanpa internet",
+      "theme": "Dark",
+      "path": "design/exports/authentication/dark/1342-masuk-tanpa-internet.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1350,
+      "name": "Pendaftaran berhasil",
+      "theme": "Dark",
+      "path": "design/exports/authentication/dark/1350-pendaftaran-berhasil.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1358,
+      "name": "Kode pemulihan terkirim",
+      "theme": "Dark",
+      "path": "design/exports/authentication/dark/1358-kode-pemulihan-terkirim.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1366,
+      "name": "Kata sandi diperbarui",
+      "theme": "Dark",
+      "path": "design/exports/authentication/dark/1366-kata-sandi-diperbarui.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1374,
+      "name": "Daftar • kolom kosong",
+      "theme": "Dark",
+      "path": "design/exports/authentication/dark/1374-daftar-kolom-kosong.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1382,
+      "name": "Verifikasi • kode kosong",
+      "theme": "Dark",
+      "path": "design/exports/authentication/dark/1382-verifikasi-kode-kosong.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1390,
+      "name": "Pemulihan • kolom kosong",
+      "theme": "Dark",
+      "path": "design/exports/authentication/dark/1390-pemulihan-kolom-kosong.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1398,
+      "name": "Atur ulang • kolom kosong",
+      "theme": "Dark",
+      "path": "design/exports/authentication/dark/1398-atur-ulang-kolom-kosong.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1454,
+      "name": "Google • pilih akun tersimpan",
+      "theme": "Dark",
+      "path": "design/exports/authentication/dark/1454-google-pilih-akun-tersimpan.png",
+      "width": 390.0,
+      "height": 296.0
+    },
+    {
+      "node": 1455,
+      "name": "Google • pilih akun baru",
+      "theme": "Dark",
+      "path": "design/exports/authentication/dark/1455-google-pilih-akun-baru.png",
+      "width": 390.0,
+      "height": 296.0
+    },
+    {
+      "node": 1829,
+      "name": "Kode dikirim ulang",
+      "theme": "Dark",
+      "path": "design/exports/authentication/dark/1829-kode-dikirim-ulang.png",
+      "width": 350.0,
+      "height": 180.0
+    },
+    {
+      "node": 1834,
+      "name": "Kode dikirim ulang",
+      "theme": "Dark",
+      "path": "design/exports/authentication/dark/1834-kode-dikirim-ulang.png",
+      "width": 350.0,
+      "height": 180.0
+    },
+    {
+      "node": 1968,
+      "name": "Masuk • kata sandi terlihat",
+      "theme": "Dark",
+      "path": "design/exports/authentication/dark/1968-masuk-kata-sandi-terlihat.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 4626,
+      "name": "Splash · sesi tersimpan",
+      "theme": "Dark",
+      "path": "design/exports/authentication/dark/4626-splash-sesi-tersimpan.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1061,
+      "name": "Tambah cepat",
+      "theme": "Dark",
+      "path": "design/exports/pickers/dark/1061-tambah-cepat.png",
+      "width": 390.0,
+      "height": 320.0
+    },
+    {
+      "node": 1089,
+      "name": "Konfirmasi keluar",
+      "theme": "Dark",
+      "path": "design/exports/pickers/dark/1089-konfirmasi-keluar.png",
+      "width": 350.0,
+      "height": 188.0
+    },
+    {
+      "node": 1097,
+      "name": "Pilihan tampilan",
+      "theme": "Dark",
+      "path": "design/exports/pickers/dark/1097-pilihan-tampilan.png",
+      "width": 390.0,
+      "height": 232.0
+    },
+    {
+      "node": 2009,
+      "name": "Tambah pengeluaran",
+      "theme": "Dark",
+      "path": "design/exports/transactions/dark/2009-tambah-pengeluaran.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2017,
+      "name": "Tambah pemasukan",
+      "theme": "Dark",
+      "path": "design/exports/transactions/dark/2017-tambah-pemasukan.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2025,
+      "name": "Detail transaksi",
+      "theme": "Dark",
+      "path": "design/exports/transactions/dark/2025-detail-transaksi.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2033,
+      "name": "Edit transaksi",
+      "theme": "Dark",
+      "path": "design/exports/transactions/dark/2033-edit-transaksi.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2041,
+      "name": "Hapus transaksi",
+      "theme": "Dark",
+      "path": "design/exports/transactions/dark/2041-hapus-transaksi.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2049,
+      "name": "Data transaksi belum lengkap",
+      "theme": "Dark",
+      "path": "design/exports/transactions/dark/2049-data-transaksi-belum-lengkap.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2057,
+      "name": "Nominal tidak valid",
+      "theme": "Dark",
+      "path": "design/exports/transactions/dark/2057-nominal-tidak-valid.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 3080,
+      "name": "Riwayat setelah dihapus",
+      "theme": "Dark",
+      "path": "design/exports/transactions/dark/3080-riwayat-setelah-dihapus.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 3088,
+      "name": "Hasil filter aktivitas",
+      "theme": "Dark",
+      "path": "design/exports/transactions/dark/3088-hasil-filter-aktivitas.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2066,
+      "name": "Daftar dompet",
+      "theme": "Dark",
+      "path": "design/exports/wallets/dark/2066-daftar-dompet.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2074,
+      "name": "Tambah dompet",
+      "theme": "Dark",
+      "path": "design/exports/wallets/dark/2074-tambah-dompet.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2082,
+      "name": "Detail dompet",
+      "theme": "Dark",
+      "path": "design/exports/wallets/dark/2082-detail-dompet.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2090,
+      "name": "Edit dompet",
+      "theme": "Dark",
+      "path": "design/exports/wallets/dark/2090-edit-dompet.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2098,
+      "name": "Arsipkan dompet",
+      "theme": "Dark",
+      "path": "design/exports/wallets/dark/2098-arsipkan-dompet.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2106,
+      "name": "Dompet setelah diarsipkan",
+      "theme": "Dark",
+      "path": "design/exports/wallets/dark/2106-dompet-setelah-diarsipkan.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2115,
+      "name": "Transfer antardompet",
+      "theme": "Dark",
+      "path": "design/exports/transfers/dark/2115-transfer-antardompet.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2123,
+      "name": "Konfirmasi transfer",
+      "theme": "Dark",
+      "path": "design/exports/transfers/dark/2123-konfirmasi-transfer.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2131,
+      "name": "Detail transfer",
+      "theme": "Dark",
+      "path": "design/exports/transfers/dark/2131-detail-transfer.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2139,
+      "name": "Dompet harus berbeda",
+      "theme": "Dark",
+      "path": "design/exports/transfers/dark/2139-dompet-harus-berbeda.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2147,
+      "name": "Konfirmasi saldo negatif",
+      "theme": "Dark",
+      "path": "design/exports/transfers/dark/2147-konfirmasi-saldo-negatif.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 4630,
+      "name": "Transfer tersimpan",
+      "theme": "Dark",
+      "path": "design/exports/transfers/dark/4630-transfer-tersimpan.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2156,
+      "name": "Kelola anggaran",
+      "theme": "Dark",
+      "path": "design/exports/budgets/dark/2156-kelola-anggaran.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2164,
+      "name": "Tambah anggaran",
+      "theme": "Dark",
+      "path": "design/exports/budgets/dark/2164-tambah-anggaran.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2172,
+      "name": "Edit anggaran",
+      "theme": "Dark",
+      "path": "design/exports/budgets/dark/2172-edit-anggaran.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2180,
+      "name": "Detail anggaran kategori",
+      "theme": "Dark",
+      "path": "design/exports/budgets/dark/2180-detail-anggaran-kategori.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2188,
+      "name": "Hapus anggaran",
+      "theme": "Dark",
+      "path": "design/exports/budgets/dark/2188-hapus-anggaran.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2196,
+      "name": "Anggaran sudah ada",
+      "theme": "Dark",
+      "path": "design/exports/budgets/dark/2196-anggaran-sudah-ada.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2204,
+      "name": "Batas anggaran tercapai",
+      "theme": "Dark",
+      "path": "design/exports/budgets/dark/2204-batas-anggaran-tercapai.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2212,
+      "name": "Anggaran setelah dihapus",
+      "theme": "Dark",
+      "path": "design/exports/budgets/dark/2212-anggaran-setelah-dihapus.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 4581,
+      "name": "Anggaran periode lain",
+      "theme": "Dark",
+      "path": "design/exports/budgets/dark/4581-anggaran-periode-lain.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 4589,
+      "name": "Pilih periode anggaran",
+      "theme": "Dark",
+      "path": "design/exports/budgets/dark/4589-pilih-periode-anggaran.png",
+      "width": 390.0,
+      "height": 320.0
+    },
+    {
+      "node": 2221,
+      "name": "Aman dibelanjakan",
+      "theme": "Dark",
+      "path": "design/exports/safe-to-spend/dark/2221-aman-dibelanjakan.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2229,
+      "name": "Atur batas harian",
+      "theme": "Dark",
+      "path": "design/exports/safe-to-spend/dark/2229-atur-batas-harian.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2237,
+      "name": "Dana tidak mencukupi",
+      "theme": "Dark",
+      "path": "design/exports/safe-to-spend/dark/2237-dana-tidak-mencukupi.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2245,
+      "name": "Batas belum diatur",
+      "theme": "Dark",
+      "path": "design/exports/safe-to-spend/dark/2245-batas-belum-diatur.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2253,
+      "name": "Tanggal pemasukan tiba",
+      "theme": "Dark",
+      "path": "design/exports/safe-to-spend/dark/2253-tanggal-pemasukan-tiba.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2262,
+      "name": "Kategori pengeluaran",
+      "theme": "Dark",
+      "path": "design/exports/categories/dark/2262-kategori-pengeluaran.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2270,
+      "name": "Kategori pemasukan",
+      "theme": "Dark",
+      "path": "design/exports/categories/dark/2270-kategori-pemasukan.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2278,
+      "name": "Tambah kategori",
+      "theme": "Dark",
+      "path": "design/exports/categories/dark/2278-tambah-kategori.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2286,
+      "name": "Edit kategori",
+      "theme": "Dark",
+      "path": "design/exports/categories/dark/2286-edit-kategori.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2294,
+      "name": "Arsipkan kategori",
+      "theme": "Dark",
+      "path": "design/exports/categories/dark/2294-arsipkan-kategori.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2302,
+      "name": "Kategori setelah diarsipkan",
+      "theme": "Dark",
+      "path": "design/exports/categories/dark/2302-kategori-setelah-diarsipkan.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2311,
+      "name": "Tersinkron",
+      "theme": "Dark",
+      "path": "design/exports/synchronization/dark/2311-tersinkron.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2319,
+      "name": "Mode luring",
+      "theme": "Dark",
+      "path": "design/exports/synchronization/dark/2319-mode-luring.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2327,
+      "name": "Menunggu sinkronisasi",
+      "theme": "Dark",
+      "path": "design/exports/synchronization/dark/2327-menunggu-sinkronisasi.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2335,
+      "name": "Sedang menyinkronkan",
+      "theme": "Dark",
+      "path": "design/exports/synchronization/dark/2335-sedang-menyinkronkan.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2343,
+      "name": "Sinkronisasi gagal",
+      "theme": "Dark",
+      "path": "design/exports/synchronization/dark/2343-sinkronisasi-gagal.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2351,
+      "name": "Konflik terdeteksi",
+      "theme": "Dark",
+      "path": "design/exports/synchronization/dark/2351-konflik-terdeteksi.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2359,
+      "name": "Selesaikan konflik",
+      "theme": "Dark",
+      "path": "design/exports/synchronization/dark/2359-selesaikan-konflik.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2368,
+      "name": "Edit profil",
+      "theme": "Dark",
+      "path": "design/exports/account/dark/2368-edit-profil.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2376,
+      "name": "Ubah kata sandi",
+      "theme": "Dark",
+      "path": "design/exports/account/dark/2376-ubah-kata-sandi.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2384,
+      "name": "Keamanan akun",
+      "theme": "Dark",
+      "path": "design/exports/account/dark/2384-keamanan-akun.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2392,
+      "name": "Konfirmasi keluar",
+      "theme": "Dark",
+      "path": "design/exports/account/dark/2392-konfirmasi-keluar.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2400,
+      "name": "Tentang CashFlow",
+      "theme": "Dark",
+      "path": "design/exports/account/dark/2400-tentang-cashflow.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 2409,
+      "name": "Pilih dompet",
+      "theme": "Dark",
+      "path": "design/exports/pickers/dark/2409-pilih-dompet.png",
+      "width": 390.0,
+      "height": 340.0
+    },
+    {
+      "node": 2410,
+      "name": "Kategori pengeluaran",
+      "theme": "Dark",
+      "path": "design/exports/pickers/dark/2410-kategori-pengeluaran.png",
+      "width": 390.0,
+      "height": 340.0
+    },
+    {
+      "node": 2411,
+      "name": "Kategori pemasukan",
+      "theme": "Dark",
+      "path": "design/exports/pickers/dark/2411-kategori-pemasukan.png",
+      "width": 390.0,
+      "height": 300.0
+    },
+    {
+      "node": 2412,
+      "name": "Pilih tanggal dan waktu",
+      "theme": "Dark",
+      "path": "design/exports/pickers/dark/2412-pilih-tanggal-dan-waktu.png",
+      "width": 390.0,
+      "height": 490.0
+    },
+    {
+      "node": 2413,
+      "name": "Dompet asal",
+      "theme": "Dark",
+      "path": "design/exports/pickers/dark/2413-dompet-asal.png",
+      "width": 390.0,
+      "height": 340.0
+    },
+    {
+      "node": 2414,
+      "name": "Dompet tujuan",
+      "theme": "Dark",
+      "path": "design/exports/pickers/dark/2414-dompet-tujuan.png",
+      "width": 390.0,
+      "height": 340.0
+    },
+    {
+      "node": 2415,
+      "name": "Jenis dompet",
+      "theme": "Dark",
+      "path": "design/exports/pickers/dark/2415-jenis-dompet.png",
+      "width": 390.0,
+      "height": 310.0
+    },
+    {
+      "node": 2416,
+      "name": "Pilih ikon",
+      "theme": "Dark",
+      "path": "design/exports/pickers/dark/2416-pilih-ikon.png",
+      "width": 390.0,
+      "height": 370.0
+    },
+    {
+      "node": 2417,
+      "name": "Pilih warna",
+      "theme": "Dark",
+      "path": "design/exports/pickers/dark/2417-pilih-warna.png",
+      "width": 390.0,
+      "height": 370.0
+    },
+    {
+      "node": 2418,
+      "name": "Kategori anggaran",
+      "theme": "Dark",
+      "path": "design/exports/pickers/dark/2418-kategori-anggaran.png",
+      "width": 390.0,
+      "height": 370.0
+    },
+    {
+      "node": 2419,
+      "name": "Periode anggaran",
+      "theme": "Dark",
+      "path": "design/exports/pickers/dark/2419-periode-anggaran.png",
+      "width": 390.0,
+      "height": 320.0
+    },
+    {
+      "node": 2420,
+      "name": "Saldo dompet terpilih",
+      "theme": "Dark",
+      "path": "design/exports/pickers/dark/2420-saldo-dompet-terpilih.png",
+      "width": 390.0,
+      "height": 300.0
+    },
+    {
+      "node": 2421,
+      "name": "Tanggal pemasukan",
+      "theme": "Dark",
+      "path": "design/exports/pickers/dark/2421-tanggal-pemasukan.png",
+      "width": 390.0,
+      "height": 330.0
+    },
+    {
+      "node": 2422,
+      "name": "Jenis kategori",
+      "theme": "Dark",
+      "path": "design/exports/pickers/dark/2422-jenis-kategori.png",
+      "width": 390.0,
+      "height": 260.0
+    },
+    {
+      "node": 2423,
+      "name": "Filter transaksi",
+      "theme": "Dark",
+      "path": "design/exports/pickers/dark/2423-filter-transaksi.png",
+      "width": 390.0,
+      "height": 430.0
+    },
+    {
+      "node": 2424,
+      "name": "Filter dompet",
+      "theme": "Dark",
+      "path": "design/exports/pickers/dark/2424-filter-dompet.png",
+      "width": 390.0,
+      "height": 340.0
+    },
+    {
+      "node": 2425,
+      "name": "Filter kategori",
+      "theme": "Dark",
+      "path": "design/exports/pickers/dark/2425-filter-kategori.png",
+      "width": 390.0,
+      "height": 340.0
+    },
+    {
+      "node": 2426,
+      "name": "Filter tanggal",
+      "theme": "Dark",
+      "path": "design/exports/pickers/dark/2426-filter-tanggal.png",
+      "width": 390.0,
+      "height": 310.0
+    },
+    {
+      "node": 2427,
+      "name": "Buang perubahan?",
+      "theme": "Dark",
+      "path": "design/exports/pickers/dark/2427-buang-perubahan.png",
+      "width": 390.0,
+      "height": 240.0
+    },
+    {
+      "node": 2428,
+      "name": "Tanggal dan waktu transfer",
+      "theme": "Dark",
+      "path": "design/exports/pickers/dark/2428-tanggal-dan-waktu-transfer.png",
+      "width": 390.0,
+      "height": 490.0
+    },
+    {
+      "node": 4531,
+      "name": "Cari transaksi",
+      "theme": "Dark",
+      "path": "design/exports/pickers/dark/4531-cari-transaksi.png",
+      "width": 390.0,
+      "height": 300.0
+    },
+    {
+      "node": 590,
+      "name": "Beranda",
+      "theme": "Dark",
+      "path": "design/exports/prototype/dark/590-beranda.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 621,
+      "name": "Anggaran",
+      "theme": "Dark",
+      "path": "design/exports/prototype/dark/621-anggaran.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 652,
+      "name": "Aktivitas",
+      "theme": "Dark",
+      "path": "design/exports/prototype/dark/652-aktivitas.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 683,
+      "name": "Pengaturan",
+      "theme": "Dark",
+      "path": "design/exports/prototype/dark/683-pengaturan.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1153,
+      "name": "Tambah cepat",
+      "theme": "Dark",
+      "path": "design/exports/prototype/dark/1153-tambah-cepat.png",
+      "width": 390.0,
+      "height": 320.0
+    },
+    {
+      "node": 1181,
+      "name": "Konfirmasi keluar",
+      "theme": "Dark",
+      "path": "design/exports/prototype/dark/1181-konfirmasi-keluar.png",
+      "width": 350.0,
+      "height": 188.0
+    },
+    {
+      "node": 1189,
+      "name": "Pilihan tampilan",
+      "theme": "Dark",
+      "path": "design/exports/prototype/dark/1189-pilihan-tampilan.png",
+      "width": 390.0,
+      "height": 232.0
+    },
+    {
+      "node": 1234,
+      "name": "Batas harian",
+      "theme": "Dark",
+      "path": "design/exports/prototype/dark/1234-batas-harian.png",
+      "width": 390.0,
+      "height": 320.0
+    },
+    {
+      "node": 4647,
+      "name": "Uji kondisi sinkronisasi",
+      "theme": "Dark",
+      "path": "design/exports/prototype/dark/4647-uji-kondisi-sinkronisasi.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1406,
+      "name": "Selamat datang di CashFlow",
+      "theme": "Dark",
+      "path": "design/exports/onboarding/dark/1406-selamat-datang-di-cashflow.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1414,
+      "name": "Profil pribadi",
+      "theme": "Dark",
+      "path": "design/exports/onboarding/dark/1414-profil-pribadi.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1422,
+      "name": "Dompet pertama",
+      "theme": "Dark",
+      "path": "design/exports/onboarding/dark/1422-dompet-pertama.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1430,
+      "name": "Penyiapan selesai",
+      "theme": "Dark",
+      "path": "design/exports/onboarding/dark/1430-penyiapan-selesai.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1438,
+      "name": "Profil • nama kosong",
+      "theme": "Dark",
+      "path": "design/exports/onboarding/dark/1438-profil-nama-kosong.png",
+      "width": 390.0,
+      "height": 844.0
+    },
+    {
+      "node": 1446,
+      "name": "Dompet • nama kosong",
+      "theme": "Dark",
+      "path": "design/exports/onboarding/dark/1446-dompet-nama-kosong.png",
+      "width": 390.0,
+      "height": 844.0
+    }
+  ],
+  "svg_icons": 27
+}

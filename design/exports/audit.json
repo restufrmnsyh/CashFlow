@@ -1,0 +1,1663 @@
+{
+  "review_date": "2026-11-26",
+  "backend": "FigCraft CLI headless MCP",
+  "nodes": 4842,
+  "mobile_frames": [
+    {
+      "id": 251,
+      "name": "Beranda",
+      "page": "Main Screens"
+    },
+    {
+      "id": 282,
+      "name": "Anggaran",
+      "page": "Main Screens"
+    },
+    {
+      "id": 313,
+      "name": "Aktivitas",
+      "page": "Main Screens"
+    },
+    {
+      "id": 344,
+      "name": "Pengaturan",
+      "page": "Main Screens"
+    },
+    {
+      "id": 1252,
+      "name": "Splash",
+      "page": "Authentication"
+    },
+    {
+      "id": 1254,
+      "name": "Selamat datang",
+      "page": "Authentication"
+    },
+    {
+      "id": 1262,
+      "name": "Masuk",
+      "page": "Authentication"
+    },
+    {
+      "id": 1270,
+      "name": "Daftar",
+      "page": "Authentication"
+    },
+    {
+      "id": 1278,
+      "name": "Verifikasi email",
+      "page": "Authentication"
+    },
+    {
+      "id": 1286,
+      "name": "Lupa kata sandi",
+      "page": "Authentication"
+    },
+    {
+      "id": 1294,
+      "name": "Atur ulang kata sandi",
+      "page": "Authentication"
+    },
+    {
+      "id": 1302,
+      "name": "Masuk • kolom kosong",
+      "page": "Authentication"
+    },
+    {
+      "id": 1310,
+      "name": "Masuk • email tidak valid",
+      "page": "Authentication"
+    },
+    {
+      "id": 1318,
+      "name": "Masuk • kata sandi salah",
+      "page": "Authentication"
+    },
+    {
+      "id": 1326,
+      "name": "Masuk • memproses",
+      "page": "Authentication"
+    },
+    {
+      "id": 1334,
+      "name": "Masuk • autentikasi gagal",
+      "page": "Authentication"
+    },
+    {
+      "id": 1342,
+      "name": "Masuk • tanpa internet",
+      "page": "Authentication"
+    },
+    {
+      "id": 1350,
+      "name": "Pendaftaran berhasil",
+      "page": "Authentication"
+    },
+    {
+      "id": 1358,
+      "name": "Kode pemulihan terkirim",
+      "page": "Authentication"
+    },
+    {
+      "id": 1366,
+      "name": "Kata sandi diperbarui",
+      "page": "Authentication"
+    },
+    {
+      "id": 1374,
+      "name": "Daftar • kolom kosong",
+      "page": "Authentication"
+    },
+    {
+      "id": 1382,
+      "name": "Verifikasi • kode kosong",
+      "page": "Authentication"
+    },
+    {
+      "id": 1390,
+      "name": "Pemulihan • kolom kosong",
+      "page": "Authentication"
+    },
+    {
+      "id": 1398,
+      "name": "Atur ulang • kolom kosong",
+      "page": "Authentication"
+    },
+    {
+      "id": 1968,
+      "name": "Masuk • kata sandi terlihat",
+      "page": "Authentication"
+    },
+    {
+      "id": 4626,
+      "name": "Splash · sesi tersimpan",
+      "page": "Authentication"
+    },
+    {
+      "id": 2009,
+      "name": "Tambah pengeluaran",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2017,
+      "name": "Tambah pemasukan",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2025,
+      "name": "Detail transaksi",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2033,
+      "name": "Edit transaksi",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2041,
+      "name": "Hapus transaksi",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2049,
+      "name": "Data transaksi belum lengkap",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2057,
+      "name": "Nominal tidak valid",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 3080,
+      "name": "Riwayat setelah dihapus",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 3088,
+      "name": "Hasil filter aktivitas",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2066,
+      "name": "Daftar dompet",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2074,
+      "name": "Tambah dompet",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2082,
+      "name": "Detail dompet",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2090,
+      "name": "Edit dompet",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2098,
+      "name": "Arsipkan dompet",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2106,
+      "name": "Dompet setelah diarsipkan",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2115,
+      "name": "Transfer antardompet",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2123,
+      "name": "Konfirmasi transfer",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2131,
+      "name": "Detail transfer",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2139,
+      "name": "Dompet harus berbeda",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2147,
+      "name": "Konfirmasi saldo negatif",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 4630,
+      "name": "Transfer tersimpan",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2156,
+      "name": "Kelola anggaran",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2164,
+      "name": "Tambah anggaran",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2172,
+      "name": "Edit anggaran",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2180,
+      "name": "Detail anggaran kategori",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2188,
+      "name": "Hapus anggaran",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2196,
+      "name": "Anggaran sudah ada",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2204,
+      "name": "Batas anggaran tercapai",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2212,
+      "name": "Anggaran setelah dihapus",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 4581,
+      "name": "Anggaran periode lain",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2221,
+      "name": "Aman dibelanjakan",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2229,
+      "name": "Atur batas harian",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2237,
+      "name": "Dana tidak mencukupi",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2245,
+      "name": "Batas belum diatur",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2253,
+      "name": "Tanggal pemasukan tiba",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2262,
+      "name": "Kategori pengeluaran",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2270,
+      "name": "Kategori pemasukan",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2278,
+      "name": "Tambah kategori",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2286,
+      "name": "Edit kategori",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2294,
+      "name": "Arsipkan kategori",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2302,
+      "name": "Kategori setelah diarsipkan",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2311,
+      "name": "Tersinkron",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2319,
+      "name": "Mode luring",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2327,
+      "name": "Menunggu sinkronisasi",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2335,
+      "name": "Sedang menyinkronkan",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2343,
+      "name": "Sinkronisasi gagal",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2351,
+      "name": "Konflik terdeteksi",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2359,
+      "name": "Selesaikan konflik",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2368,
+      "name": "Edit profil",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2376,
+      "name": "Ubah kata sandi",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2384,
+      "name": "Keamanan akun",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2392,
+      "name": "Konfirmasi keluar",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 2400,
+      "name": "Tentang CashFlow",
+      "page": "Supporting Screens"
+    },
+    {
+      "id": 590,
+      "name": "Beranda",
+      "page": "Interactive Prototype"
+    },
+    {
+      "id": 621,
+      "name": "Anggaran",
+      "page": "Interactive Prototype"
+    },
+    {
+      "id": 652,
+      "name": "Aktivitas",
+      "page": "Interactive Prototype"
+    },
+    {
+      "id": 683,
+      "name": "Pengaturan",
+      "page": "Interactive Prototype"
+    },
+    {
+      "id": 4647,
+      "name": "Uji kondisi sinkronisasi",
+      "page": "Interactive Prototype"
+    },
+    {
+      "id": 1406,
+      "name": "Selamat datang di CashFlow",
+      "page": "Onboarding"
+    },
+    {
+      "id": 1414,
+      "name": "Profil pribadi",
+      "page": "Onboarding"
+    },
+    {
+      "id": 1422,
+      "name": "Dompet pertama",
+      "page": "Onboarding"
+    },
+    {
+      "id": 1430,
+      "name": "Penyiapan selesai",
+      "page": "Onboarding"
+    },
+    {
+      "id": 1438,
+      "name": "Profil • nama kosong",
+      "page": "Onboarding"
+    },
+    {
+      "id": 1446,
+      "name": "Dompet • nama kosong",
+      "page": "Onboarding"
+    }
+  ],
+  "components": [
+    {
+      "folder": [
+        "Components",
+        "Tombol"
+      ],
+      "id": 7,
+      "instances": 87,
+      "label": "Jenis=Utama",
+      "name": "Jenis=Utama",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Tombol"
+      ],
+      "id": 9,
+      "instances": 21,
+      "label": "Jenis=Sekunder",
+      "name": "Jenis=Sekunder",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components"
+      ],
+      "id": 11,
+      "instances": 0,
+      "label": "Tombol",
+      "name": "Tombol",
+      "page": 2,
+      "type": "COMPONENT_SET"
+    },
+    {
+      "folder": [
+        "Components",
+        "Kolom"
+      ],
+      "id": 12,
+      "instances": 2,
+      "label": "Teks",
+      "name": "Kolom / Teks",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Kolom"
+      ],
+      "id": 16,
+      "instances": 2,
+      "label": "Nominal",
+      "name": "Kolom / Nominal",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Filter"
+      ],
+      "id": 19,
+      "instances": 6,
+      "label": "Pilihan",
+      "name": "Filter / Pilihan",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Status"
+      ],
+      "id": 24,
+      "instances": 2,
+      "label": "Lokal",
+      "name": "Status / Lokal",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Ikon kategori"
+      ],
+      "id": 27,
+      "instances": 20,
+      "label": "Kategori=food",
+      "name": "Kategori=food",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Ikon kategori"
+      ],
+      "id": 29,
+      "instances": 8,
+      "label": "Kategori=pay",
+      "name": "Kategori=pay",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Ikon kategori"
+      ],
+      "id": 31,
+      "instances": 10,
+      "label": "Kategori=move",
+      "name": "Kategori=move",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Ikon kategori"
+      ],
+      "id": 33,
+      "instances": 17,
+      "label": "Kategori=shop",
+      "name": "Kategori=shop",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Ikon kategori"
+      ],
+      "id": 35,
+      "instances": 15,
+      "label": "Kategori=travel",
+      "name": "Kategori=travel",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components"
+      ],
+      "id": 37,
+      "instances": 0,
+      "label": "Ikon kategori",
+      "name": "Ikon kategori",
+      "page": 2,
+      "type": "COMPONENT_SET"
+    },
+    {
+      "folder": [
+        "Components",
+        "Transaksi"
+      ],
+      "id": 38,
+      "instances": 13,
+      "label": "Jenis=food",
+      "name": "Jenis=food",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Transaksi"
+      ],
+      "id": 44,
+      "instances": 7,
+      "label": "Jenis=pay",
+      "name": "Jenis=pay",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Transaksi"
+      ],
+      "id": 50,
+      "instances": 9,
+      "label": "Jenis=move",
+      "name": "Jenis=move",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Transaksi"
+      ],
+      "id": 56,
+      "instances": 10,
+      "label": "Jenis=shop",
+      "name": "Jenis=shop",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Transaksi"
+      ],
+      "id": 62,
+      "instances": 8,
+      "label": "Jenis=travel",
+      "name": "Jenis=travel",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components"
+      ],
+      "id": 68,
+      "instances": 0,
+      "label": "Transaksi",
+      "name": "Transaksi",
+      "page": 2,
+      "type": "COMPONENT_SET"
+    },
+    {
+      "folder": [
+        "Components",
+        "Kartu dompet"
+      ],
+      "id": 69,
+      "instances": 2,
+      "label": "Dompet=BCA",
+      "name": "Dompet=BCA",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Kartu dompet"
+      ],
+      "id": 74,
+      "instances": 2,
+      "label": "Dompet=DANA",
+      "name": "Dompet=DANA",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Kartu dompet"
+      ],
+      "id": 79,
+      "instances": 2,
+      "label": "Dompet=Tunai",
+      "name": "Dompet=Tunai",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components"
+      ],
+      "id": 84,
+      "instances": 0,
+      "label": "Kartu dompet",
+      "name": "Kartu dompet",
+      "page": 2,
+      "type": "COMPONENT_SET"
+    },
+    {
+      "folder": [
+        "Components",
+        "Kartu"
+      ],
+      "id": 85,
+      "instances": 3,
+      "label": "Saldo",
+      "name": "Kartu / Saldo",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Progres anggaran"
+      ],
+      "id": 98,
+      "instances": 5,
+      "label": "Kategori=Makanan",
+      "name": "Kategori=Makanan",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Progres anggaran"
+      ],
+      "id": 106,
+      "instances": 5,
+      "label": "Kategori=Belanja",
+      "name": "Kategori=Belanja",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Progres anggaran"
+      ],
+      "id": 114,
+      "instances": 5,
+      "label": "Kategori=Transportasi",
+      "name": "Kategori=Transportasi",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components"
+      ],
+      "id": 122,
+      "instances": 0,
+      "label": "Progres anggaran",
+      "name": "Progres anggaran",
+      "page": 2,
+      "type": "COMPONENT_SET"
+    },
+    {
+      "folder": [
+        "Components"
+      ],
+      "id": 123,
+      "instances": 8,
+      "label": "Bilah aplikasi",
+      "name": "Bilah aplikasi",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Android"
+      ],
+      "id": 126,
+      "instances": 88,
+      "label": "Status",
+      "name": "Android / Status",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Navigasi bawah"
+      ],
+      "id": 132,
+      "instances": 2,
+      "label": "Aktif=Home",
+      "name": "Aktif=Home",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Navigasi bawah"
+      ],
+      "id": 153,
+      "instances": 2,
+      "label": "Aktif=Budget",
+      "name": "Aktif=Budget",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Navigasi bawah"
+      ],
+      "id": 174,
+      "instances": 2,
+      "label": "Aktif=Activity",
+      "name": "Aktif=Activity",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Navigasi bawah"
+      ],
+      "id": 195,
+      "instances": 2,
+      "label": "Aktif=Settings",
+      "name": "Aktif=Settings",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components"
+      ],
+      "id": 216,
+      "instances": 0,
+      "label": "Navigasi bawah",
+      "name": "Navigasi bawah",
+      "page": 2,
+      "type": "COMPONENT_SET"
+    },
+    {
+      "folder": [
+        "Components",
+        "Lembar"
+      ],
+      "id": 217,
+      "instances": 3,
+      "label": "Tambah cepat",
+      "name": "Lembar / Tambah cepat",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Dialog"
+      ],
+      "id": 244,
+      "instances": 3,
+      "label": "Konfirmasi",
+      "name": "Dialog / Konfirmasi",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Kolom teks"
+      ],
+      "id": 1201,
+      "instances": 34,
+      "label": "Status=Kosong",
+      "name": "Status=Kosong",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Kolom teks"
+      ],
+      "id": 1205,
+      "instances": 0,
+      "label": "Status=Fokus",
+      "name": "Status=Fokus",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Kolom teks"
+      ],
+      "id": 1210,
+      "instances": 10,
+      "label": "Status=Terisi",
+      "name": "Status=Terisi",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components"
+      ],
+      "id": 1214,
+      "instances": 0,
+      "label": "Kolom teks",
+      "name": "Kolom teks",
+      "page": 2,
+      "type": "COMPONENT_SET"
+    },
+    {
+      "folder": [
+        "Components",
+        "Navigasi"
+      ],
+      "id": 1241,
+      "instances": 72,
+      "label": "Kembali",
+      "name": "Navigasi / Kembali",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Tombol"
+      ],
+      "id": 1243,
+      "instances": 34,
+      "label": "Tautan",
+      "name": "Tombol / Tautan",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Tombol"
+      ],
+      "id": 1245,
+      "instances": 9,
+      "label": "Google",
+      "name": "Tombol / Google",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components"
+      ],
+      "id": 1247,
+      "instances": 9,
+      "label": "Pemisah metode",
+      "name": "Pemisah metode",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Keadaan konten"
+      ],
+      "id": 2429,
+      "instances": 0,
+      "label": "Keadaan=Dompet kosong",
+      "name": "Keadaan=Dompet kosong",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Keadaan konten"
+      ],
+      "id": 2434,
+      "instances": 2,
+      "label": "Keadaan=Riwayat kosong",
+      "name": "Keadaan=Riwayat kosong",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Keadaan konten"
+      ],
+      "id": 2439,
+      "instances": 1,
+      "label": "Keadaan=Anggaran kosong",
+      "name": "Keadaan=Anggaran kosong",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Keadaan konten"
+      ],
+      "id": 2444,
+      "instances": 0,
+      "label": "Keadaan=Kesalahan umum",
+      "name": "Keadaan=Kesalahan umum",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components"
+      ],
+      "id": 2449,
+      "instances": 0,
+      "label": "Keadaan konten",
+      "name": "Keadaan konten",
+      "page": 2,
+      "type": "COMPONENT_SET"
+    },
+    {
+      "folder": [
+        "Components",
+        "Memuat"
+      ],
+      "id": 2450,
+      "instances": 1,
+      "label": "kerangka",
+      "name": "Memuat / kerangka",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components"
+      ],
+      "id": 2454,
+      "instances": 10,
+      "label": "Validasi",
+      "name": "Validasi",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components"
+      ],
+      "id": 2458,
+      "instances": 1,
+      "label": "Pemberitahuan luring",
+      "name": "Pemberitahuan luring",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components"
+      ],
+      "id": 2462,
+      "instances": 24,
+      "label": "Notifikasi berhasil",
+      "name": "Notifikasi berhasil",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Saldo"
+      ],
+      "id": 2466,
+      "instances": 0,
+      "label": "Tersembunyi",
+      "name": "Saldo / Tersembunyi",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Dialog"
+      ],
+      "id": 2480,
+      "instances": 1,
+      "label": "Perubahan belum disimpan",
+      "name": "Dialog / Perubahan belum disimpan",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Pemilih tanggal"
+      ],
+      "id": 2812,
+      "instances": 2,
+      "label": "Bulanan",
+      "name": "Pemilih tanggal / Bulanan",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Filter"
+      ],
+      "id": 3037,
+      "instances": 1,
+      "label": "Transaksi",
+      "name": "Filter / Transaksi",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Simbol dompet dan kategori"
+      ],
+      "id": 4487,
+      "instances": 3,
+      "label": "Ikon=Dompet",
+      "name": "Ikon=Dompet",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Simbol dompet dan kategori"
+      ],
+      "id": 4489,
+      "instances": 0,
+      "label": "Ikon=Kartu",
+      "name": "Ikon=Kartu",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Simbol dompet dan kategori"
+      ],
+      "id": 4491,
+      "instances": 2,
+      "label": "Ikon=Peralatan makan",
+      "name": "Ikon=Peralatan makan",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Simbol dompet dan kategori"
+      ],
+      "id": 4493,
+      "instances": 0,
+      "label": "Ikon=Tas belanja",
+      "name": "Ikon=Tas belanja",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Simbol dompet dan kategori"
+      ],
+      "id": 4495,
+      "instances": 0,
+      "label": "Ikon=Transportasi",
+      "name": "Ikon=Transportasi",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Simbol dompet dan kategori"
+      ],
+      "id": 4497,
+      "instances": 0,
+      "label": "Ikon=Gaji",
+      "name": "Ikon=Gaji",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Simbol dompet dan kategori"
+      ],
+      "id": 4499,
+      "instances": 0,
+      "label": "Ikon=Pemasukan",
+      "name": "Ikon=Pemasukan",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components"
+      ],
+      "id": 4501,
+      "instances": 0,
+      "label": "Simbol dompet dan kategori",
+      "name": "Simbol dompet dan kategori",
+      "page": 2,
+      "type": "COMPONENT_SET"
+    },
+    {
+      "folder": [
+        "Components",
+        "Warna ikon"
+      ],
+      "id": 4502,
+      "instances": 3,
+      "label": "Warna=Indigo",
+      "name": "Warna=Indigo",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Warna ikon"
+      ],
+      "id": 4503,
+      "instances": 0,
+      "label": "Warna=Hijau",
+      "name": "Warna=Hijau",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Warna ikon"
+      ],
+      "id": 4504,
+      "instances": 0,
+      "label": "Warna=Merah",
+      "name": "Warna=Merah",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components",
+        "Warna ikon"
+      ],
+      "id": 4505,
+      "instances": 2,
+      "label": "Warna=Kuning",
+      "name": "Warna=Kuning",
+      "page": 2,
+      "type": "COMPONENT"
+    },
+    {
+      "folder": [
+        "Components"
+      ],
+      "id": 4506,
+      "instances": 0,
+      "label": "Warna ikon",
+      "name": "Warna ikon",
+      "page": 2,
+      "type": "COMPONENT_SET"
+    }
+  ],
+  "interaction_destination_references": 798,
+  "edge_types": {
+    "navigate": 708,
+    "openOverlay": 90
+  },
+  "trigger_bindings": 831,
+  "missing_destinations": [],
+  "undersized_click_targets": [],
+  "transition_duration_counts_ms": {
+    "300": 222,
+    "120": 28,
+    "220": 61,
+    "225": 256,
+    "170": 57,
+    "200": 198,
+    "160": 9
+  },
+  "text_contrast": {
+    "low": [],
+    "pairs": [
+      [
+        0,
+        "#16192B",
+        "#F7F8FC",
+        16.38,
+        299
+      ],
+      [
+        0,
+        "#3734A8",
+        "#F7F8FC",
+        8.92,
+        61
+      ],
+      [
+        0,
+        "#3734A8",
+        "#FFFFFF",
+        9.46,
+        39
+      ],
+      [
+        0,
+        "#595F75",
+        "#FFFFFF",
+        6.33,
+        281
+      ],
+      [
+        0,
+        "#3734A8",
+        "#EEF0FF",
+        8.36,
+        55
+      ],
+      [
+        0,
+        "#C9C8F6",
+        "#25216F",
+        8.57,
+        27
+      ],
+      [
+        0,
+        "#FFFFFF",
+        "#25216F",
+        13.76,
+        24
+      ],
+      [
+        0,
+        "#16192B",
+        "#E4F5ED",
+        15.38,
+        3
+      ],
+      [
+        0,
+        "#595F75",
+        "#E4F5ED",
+        5.6,
+        2
+      ],
+      [
+        0,
+        "#106D53",
+        "#E4F5ED",
+        5.57,
+        11
+      ],
+      [
+        0,
+        "#16192B",
+        "#FFFFFF",
+        17.38,
+        395
+      ],
+      [
+        0,
+        "#A93749",
+        "#FFFFFF",
+        6.31,
+        23
+      ],
+      [
+        0,
+        "#855307",
+        "#FFFFFF",
+        6.49,
+        3
+      ],
+      [
+        0,
+        "#855307",
+        "#FFF1D8",
+        5.81,
+        13
+      ],
+      [
+        0,
+        "#FFFFFF",
+        "#3734A8",
+        9.46,
+        85
+      ],
+      [
+        0,
+        "#106D53",
+        "#FFFFFF",
+        6.3,
+        7
+      ],
+      [
+        0,
+        "#595F75",
+        "#F7F8FC",
+        5.96,
+        76
+      ],
+      [
+        0,
+        "#A93749",
+        "#F7F8FC",
+        5.94,
+        12
+      ],
+      [
+        0,
+        "#A93749",
+        "#FCECEE",
+        5.52,
+        24
+      ],
+      [
+        0,
+        "#595F75",
+        "#EEF0FF",
+        5.59,
+        1
+      ],
+      [
+        0,
+        "#16192B",
+        "#FCECEE",
+        15.21,
+        2
+      ],
+      [
+        0,
+        "#16192B",
+        "#FFF1D8",
+        15.58,
+        2
+      ],
+      [
+        0,
+        "#16192B",
+        "#EEF0FF",
+        15.35,
+        2
+      ],
+      [
+        1,
+        "#F2F3FA",
+        "#121420",
+        16.55,
+        299
+      ],
+      [
+        1,
+        "#AAA7FF",
+        "#121420",
+        8.44,
+        61
+      ],
+      [
+        1,
+        "#AAA7FF",
+        "#1C2030",
+        7.45,
+        39
+      ],
+      [
+        1,
+        "#B7BDD0",
+        "#1C2030",
+        8.63,
+        281
+      ],
+      [
+        1,
+        "#AAA7FF",
+        "#302D50",
+        5.99,
+        55
+      ],
+      [
+        1,
+        "#C9C8F6",
+        "#25216F",
+        8.57,
+        27
+      ],
+      [
+        1,
+        "#FFFFFF",
+        "#25216F",
+        13.76,
+        24
+      ],
+      [
+        1,
+        "#F2F3FA",
+        "#18392F",
+        11.4,
+        3
+      ],
+      [
+        1,
+        "#B7BDD0",
+        "#18392F",
+        6.73,
+        2
+      ],
+      [
+        1,
+        "#7CE0BC",
+        "#18392F",
+        7.95,
+        11
+      ],
+      [
+        1,
+        "#F2F3FA",
+        "#1C2030",
+        14.61,
+        395
+      ],
+      [
+        1,
+        "#FFA6B0",
+        "#1C2030",
+        8.73,
+        23
+      ],
+      [
+        1,
+        "#F6C979",
+        "#1C2030",
+        10.43,
+        3
+      ],
+      [
+        1,
+        "#F6C979",
+        "#3D3120",
+        8.17,
+        13
+      ],
+      [
+        1,
+        "#15132D",
+        "#817BF1",
+        5.19,
+        85
+      ],
+      [
+        1,
+        "#7CE0BC",
+        "#1C2030",
+        10.2,
+        7
+      ],
+      [
+        1,
+        "#B7BDD0",
+        "#121420",
+        9.77,
+        76
+      ],
+      [
+        1,
+        "#FFA6B0",
+        "#121420",
+        9.88,
+        12
+      ],
+      [
+        1,
+        "#FFA6B0",
+        "#40262F",
+        7.38,
+        24
+      ],
+      [
+        1,
+        "#B7BDD0",
+        "#302D50",
+        6.93,
+        1
+      ],
+      [
+        1,
+        "#F2F3FA",
+        "#40262F",
+        12.35,
+        2
+      ],
+      [
+        1,
+        "#F2F3FA",
+        "#3D3120",
+        11.44,
+        2
+      ],
+      [
+        1,
+        "#F2F3FA",
+        "#302D50",
+        11.74,
+        2
+      ]
+    ]
+  },
+  "png_count": 316,
+  "svg_count": 27,
+  "visual_review": "All 316 exports reviewed across 18 contact sheets; representative key screens reviewed at native resolution. No confirmed layout defect found. Runtime interaction replay unavailable in headless backend.",
+  "native_sha256": "2ed6c73c6e38c0543cdecae954c6bc9dc91b6db62afe67a53d74bc131b0d91a6",
+  "native_scene_nodes": 4835,
+  "page_count": 7,
+  "named_flow_starts": 34,
+  "click_bindings": 726,
+  "static_graph_unreachable_mobile_frames": [],
+  "static_graph_limitation": "Reachability treats conditional alternatives as edges; this is not executable scenario replay.",
+  "financial_arithmetic_checks": {
+    "wallet_sum": true,
+    "month_net": true,
+    "budget_remainder": true,
+    "budget_category_totals": true,
+    "safe_days": true,
+    "safe_allowance": true,
+    "transfer_fee_debit": true,
+    "transfer_destination": true,
+    "category_percentages": true,
+    "overview_tenths_percent": true
+  },
+  "reopened_page_content_matches_audit": true
+}

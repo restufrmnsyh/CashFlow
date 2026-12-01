@@ -1,0 +1,194 @@
+# Database specification
+
+Proposed Drift/SQLite and Supabase PostgreSQL contract. **No migrations or production databases were created.** Financial semantics are defined in [BUSINESS_RULES](BUSINESS_RULES.md), replication in [SYNC_SPECIFICATION](SYNC_SPECIFICATION.md).
+
+## Types, keys and common fields
+
+| Logical type | Drift / SQLite | PostgreSQL |
+|---|---|---|
+| UUID | validated lowercase UUID TEXT | uuid |
+| Money / revision / sequence | IntColumn / INTEGER | bigint |
+| Instant | INTEGER UTC epoch milliseconds | timestamptz, millisecond precision |
+| Local date | canonical YYYY-MM-DD TEXT | date |
+| Boolean | INTEGER, CHECK in (0,1) | boolean |
+| Enum | TEXT + CHECK allowlist | text + CHECK allowlist |
+| Payload | canonical JSON TEXT | jsonb |
+
+Generate entity and operation UUIDs locally using a collision-resistant UUID generator. `user_id` is the verified Supabase Auth UUID, not an arbitrary client identity. Debug-only fixture identities must not be accepted by cloud RPCs. Names are trimmed, 1–80 characters; notes <=500; enum values below are storage values, not UI translations.
+
+Every domain root (`profiles`, `wallets`, `categories`, `transactions`, `transfers`, `budgets`, `safe_to_spend_configs`) has the following **NOT NULL unless marked nullable** fields:
+
+| Column | Type / rule |
+|---|---|
+| id | UUID primary key |
+| user_id | UUID; cloud FK auth.users(id) ON DELETE RESTRICT |
+| created_at | Instant; client provisional offline, canonical server time on acceptance |
+| updated_at | Instant; canonical server mutation time; never an incremental cursor |
+| deleted_at | nullable Instant; versioned tombstone where supported |
+| version | integer >=0 locally, >=1 cloud; local 0 means not yet acknowledged; server increments |
+
+Every root additionally has UNIQUE(user_id,id) for composite ownership FKs and an index on (user_id,deleted_at). Owner/id/created_at are immutable after acceptance. Deleted financial entities retain their full payload and FKs. No hard-delete cascades. Archive fields appear only where meaningful below. Timestamps alone never decide a conflict. `version` in a dirty local row remains its last acknowledged remote version; local revisions live separately.
+
+Domain field defaults are explicit below; nullable columns default NULL. SQLite foreign keys must be enabled on every connection. Enforce same-user references using `(user_id, foreign_id) REFERENCES parent(user_id,id)`, with RESTRICT update/delete. Do not trust a global UUID FK alone. Validate date strings as real dates, not only matching length. `occurred_on` must equal the Jakarta date of `occurred_at` and cannot precede either applicable wallet's opened_on. Local repository and server RPC enforce rules that cannot be expressed as simple CHECK constraints.
+
+Individual monetary columns are integers in [0,1,000,000,000,000], or [1,...] where positive is specified. Computed balance/aggregate absolute cap is 1,000,000,000,000,000. Check sums before commit; do not rely on storage overflow exceptions.
+
+## Domain roots
+
+### profiles
+
+Common fields plus:
+
+| Column | Type | Rule/default |
+|---|---|---|
+| display_name | text | 1–80, required after profile setup |
+| currency | enum | IDR only, default IDR |
+| accounting_timezone | text | Asia/Jakarta only |
+| appearance | enum | light or dark, default light |
+| onboarding_completed_at | nullable Instant | Set only after profile and first wallet exist |
+
+UNIQUE(user_id), index unnecessary beyond uniqueness. Owns the user preferences; email/password come from Supabase Auth, never a password column. Profile creation uses a locally generated id. A blank setup draft stays outside the domain table until a name exists. No archive UI; deleted_at reserved for eventual account erasure, which is outside MVP. One profile per UID, with duplicate offline creation reconciled as an explicit uniqueness conflict. Local writes create outbox operations.
+
+### wallets
+
+| Column | Type | Rule/default |
+|---|---|---|
+| name | text | Trimmed 1–80 |
+| type | enum | cash, bank, ewallet |
+| initial_balance | money | Nonnegative; default 0 |
+| opened_on | date | Required, <= today |
+| icon_key | enum | Frozen wallet icon allowlist |
+| color_key | enum | indigo, green, red, amber |
+| archived_at | nullable Instant | Hides from new choices; retains balance/history |
+
+Index (user_id,archived_at,deleted_at). Names are not unique identities. No balance column: query derived movements. Editing initial balance is a financial correction requiring confirmation. Archive, not delete, is the product operation; reject wallet tombstones while referenced. All mutations are versioned and queued.
+
+### categories
+
+| Column | Type | Rule/default |
+|---|---|---|
+| name | text | Trimmed 1–80 |
+| kind | enum | income or expense |
+| icon_key | enum | Frozen category icon allowlist |
+| color_key | enum | indigo, green, red, amber |
+| system_key | nullable enum | transfer_fee only; otherwise NULL |
+| archived_at | nullable Instant | Retains historical references |
+
+Index (user_id,kind,archived_at,deleted_at). Partial UNIQUE(user_id,system_key) WHERE system_key IS NOT NULL; system fee category is expense and cannot be archived/deleted/repurposed. Provision it idempotently for each owner before fee-bearing transfers (client UUID, owner/system-key reconciliation on first sync). Category names need not be globally unique; UI warns on confusing duplicates. Kind immutable once used. Tombstone only when unreferenced; ordinary UI archives.
+
+### transactions
+
+| Column | Type | Rule/default |
+|---|---|---|
+| wallet_id | UUID | Same-owner FK wallets |
+| category_id | UUID | Same-owner FK categories; matching kind |
+| kind | enum | income or expense only |
+| amount | money | Strictly positive |
+| occurred_at | Instant | Effective transaction time, <= now |
+| occurred_on | date | Jakarta date, validated |
+| note | text | Default empty, <=500 |
+| negative_balance_confirmed | boolean | Default false; required if local projected result negative |
+
+Indexes (user_id,occurred_on,id), (user_id,wallet_id,occurred_on), (user_id,category_id,occurred_on), each filtered on deleted_at IS NULL where supported. No transfer kind, fee foreign key or duplicate posting rows. Delete is a tombstone. Category type/active eligibility and consent are checked transactionally. Existing archived references can be retained, but not newly selected. Edit/delete updates version and one entity outbox operation.
+
+### transfers
+
+| Column | Type | Rule/default |
+|---|---|---|
+| source_wallet_id | UUID | Same-owner wallets FK |
+| destination_wallet_id | UUID | Same-owner wallets FK; must differ from source |
+| amount | money | Strictly positive principal |
+| fee_amount | money | Nonnegative, default 0 |
+| fee_category_id | nullable UUID | Same-owner categories FK |
+| occurred_at / occurred_on | Instant / date | Same rules as transactions; both required |
+| note | text | Default empty, <=500 |
+| negative_balance_confirmed | boolean | Default false |
+
+CHECK source <> destination. CHECK `(fee_amount=0 AND fee_category_id IS NULL) OR (fee_amount>0 AND fee_category_id IS NOT NULL)`. RPC/DAO requires fee category's system_key=transfer_fee and kind=expense. Indexes (user_id,source_wallet_id,occurred_on), (user_id,destination_wallet_id,occurred_on), (user_id,occurred_on,id). A transfer and fee share one UUID, version and sync operation. Delete reverses the whole derived effect; no fee row remains behind. Transfer edit/delete has no exposed MVP route, but replication handles its tombstone consistently.
+
+### budgets
+
+| Column | Type | Rule/default |
+|---|---|---|
+| category_id | UUID | Same-owner expense category FK |
+| period_start | date | First day of month |
+| limit_amount | money | Strictly positive |
+
+Partial UNIQUE(user_id,category_id,period_start) WHERE deleted_at IS NULL, in SQLite and PostgreSQL. Index (user_id,period_start,deleted_at). Check first day and category kind/eligibility. Concurrent distinct UUID creates for the same category/month return a uniqueness conflict with the existing entity, not an upsert overwrite. Delete tombstones the limit only. Spending is derived, not stored.
+
+### safe_to_spend_configs
+
+| Column | Type | Rule/default |
+|---|---|---|
+| selection_mode | enum | all_active or selected |
+| planned_obligations | money | Nonnegative, default 0 |
+| emergency_reserve | money | Nonnegative, default 0 |
+| next_income_on | date | Required to save; past date becomes expired state |
+
+UNIQUE(user_id) for one stable config per owner; deleting resets that same root, do not generate concurrent replacement roots. Child `safe_to_spend_wallets` has (user_id UUID, config_id UUID, wallet_id UUID), all NOT NULL, PK(user_id,config_id,wallet_id), same-owner FKs to config/wallet and index(user_id,wallet_id). No own timestamps/version: children are the root's atomic aggregate. Sync payload contains sorted wallet_ids and replaces child membership in the same transaction as root/version. For selected mode require at least one live active wallet when saving; all_active has no explicit members. Archiving elsewhere can later leave zero eligible wallets, producing a visible unconfigured state. Deleted root excludes children from calculations without physically deleting historical ownership.
+
+## Derived views
+
+`wallet_movements` UNION ALL: income +amount; expense −amount; transfer source −(amount+fee); transfer destination +amount. Filter tombstones. Opening balances are added once separately. For a date-specific balance, filter both movements and opening dates. `expense_events` UNION ALL: expense transactions and positive transfer fees, tagged with distinct source_kind/source_id. `activity_events` lists one transfer receipt per transfer; never show its derived fee as a duplicate primary transaction. Monthly calculations filter occurred_on and use checked integer sums. These views do not need independent cloud tables or outbox rows.
+
+## Device-only replication tables
+
+These live only in the account-scoped SQLite database. They have no Supabase/RLS counterpart. UUID columns remain owner-scoped even with separate files. State enum changes and JSON schemas need migrations.
+
+### entity_sync_state
+
+PK(user_id,entity_type,entity_id); entity_type allowlist of domain roots; entity_id UUID; local_revision INTEGER >=1; acknowledged_local_revision INTEGER >=0; server_version INTEGER >=0; remote_payload JSON nullable; remote_deleted_at Instant nullable; dirty boolean default true. Composite domain FK is enforced by the DAO because entity_type is polymorphic. Index (user_id,dirty). Remote snapshot is retained while local dirty data remains visible. Version and dirty updates are atomic with domain/outbox.
+
+### sync_outbox
+
+| Column | Type / rule |
+|---|---|
+| operation_id | UUID PK, generated once per logical command |
+| user_id | UUID NOT NULL |
+| entity_type / entity_id | Allowlisted text / UUID, NOT NULL |
+| action | create, update, delete or accept_remote (version-checked conflict resolution; no domain mutation) |
+| local_revision | INTEGER >=1, NOT NULL |
+| predecessor_operation_id | nullable same-owner outbox FK |
+| base_version | nullable INTEGER >=0; must be set before sealing |
+| payload | JSON complete desired root snapshot, NOT NULL |
+| payload_hash | nullable text SHA-256; populated on sealing |
+| sealed_at | nullable Instant; thereafter payload/id/base_version immutable |
+| status | waiting, ready, sending, retry, conflict, rejected, acknowledged, superseded |
+| attempt_count | INTEGER >=0 default 0 |
+| next_attempt_at / lease_until | nullable Instant |
+| last_error_code | nullable sanitized text |
+| created_at / acknowledged_at | required Instant / nullable Instant |
+
+UNIQUE(user_id,operation_id), UNIQUE(user_id,entity_type,entity_id,local_revision). Index(user_id,status,next_attempt_at); index(user_id,entity_type,entity_id,local_revision). Additional `outbox_dependencies` has PK(user_id,operation_id,depends_on_operation_id), two same-owner outbox FKs, and no self dependency; it orders parent creation and multi-root onboarding. Never delete unacknowledged operations. A retry resends exactly the sealed envelope. New edits append successor operations. Status transitions are persisted atomically.
+
+### sync_checkpoints
+
+PK(user_id,stream); stream='domain'; cursor INTEGER >=0 default 0; bootstrap_high_water nullable INTEGER; initialized boolean default false; last_pull_at/last_push_at nullable Instant; created_at/updated_at required Instant. One owner-specific stream, never a global device cursor. Advance cursor only in the transaction that applies the entire returned batch. Mark initialized only after replay through the captured bootstrap high-water mark. No archive/deletion behavior except deliberate local store removal outside pending-work flows.
+
+### sync_conflicts
+
+id UUID PK; user_id UUID; operation_id UUID same-owner FK outbox; entity_type text; entity_id UUID; reason enum(version,deleted,unique,reference); base_version INTEGER; server_version INTEGER; local_revision INTEGER; local_payload JSON; server_payload JSON nullable; status enum(open,resolution_pending,resolved); resolution enum(local,server) nullable; resolution_operation_id UUID nullable; created_at/updated_at required Instant; resolved_at nullable Instant. All other fields NOT NULL. UNIQUE(user_id,operation_id); index(user_id,status). Store both versions durably. No automatic field merge. Resolution remains pending until accepted or a newer conflict arrives. Retain resolved evidence with bounded future retention; never log raw payloads.
+
+## Cloud-only protocol tables
+
+All carry NOT NULL user_id FK auth.users and RLS. No direct mobile DML. Per-user RPC transactions update these together with domain rows.
+
+| Table | Fields and constraints | Lifecycle/index |
+|---|---|---|
+| sync_counters | user_id UUID PK; last_seq bigint >=0 default 0 | Provision once; row lock serializes commits for that owner |
+| sync_changes | user_id UUID; seq bigint >0; entity_type text allowlist; entity_id UUID; version bigint >0; payload jsonb; deleted_at nullable timestamptz; committed_at timestamptz; PK(user_id,seq) | Full immutable root snapshots/tombstones; index from PK; retain complete history in MVP |
+| sync_operation_receipts | user_id UUID; operation_id UUID; payload_hash text; outcome enum(accepted,conflict,rejected); entity_type; entity_id UUID; server_version bigint >=0; response jsonb; created_at timestamptz; PK(user_id,operation_id) | Durable deduplication; same ID/different hash rejected; retain while any retry can exist |
+
+The journal snapshots include safe-config children. Remote `sync_conflicts` is unnecessary: each device stores its conflict, with server result in its receipt. No automatic cleanup/pruning until an explicitly designed bootstrap/receipt-retention protocol exists. Direct admin writes must use the same journal/counter protocol or be performed in a planned maintenance migration that invalidates/bootstrap-resets clients safely.
+
+## RLS and authorization
+
+Enable RLS on **profiles, wallets, categories, transactions, transfers, budgets, safe_to_spend_configs, safe_to_spend_wallets, sync_counters, sync_changes, sync_operation_receipts** before exposing them. Grant authenticated SELECT with `auth.uid() IS NOT NULL AND user_id = auth.uid()`. Grant no anonymous access and revoke authenticated direct INSERT/UPDATE/DELETE on these tables. Mobile mutations go through a narrow audited RPC only; this prevents bypassing versions, receipts and journal writes. Local-only tables are not uploaded as generic domain tables.
+
+The RPC derives owner from auth.uid(), rejects missing identity and supplied owner mismatches, validates every referenced owner, locks the owner's counter, checks version/uniqueness/business rules, mutates and journals atomically. If SECURITY DEFINER is needed for revoked DML, use a dedicated least-privilege owner, fully qualified objects, fixed safe search_path, no dynamic SQL, explicit owner checks, and execute grants only to authenticated callers. A definer can bypass ordinary RLS: RLS is not a substitute for these checks. Never ship a service-role key. Test both direct REST and RPC attacks. [Supabase RLS guidance](https://supabase.com/docs/guides/database/postgres/row-level-security)
+
+## Migrations and integrity
+
+Version local schema and keep exported schema fixtures. Test migration from every supported released version, preserve pending outbox/conflict rows, enable foreign keys and run integrity/foreign-key checks after migration. Back up before destructive transformations and fail closed with recovery guidance if migration fails. Never reset a user's database to fix an exception. Use Drift's migration test tooling once code exists. [Drift migration tests](https://drift.simonbinder.eu/migrations/tests/)
+
+Cloud migrations are reviewed files in version control, staged against a disposable Supabase environment with RLS and concurrency tests. Prefer additive, backward-compatible changes and version the sync payload. An old client receiving an unknown required schema must pause sync visibly, preserving local work. No production schema execution is authorized by this design phase.

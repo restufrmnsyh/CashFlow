@@ -1,0 +1,105 @@
+# CashFlow
+
+An Android personal finance application planned for Indonesian users: multiple wallets, income/expenses, transfers, monthly budgets and a practical daily allowance, with local-first persistence.
+
+**M0 is complete. M1 can begin.** The Android baseline launched on an Android 11 emulator on 2 December 2026. Android reported CashFlow's launcher activity in the foreground and exposed the CashFlow label in its UI hierarchy. The 90-frame design freeze guides subsequent implementation. [Milestone record](docs/TASKS.md)
+
+## Start here
+
+- [Design freeze and review evidence](docs/DESIGN_FREEZE.md)
+- [Project context and MVP scope](docs/PROJECT_CONTEXT.md)
+- [Implementation milestones M0–M7](docs/TASKS.md)
+- [Rules for future coding agents](AGENTS.md)
+
+## Design
+
+Editable source: [design/CashFlow.figcraft](design/CashFlow.figcraft), version `v1.0-design.5`. Open with FigCraft; use named starting points in [PROTOTYPE_FLOW](docs/PROTOTYPE_FLOW.md). Screenshots are references, not flattened replacements for editable layers.
+
+[PNG/SVG exports](design/exports/) include both themes, component references and native vectors. The [manifest](design/exports/manifest.json) maps every PNG to its source node, feature and mode. [Audit metadata](design/exports/audit.json) records counts, arithmetic, static graph and contrast checks. Prior presenter captures remain in `design/previews/phase-4/`.
+
+## Product and stack
+
+MVP: authentication, short onboarding, wallet/category management, income and expenses, transfers with fees, dashboard, monthly budgeting, Safe-to-Spend, transaction history, settings/dark mode, local persistence and a safe cloud synchronization foundation. Navigation: Beranda | Anggaran | Tambah | Aktivitas | Akun; Tambah is a centered modal action.
+
+Planned stack: Flutter/Dart, Riverpod, GoRouter, Drift/SQLite, Supabase Auth/PostgreSQL/RLS, atomic outbox and incremental sync, Git. Amounts are integer rupiah. Google Sign-In and advanced cloud automation may be deferred; no integration is claimed to exist yet.
+
+## Repository
+
+```text
+design/CashFlow.figcraft   Editable source
+design/exports/           Light/dark references, SVG icons, manifest and audit
+design/previews/          Existing design/presenter evidence
+docs/                    Design and implementation contracts
+references/              Existing reference directory
+AGENTS.md                Future-agent working rules
+mobile/                  Android Flutter application and widget smoke test
+```
+
+`mobile/lib/main.dart` starts `CashFlowApp` from `lib/app/cashflow_app.dart`. The feature directories under `lib/core/`, `lib/shared/` and `lib/features/` are reserved for the corresponding milestones. Git records these directories as implementation files are added. The Android display name is **CashFlow**, the Dart package is `cashflow`, and the provisional Android application ID is `com.example.cashflow`. Select the release ID before configuring OAuth, signing or Play distribution.
+
+## Specifications
+
+| Document | Purpose |
+|---|---|
+| [DESIGN_TOKENS](docs/DESIGN_TOKENS.md) | Actual colors, type, dimensions, motion and Flutter mappings |
+| [ARCHITECTURE](docs/ARCHITECTURE.md) | Feature structure, providers, repositories and data flow |
+| [DATABASE_SCHEMA](docs/DATABASE_SCHEMA.md) | Local/cloud entities, ownership, constraints and migrations |
+| [BUSINESS_RULES](docs/BUSINESS_RULES.md) | Canonical posting, integer rounding, archive and test examples |
+| [SYNC_SPECIFICATION](docs/SYNC_SPECIFICATION.md) | Idempotency, reliable cursor, conflicts and lifecycle |
+| [NAVIGATION](docs/NAVIGATION.md) | Routes, guards, four branch stacks and modals |
+| [TESTING](docs/TESTING.md) | Required future automated and Android device checks |
+
+## Android development
+
+M0 environment -> M1 themes/navigation -> M2 database -> M3 financial entry -> M4 summaries/budgets -> M5 real authentication -> M6 safe synchronization -> M7 device testing/release. Finish local financial correctness before enabling cloud mutation.
+
+From the repository root in PowerShell, select the project-local SDKs if using this workstation. On another machine, install the recorded Flutter stable version and point Android tooling at your own licensed SDK.
+
+| Workstation tool | Verified version |
+|---|---|
+| Flutter stable / Dart | 3.50.1 (framework ae9b586f34) / 3.14.0 |
+| Android compile platform / build-tools / command-line tools | API 36 / 36.0.0 / 22.0 |
+| Android platform-tools / emulator / NDK / CMake / Gradle wrapper | 37.0.3 / 37.3.10 / 28.2.13676358 / 3.22.1 / 9.5.0 |
+| JDK / Git for Windows | Oracle JDK 22.0.2 / 2.47.1.windows.1 |
+
+| Direct dependencies | Versions resolved in the application lockfile |
+|---|---|
+| Flutter UI and state | material_ui 1.12.0, flutter_riverpod 3.5.0, go_router 18.1.5 |
+| Storage and cloud SDK | drift 2.35.4, drift_flutter 0.3.1, supabase_flutter 2.18.3 |
+| Formatting and presentation | intl 0.20.3, uuid 4.6.0, google_fonts 9.0.0, fl_chart 1.3.2 |
+| Development | drift_dev 2.35.3, build_runner 2.17.1, flutter_lints 6.0.0, flutter_test from Flutter 3.50.1 |
+
+```powershell
+$cashFlowRoot = (Get-Location).Path
+$env:Path = "$cashFlowRoot\.tooling\flutter\bin;$env:Path"
+$env:ANDROID_HOME = "$cashFlowRoot\.tooling\android-sdk"
+$env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
+$env:ANDROID_AVD_HOME = "$cashFlowRoot\.tooling\avd"
+$env:JAVA_HOME = 'C:\Program Files\Java\jdk-22'
+$env:PUB_CACHE = "$cashFlowRoot\.tooling\pub-cache"
+Set-Location mobile
+flutter pub get
+dart format --output=none --set-exit-if-changed lib test
+flutter analyze
+flutter test
+flutter build apk --debug
+flutter devices
+# Replace DEVICE_ID with the Android device ID printed above.
+flutter run -d DEVICE_ID
+```
+
+On this workstation the verified device is the AOSP x86_64 AVD `CashFlow_M0_API_30`. To start it after setting the environment above, run the following in PowerShell, wait for Android to boot, then run `flutter run -d emulator-5584` from `mobile/`.
+
+```powershell
+Start-Process -FilePath "$env:ANDROID_HOME\emulator\emulator.exe" -ArgumentList '-avd CashFlow_M0_API_30 -port 5584 -gpu host -cores 2 -memory 1536 -no-audio -no-metrics -no-snapshot -no-boot-anim'
+```
+
+The standard Android SDK license was accepted. Doctor lists seven further SDK package licenses and the Windows desktop Visual Studio workload as outstanding. The Android build and emulator launch passed with this configuration.
+
+Keep the app's `pubspec.lock` in version control. M0 needs no environment file. When public backend configuration is introduced, separate each deployment's public URL and publishable key from privileged server credentials. Keep signing material, local configuration, SQLite data and generated build output outside Git.
+
+Set `PUB_CACHE` before running Flutter on Windows. On this workstation CashFlow is on `D:` and the default user Pub cache is on `C:`. Keeping both the package sources and project build directory on `D:` avoids the cross-volume Kotlin incremental-cache failure observed during M0. Gradle uses a 2 GiB heap and up to two workers for this build.
+
+Verified on 2 December 2026: locked dependency resolution, formatting, static analysis, one widget smoke test and an Android debug build. The APK is generated at `mobile/build/app/outputs/flutter-apk/app-debug.apk`. Its manifest names `com.example.cashflow.MainActivity` as the launcher. [M0 verification record](docs/TASKS.md)
+
+During M5, configure a disposable Supabase environment and provider redirects. Keep credentials out of source; never put a service-role key in the mobile app. No production database, migrations or deployment were performed in the design phase.
