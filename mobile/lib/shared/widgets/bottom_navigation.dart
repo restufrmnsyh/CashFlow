@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/cashflow_colors.dart';
 import '../../core/theme/foundations.dart';
+import 'cashflow_icon.dart';
 
 class CashFlowBottomNavigation extends StatelessWidget {
   const CashFlowBottomNavigation({
@@ -16,11 +17,11 @@ class CashFlowBottomNavigation extends StatelessWidget {
   static const labels = ['Beranda', 'Anggaran', 'Tambah', 'Aktivitas', 'Akun'];
   static const visualToBranch = <int?>[0, 1, null, 2, 3];
   static const _icons = [
-    Icons.home_outlined,
-    Icons.pie_chart_outline,
-    Icons.add,
-    Icons.receipt_long_outlined,
-    Icons.tune,
+    CashFlowGlyph.home,
+    CashFlowGlyph.budget,
+    CashFlowGlyph.plus,
+    CashFlowGlyph.activity,
+    CashFlowGlyph.settings,
   ];
 
   @override
@@ -77,7 +78,7 @@ class CashFlowBottomNavigation extends StatelessWidget {
                                     : Colors.transparent,
                                 borderRadius: BorderRadius.circular(12),
                               ),
-                              child: Icon(
+                              child: CashFlowIcon(
                                 _icons[i],
                                 size: 24,
                                 color: add

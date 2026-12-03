@@ -5,6 +5,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/bootstrap.dart';
 import '../../app/foundation_screens.dart';
 import '../../app/navigation_shell.dart';
+import '../../app/preview/development_destination.dart';
+import '../../app/preview/financial_fixture.dart';
+import '../../features/dashboard/presentation/home_screen.dart';
+import '../../features/budgets/presentation/budget_screen.dart';
+import '../../features/activity/presentation/activity_screen.dart';
+import '../../features/settings/presentation/account_screen.dart';
+import '../../features/transactions/presentation/draft_preview_screen.dart';
+import '../../shared/widgets/quick_add.dart';
 import '../theme/foundations.dart';
 import 'navigation_guard.dart';
 
@@ -18,6 +26,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     '/activity',
     '/account',
     '/account/about',
+    '/wallets',
+    '/categories',
+    '/safe-to-spend',
+    '/account/profile',
+    '/account/security',
+    '/account/sync',
+    '/transactions/new',
+    '/transfers/new',
   };
   final router = GoRouter(
     navigatorKey: root,
@@ -27,7 +43,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final path = state.uri.path;
       // Remember only implemented, allowlisted paths; never persist URI payloads.
       if (bootstrap.isLoading && availablePaths.contains(path)) {
-        deferredPath = path;
+        deferredPath = path == '/transactions/new'
+            ? '$path?kind=${state.uri.queryParameters['kind'] == 'income' ? 'income' : 'expense'}'
+            : path;
       }
       if (bootstrap.asData?.value == BootstrapState.previewReady &&
           path == '/boot') {
@@ -55,6 +73,100 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) =>
             const AccessPlaceholderScreen(onboarding: true),
       ),
+      GoRoute(
+        path: '/transactions/new',
+        pageBuilder: (context, state) => cashFlowPage(
+          context,
+          state,
+          const [
+                'expense',
+                'income',
+              ].contains(state.uri.queryParameters['kind'])
+              ? DraftPreviewScreen(
+                  action: state.uri.queryParameters['kind'] == 'income'
+                      ? QuickAddAction.income
+                      : QuickAddAction.expense,
+                  origin: state.extra is QuickAddOrigin
+                      ? state.extra as QuickAddOrigin
+                      : null,
+                )
+              : const UnavailableRouteScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/transfers/new',
+        pageBuilder: (context, state) => cashFlowPage(
+          context,
+          state,
+          DraftPreviewScreen(
+            action: QuickAddAction.transfer,
+            origin: state.extra is QuickAddOrigin
+                ? state.extra as QuickAddOrigin
+                : null,
+          ),
+        ),
+      ),
+      for (final item in const {
+        '/wallets': 'Dompet saya',
+        '/categories': 'Kategori',
+        '/safe-to-spend': 'Aman dibelanjakan',
+        '/account/profile': 'Edit profil',
+        '/account/security': 'Keamanan dan privasi',
+        '/account/sync': 'Pusat sinkronisasi',
+      }.entries)
+        GoRoute(
+          path: item.key,
+          pageBuilder: (context, state) => cashFlowPage(
+            context,
+            state,
+            DevelopmentDestination(title: item.value),
+          ),
+        ),
+      GoRoute(
+        path: '/wallets/:id',
+        pageBuilder: (context, state) {
+          final data = ref.read(financialFixtureProvider);
+          final known =
+              data?.wallets.any(
+                (wallet) => wallet.id == state.pathParameters['id'],
+              ) ??
+              false;
+          return cashFlowPage(
+            context,
+            state,
+            known
+                ? DevelopmentDestination(
+                    title:
+                        'Dompet ${data!.walletName(state.pathParameters['id']!)}',
+                  )
+                : const UnavailableRouteScreen(),
+          );
+        },
+      ),
+      for (final kind in ['transactions', 'transfers'])
+        GoRoute(
+          path: '/$kind/:id',
+          pageBuilder: (context, state) {
+            final entries =
+                ref.read(financialFixtureProvider)?.visibleEntries ?? [];
+            final known = entries.any(
+              (entry) =>
+                  entry.id == state.pathParameters['id'] &&
+                  (entry.kind == EntryKind.transfer) == (kind == 'transfers'),
+            );
+            return cashFlowPage(
+              context,
+              state,
+              known
+                  ? DevelopmentDestination(
+                      title: kind == 'transfers'
+                          ? 'Detail transfer'
+                          : 'Detail transaksi',
+                    )
+                  : const UnavailableRouteScreen(),
+            );
+          },
+        ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) =>
             CashFlowNavigationShell(navigationShell: shell),
@@ -64,10 +176,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/home',
-                builder: (context, state) => const BranchPlaceholderScreen(
-                  title: 'Beranda',
-                  path: '/home',
-                ),
+                builder: (context, state) => const HomeScreen(),
               ),
             ],
           ),
@@ -76,17 +185,30 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/budget',
-                builder: (context, state) => const BranchPlaceholderScreen(
-                  title: 'Anggaran',
-                  path: '/budget',
-                ),
+                builder: (context, state) => const BudgetScreen(),
                 routes: [
                   GoRoute(
                     path: 'manage',
                     pageBuilder: (context, state) => cashFlowPage(
                       context,
                       state,
-                      const DetailPlaceholderScreen(title: 'Kelola anggaran'),
+                      const DevelopmentDestination(title: 'Kelola anggaran'),
+                    ),
+                  ),
+                  GoRoute(
+                    path: ':id',
+                    pageBuilder: (context, state) => cashFlowPage(
+                      context,
+                      state,
+                      const [
+                            'food',
+                            'shopping',
+                            'transport',
+                          ].contains(state.pathParameters['id'])
+                          ? const DevelopmentDestination(
+                              title: 'Detail anggaran',
+                            )
+                          : const UnavailableRouteScreen(),
                     ),
                   ),
                 ],
@@ -98,10 +220,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/activity',
-                builder: (context, state) => const BranchPlaceholderScreen(
-                  title: 'Aktivitas',
-                  path: '/activity',
-                ),
+                builder: (context, state) => const ActivityScreen(),
               ),
             ],
           ),
@@ -110,17 +229,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/account',
-                builder: (context, state) => const BranchPlaceholderScreen(
-                  title: 'Akun',
-                  path: '/account',
-                ),
+                builder: (context, state) => const AccountScreen(),
                 routes: [
                   GoRoute(
                     path: 'about',
                     pageBuilder: (context, state) => cashFlowPage(
                       context,
                       state,
-                      const DetailPlaceholderScreen(title: 'Tentang CashFlow'),
+                      const DevelopmentDestination(
+                        title: 'Tentang CashFlow',
+                        previewControls: true,
+                      ),
                     ),
                   ),
                 ],

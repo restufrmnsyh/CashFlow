@@ -1,7 +1,7 @@
 # CashFlow for Android
 
-This package contains the M1A theme, shared components, Riverpod bootstrap/preferences and GoRouter navigation foundation. Run Flutter commands here with the same-volume Pub cache documented in the [root setup instructions](../README.md#android-development).
+M1 is complete: semantic themes, bundled Inter, reusable controls/financial components, four main screens, persistent appearance and GoRouter navigation with guarded Quick Add previews. Run Flutter commands here with the same-volume Pub cache in the [root setup instructions](../README.md#android-development).
 
-Debug builds open an explicitly labelled preview with four placeholder branches. Release/profile builds cannot use the debug session or onboarding fixture; they show an authentication-unavailable page. No backend or financial data is initialized.
+Debug builds render deterministic Indonesian integer-IDR sample data. About exposes representative debug UI scenarios. Release/profile policies disable that data and show authentication as unavailable. Financial form Save is disabled; management/detail destinations are explicitly marked for later milestones. No database, financial writes, authentication or cloud synchronization is implemented.
 
-Run `flutter pub get --enforce-lockfile`, `dart format --output=none --set-exit-if-changed lib test`, `flutter analyze`, `flutter test`, and `flutter build apk --debug`. The tests cover tokens, appearance persistence, navigation, guards and accessible components. [M1A inventory and limits](../docs/M1A_FOUNDATION.md) · [Milestones](../docs/TASKS.md)
+Run `flutter pub get --enforce-lockfile`, `dart format --output=none --set-exit-if-changed lib test`, `flutter analyze`, `flutter test`, and `flutter build apk --debug --no-pub`. The current 51 tests and Android API 30 build/launch pass. [M1B inventory and limits](../docs/M1B_IMPLEMENTATION.md) · [Reviewed screenshots](../design/implementation/m1/README.md) · [Milestones](../docs/TASKS.md)

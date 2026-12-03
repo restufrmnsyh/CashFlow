@@ -1,5 +1,7 @@
 # M1A foundation
 
+Historical M1A checkpoint, completed before M1B. The placeholder/form-feedback descriptions below record that milestone; [M1B implementation](M1B_IMPLEMENTATION.md) now supersedes them with real main compositions and guarded form previews. M1A acceptance remains complete.
+
 Scope: the frozen design system and navigation foundation. Complete main screens and financial widgets belong to M1B. No database, authentication, transactions or synchronization are implemented here.
 
 ## Files and components

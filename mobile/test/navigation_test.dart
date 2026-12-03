@@ -141,12 +141,28 @@ void main() {
       final router = container.read(appRouterProvider);
       await tester.tap(find.byKey(const ValueKey('nav-1')));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Kelola anggaran').hitTestable(),
+        200,
+        scrollable: find.descendant(
+          of: find.byKey(const PageStorageKey('/budget')),
+          matching: find.byType(Scrollable),
+        ),
+      );
       await tester.tap(find.text('Kelola anggaran'));
       await tester.pumpAndSettle();
       expect(router.state.uri.path, '/budget/manage');
       await tester.tap(find.byKey(const ValueKey('nav-4')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Tentang CashFlow'));
+      await tester.scrollUntilVisible(
+        find.text('Tentang aplikasi').hitTestable(),
+        200,
+        scrollable: find.descendant(
+          of: find.byKey(const PageStorageKey('/account')),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.tap(find.text('Tentang aplikasi'));
       await tester.pumpAndSettle();
       await container
           .read(appearancePreferenceProvider.notifier)
@@ -187,7 +203,13 @@ void main() {
           'Pemasukan',
           'Transfer',
         ]) {
-          expect(find.text(text), findsOneWidget);
+          expect(
+            find.descendant(
+              of: find.byType(BottomSheet),
+              matching: find.text(text),
+            ),
+            findsOneWidget,
+          );
         }
         switch (method) {
           case 0:
@@ -211,24 +233,29 @@ void main() {
   );
 
   testWidgets(
-    'Quick Add choices return honestly unavailable feedback, no success or fifth route',
+    'Quick Add opens a non-saving draft above four branches, never fake success',
     (tester) async {
       final container = await pumpCashFlow(tester);
       await tester.tap(find.byKey(const ValueKey('nav-2')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Pengeluaran'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text('Pengeluaran'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Tambah cepat'), findsNothing);
-      expect(find.text('Formulir pengeluaran belum tersedia.'), findsOneWidget);
+      expect(find.text('Tambah pengeluaran'), findsOneWidget);
+      expect(find.text('Simpan belum tersedia'), findsOneWidget);
+      expect(find.textContaining('berhasil'), findsNothing);
       expect(
-        container
-            .read(appRouterProvider)
-            .routeInformationProvider
-            .value
-            .uri
-            .path,
-        '/home',
+        container.read(appRouterProvider).state.uri.path,
+        '/transactions/new',
       );
+      await tester.tap(find.byTooltip('Kembali'));
+      await tester.pumpAndSettle();
+      expect(container.read(appRouterProvider).state.uri.path, '/home');
     },
   );
 
@@ -251,9 +278,19 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await pumpCashFlow(tester);
-    await tester.drag(find.byType(ListView), const Offset(0, -150));
+    final homeScroll = find.byKey(const PageStorageKey('/home'));
+    await tester.drag(homeScroll, const Offset(0, -150));
     await tester.pumpAndSettle();
-    final state = tester.state<ScrollableState>(find.byType(Scrollable));
+    final state = tester.state<ScrollableState>(
+      find.descendant(
+        of: homeScroll,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
+        ),
+      ),
+    );
     final offset = state.position.pixels;
     expect(offset, greaterThan(0));
     await tester.tap(find.byKey(const ValueKey('nav-3')));
@@ -261,7 +298,19 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('nav-0')));
     await tester.pumpAndSettle();
     expect(
-      tester.state<ScrollableState>(find.byType(Scrollable)).position.pixels,
+      tester
+          .state<ScrollableState>(
+            find.descendant(
+              of: homeScroll,
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is Scrollable &&
+                    widget.axisDirection == AxisDirection.down,
+              ),
+            ),
+          )
+          .position
+          .pixels,
       offset,
     );
     expect(tester.takeException(), isNull);

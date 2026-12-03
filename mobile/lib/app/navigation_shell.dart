@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/theme/foundations.dart';
 import '../shared/widgets/bottom_navigation.dart';
-import '../shared/widgets/feedback.dart';
 import '../shared/widgets/quick_add.dart';
 
 class CashFlowNavigationShell extends StatefulWidget {
@@ -45,12 +44,19 @@ class _CashFlowNavigationShellState extends State<CashFlowNavigationShell>
   Future<void> _add() async {
     if (_sheetOpen) return;
     _sheetOpen = true;
+    final origin = QuickAddOrigin.values[widget.navigationShell.currentIndex];
     try {
       final action = await showQuickAdd(context);
       if (mounted && action != null) {
-        showCashFlowSnackbar(
-          context,
-          'Formulir ${action.label.toLowerCase()} belum tersedia.',
+        await Future<void>.delayed(
+          CashFlowMotion.resolve(context, CashFlowMotion.sheetClose),
+        );
+        if (!mounted) return;
+        context.push(
+          action == QuickAddAction.transfer
+              ? '/transfers/new'
+              : '/transactions/new?kind=${action == QuickAddAction.expense ? 'expense' : 'income'}',
+          extra: origin,
         );
       }
     } finally {

@@ -2,7 +2,7 @@
 
 An Android personal finance application planned for Indonesian users: multiple wallets, income/expenses, transfers, monthly budgets and a practical daily allowance, with local-first persistence.
 
-**M0 and M1A are complete. M1B is next; M1 remains open.** M1A adds semantic light/dark themes, local Inter, reusable controls, persistent appearance and a four-branch navigation preview. All 27 tests, analysis and the Android debug build passed on 3 December 2026. The app launched on the verified API 30 emulator, including a native appearance-persistence check. [M1A inventory and limits](docs/M1A_FOUNDATION.md) · [Milestone record](docs/TASKS.md)
+**M0, M1A, M1B and the overall M1 milestone are complete. M2 is next.** M1B implements the four main screens, integer debug fixtures, reusable financial widgets, search/filter flows, persistent appearance and guarded Quick Add form previews. On 3 December 2026, locked dependency resolution, formatting, analysis, all 51 tests, Android debug build and API 30 launch passed. [M1B inventory and limits](docs/M1B_IMPLEMENTATION.md) · [Reviewed screenshots](design/implementation/m1/README.md) · [Milestone record](docs/TASKS.md)
 
 ## Start here
 
@@ -35,9 +35,9 @@ AGENTS.md                Future-agent working rules
 mobile/                  Android Flutter foundation and focused test suites
 ```
 
-`mobile/lib/main.dart` starts Riverpod and `CashFlowApp`. `lib/core/theme/` and `lib/core/routing/` own tokens and navigation; `lib/shared/widgets/` owns reusable controls; `lib/features/settings/application/` owns the device appearance preference. Debug builds expose labelled placeholders, with no real account or financial data. Release/profile builds keep the debug fixture disabled and show authentication as unavailable. Full screens belong to M1B.
+`mobile/lib/main.dart` starts Riverpod and `CashFlowApp`. `lib/core/theme/` and `lib/core/routing/` own tokens and navigation; `lib/shared/widgets/` owns shared controls and financial rows; feature presentation folders compose Beranda, Anggaran, Aktivitas and Akun. `lib/app/preview/` isolates deterministic debug data and scenario controls; `lib/shared/models/` contains UI view data. The existing settings application layer persists only appearance. Release/profile policies disable preview financial data and show authentication as unavailable. No database, financial writes, real authentication or cloud integration exists yet.
 
-The Android display name is **CashFlow**, the Dart package is `cashflow`, and the provisional Android application ID is `com.example.cashflow`. Select the release ID before configuring OAuth, signing or Play distribution. Git uses `main`, with `origin` configured as `https://github.com/restufrmnsyh/CashFlow.git`; M1A did not commit or push.
+The Android display name is **CashFlow**, the Dart package is `cashflow`, and the provisional Android application ID is `com.example.cashflow`. Select the release ID before configuring OAuth, signing or Play distribution. Git uses `main`, with `origin` configured as `https://github.com/restufrmnsyh/CashFlow.git`. M1B changes remain uncommitted; no staging, commit or push was performed for this milestone.
 
 ## Specifications
 
@@ -102,6 +102,6 @@ Keep the app's `pubspec.lock` in version control. M0 needs no environment file. 
 
 Set `PUB_CACHE` before running Flutter on Windows. On this workstation CashFlow is on `D:` and the default user Pub cache is on `C:`. Keeping both the package sources and project build directory on `D:` avoids the cross-volume Kotlin incremental-cache failure observed during M0. Gradle uses a 2 GiB heap and up to two workers for this build.
 
-Verified for M1A on 3 December 2026: locked dependency resolution, formatting (24 Dart files), static analysis (zero issues), 27 tests, debug APK build and API 30 launch. The APK is generated at `mobile/build/app/outputs/flutter-apk/app-debug.apk`. Eight reviewed [runtime screenshots](docs/verification/m1a/README.md) show the placeholder shell, both themes and Quick Add. The underlying 90-frame frozen design is unchanged. [Verification record](docs/TASKS.md)
+Verified for M1B on 3 December 2026: locked dependency resolution, formatting (45 Dart files, zero pending changes), static analysis (zero issues), 51 tests, debug APK build and API 30 launch. The APK is generated at `mobile/build/app/outputs/flutter-apk/app-debug.apk`. [Reviewed M1 screenshots and visual differences](design/implementation/m1/README.md) cover all four screens, Quick Add and appearance in both themes. [Historical M1A screenshots](docs/verification/m1a/README.md) remain preserved. The frozen FigCraft checksum, exports, font asset, dependency versions and Android/Gradle configuration are unchanged. [Verification record](docs/TASKS.md)
 
 During M5, configure a disposable Supabase environment and provider redirects. Keep credentials out of source; never put a service-role key in the mobile app. No production database, migrations or deployment were performed in the design phase.

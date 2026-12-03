@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-M0 was completed on 2 December 2026; M1A on 3 December 2026. M1B and M2–M7 remain pending, so M1 is not complete. The Phase 5 specifications describe the design-freeze baseline. This roadmap records subsequent implementation and verification.
+M0 was completed on 2 December 2026; M1A and M1B on 3 December 2026. **M1 is complete; M2–M7 remain pending.** The Phase 5 specifications describe the design-freeze baseline. This roadmap records subsequent implementation and verification.
 
 ## M0: Flutter environment and project setup
 
@@ -63,15 +63,33 @@ The emulator logged EGL “Success” diagnostics and skipped frames during debu
 
 ## M1B — Main Screens & Visual Verification
 
-**Status: pending. Dependencies:** M1A. M1 remains open until this work passes.
+**Status: complete, 3 December 2026. Dependencies:** M1A complete. **Overall M1: complete.** [Implementation inventory](M1B_IMPLEMENTATION.md) · [Screenshots and visual differences](../design/implementation/m1/README.md)
 
-Tasks: compose Beranda, Anggaran, Aktivitas and Akun from the frozen references; add feature-specific balance/wallet/transaction/category/budget widgets; implement the horizontal wallet rail, interactive Safe-to-Spend affordance and focused Quick Add form destinations. Keep fixtures isolated from release. Add real form focus/keyboard/draft protection when those forms exist, without implementing financial persistence/auth/sync early.
+- [x] Beranda, Anggaran, Aktivitas and Akun composed from the frozen references using the existing foundation.
+- [x] Reusable balance/summary/wallet/Safe-to-Spend/category/transaction/budget/filter/profile/settings/sync widgets and native vector icons.
+- [x] Deterministic debug-only integer fixtures, balance masking, retained horizontal wallet scrolling, grouped search/filter history and representative content/budget states.
+- [x] Four branch histories and five navigation items preserved; Quick Add closes before focused previews; dirty Back/Cancel and keyboard behavior verified without writes.
+- [x] Both themes reviewed against frozen exports; 360/390 widths, 100%/200% text and scrolling checked; accessible labels and Android 48-pixel target guidelines passed for the default-scale main views.
+- [x] Existing M1A tests retained and adapted to real screen actions; locked dependencies, formatter, analysis, tests, APK and API 30 launch passed.
+- [x] Design/export/font/dependency/toolchain preservation verified; documentation updated; no commit or push.
 
-**Expected output:** representative main-screen compositions and focused visual flows. **Acceptance:** compare both themes against exports, preserve semantic tokens and stateful navigation, no overflow at supported text/phone sizes, no fake production financial success. **Tests:** screenshot comparisons, form Back/dirty-draft protection, focus/accessibility and navigation regression checks.
+| Check | Actual final result |
+|---|---|
+| `flutter pub get --enforce-lockfile` | Exit 0; no dependency or lockfile changes |
+| `dart format --output=none --set-exit-if-changed lib test` | 45 files, zero changes |
+| `flutter analyze --no-pub` | Zero issues |
+| `flutter test --no-pub` | 51 passed, including expanded main-screen target/label checks |
+| `flutter build apk --debug --no-pub` | Exit 0; final Gradle build completed in 20.6 seconds |
+| `flutter run --no-pub --debug --no-resident -d emulator-5584 --use-application-binary=...` | Exit 0; final APK installed and launched on AOSP Android 11/API 30 x86_64 |
+| Android interaction | Four tabs, Quick Add, appearance selection, Gelap persistence after restart and native keyboard/dirty Back/continue/Cancel/discard to Activity verified |
+| Visual comparison | Twelve primary screenshots plus three keyboard/draft captures reviewed; native system insets and remaining stylistic differences documented |
+| Frozen design | SHA-256 unchanged: `2ed6c73c6e38c0543cdecae954c6bc9dc91b6db62afe67a53d74bc131b0d91a6` |
 
-- [ ] Main compositions and feature-specific financial widgets implemented.
-- [ ] Focused form destinations and draft/keyboard navigation reviewed.
-- [ ] Full-screen visual comparisons and remaining accessibility limits recorded.
+Final APK: `mobile/build/app/outputs/flutter-apk/app-debug.apk`, 198,862,521 bytes, SHA-256 `320501986adf442dc274636d5443ad1cf1b21dcb31be7539583fd2393a688a0e`. Tests were rerun after the final test-only accessibility additions; application code and this APK did not change afterward.
+
+During verification, wallet text wrapping, test navigation into cached/offscreen rows, vector sizing, budget alignment and spacing were corrected. Accessibility checks initially failed because a test semantics handle was disposed after the framework's end-of-test verification; cleanup now happens within the test and all checks pass. The first Android install attempt failed after the emulator shut down. Restarting the existing AVD resolved it; final installation/launch exited successfully. The emulator still logs EGL “Success” startup diagnostics, so this is not performance acceptance.
+
+Visible transaction rows are the design's representative subset, with separate tested reconciliation entries. This is not a persisted ledger. Future management/detail routes are labelled scaffolds, Save is disabled, preview logout only changes the debug guard, and local/offline status never claims successful cloud synchronization. Physical-device TalkBack, newer-API predictive Back and release tests remain later gates. M2 may proceed with the documented owner-scoped schema and atomic outbox foundation; no M2 implementation is included here.
 
 ## M2: Drift database and repository foundation
 

@@ -8,6 +8,7 @@ Future<T?> showCashFlowSheet<T>({
   required BuildContext context,
   required String title,
   required WidgetBuilder builder,
+  String? eyebrow,
 }) => showModalBottomSheet<T>(
   context: context,
   useRootNavigator: true,
@@ -18,13 +19,20 @@ Future<T?> showCashFlowSheet<T>({
     duration: CashFlowMotion.resolve(context, CashFlowMotion.sheetOpen),
     reverseDuration: CashFlowMotion.resolve(context, CashFlowMotion.sheetClose),
   ),
-  builder: (context) => CashFlowSheet(title: title, child: builder(context)),
+  builder: (context) =>
+      CashFlowSheet(title: title, eyebrow: eyebrow, child: builder(context)),
 );
 
 class CashFlowSheet extends StatelessWidget {
-  const CashFlowSheet({super.key, required this.title, required this.child});
+  const CashFlowSheet({
+    super.key,
+    required this.title,
+    required this.child,
+    this.eyebrow,
+  });
   final String title;
   final Widget child;
+  final String? eyebrow;
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -50,12 +58,27 @@ class CashFlowSheet extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      title,
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (eyebrow != null) ...[
+                        Text(
+                          eyebrow!,
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                color: CashFlowColors.of(context).brand,
+                              ),
+                        ),
+                        const SizedBox(height: 4),
+                      ],
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          title,
+                          style: Theme.of(context).textTheme.headlineSmall,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 IconButton(

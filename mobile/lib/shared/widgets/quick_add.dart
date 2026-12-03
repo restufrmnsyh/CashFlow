@@ -2,6 +2,17 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/cashflow_colors.dart';
 import 'overlays.dart';
+import 'cashflow_icon.dart';
+
+enum QuickAddOrigin {
+  home('/home'),
+  budget('/budget'),
+  activity('/activity'),
+  account('/account');
+
+  const QuickAddOrigin(this.path);
+  final String path;
+}
 
 enum QuickAddAction {
   expense('Pengeluaran', 'Catat uang keluar', Icons.north_east),
@@ -18,15 +29,16 @@ Future<QuickAddAction?> showQuickAdd(BuildContext context) =>
     showCashFlowSheet<QuickAddAction>(
       context: context,
       title: 'Tambah cepat',
+      eyebrow: 'TRANSAKSI',
       builder: (context) {
         final c = CashFlowColors.of(context);
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (final action in QuickAddAction.values)
+            for (final action in QuickAddAction.values) ...[
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                minVerticalPadding: 12,
+                minVerticalPadding: 8,
                 leading: Container(
                   width: 40,
                   height: 40,
@@ -38,8 +50,12 @@ Future<QuickAddAction?> showQuickAdd(BuildContext context) =>
                       _ => c.brandTint,
                     },
                   ),
-                  child: Icon(
-                    action.icon,
+                  child: CashFlowIcon(
+                    switch (action) {
+                      QuickAddAction.expense => CashFlowGlyph.expense,
+                      QuickAddAction.income => CashFlowGlyph.income,
+                      QuickAddAction.transfer => CashFlowGlyph.transfer,
+                    },
                     color: switch (action) {
                       QuickAddAction.expense => c.negativeInk,
                       QuickAddAction.income => c.positiveInk,
@@ -56,9 +72,19 @@ Future<QuickAddAction?> showQuickAdd(BuildContext context) =>
                   style: Theme.of(context).textTheme.bodySmall
                       ?.copyWith(color: c.mutedInk),
                 ),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: CashFlowIcon(
+                  CashFlowGlyph.chevron,
+                  color: c.mutedInk,
+                  size: 16,
+                ),
                 onTap: () => Navigator.of(context).pop(action),
               ),
+              if (action != QuickAddAction.transfer)
+                Padding(
+                  padding: const EdgeInsets.only(left: 52, right: 12),
+                  child: Divider(color: c.border),
+                ),
+            ],
           ],
         );
       },

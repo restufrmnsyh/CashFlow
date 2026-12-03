@@ -1,0 +1,148 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../app/debug_preview.dart';
+import '../../../app/preview/financial_fixture.dart';
+import '../../../core/theme/cashflow_colors.dart';
+import '../../../shared/widgets/cashflow_icon.dart';
+import '../../../shared/widgets/overlays.dart';
+import '../../../shared/widgets/screen_layout.dart';
+import '../application/appearance.dart';
+import 'appearance_selector.dart';
+import 'settings_widgets.dart';
+
+class AccountScreen extends ConsumerWidget {
+  const AccountScreen({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final data = ref.watch(financialFixtureProvider);
+    if (data == null) return const SizedBox.shrink();
+    return MainScreenBody(
+      storageKey: '/account',
+      children: [
+        const ScreenHeading(eyebrow: 'AKUN PRIBADI', title: 'Pengaturan'),
+        const SizedBox(height: 16),
+        ProfileHeader(
+          name: data.profileName,
+          email: data.email,
+          onPressed: () => context.push('/account/profile'),
+        ),
+        const SizedBox(height: 24),
+        const SectionHeading(title: 'Keuangan'),
+        const SizedBox(height: 12),
+        SurfaceGroup(
+          children: [
+            SettingsListItem(
+              label: 'Dompet',
+              icon: CashFlowGlyph.wallet,
+              detail: '3 dompet',
+              onPressed: () => context.push('/wallets'),
+            ),
+            SettingsListItem(
+              label: 'Kategori',
+              leading: Icon(
+                Icons.grid_view_outlined,
+                color: CashFlowColors.of(context).brand,
+                size: 20,
+              ),
+              icon: CashFlowGlyph.settings,
+              divider: false,
+              onPressed: () => context.push('/categories'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 24),
+        const SectionHeading(title: 'Preferensi'),
+        const SizedBox(height: 12),
+        SurfaceGroup(
+          children: [
+            SettingsListItem(
+              label: 'Sinkronisasi',
+              icon: CashFlowGlyph.cloud,
+              trailing: SynchronizationStatusIndicator(
+                offline:
+                    ref.watch(previewScenarioProvider) ==
+                    PreviewScenario.offline,
+              ),
+              onPressed: () => context.push('/account/sync'),
+            ),
+            SettingsListItem(
+              label: 'Tampilan',
+              leading: Icon(
+                Icons.dark_mode_outlined,
+                color: CashFlowColors.of(context).brand,
+                size: 20,
+              ),
+              icon: CashFlowGlyph.settings,
+              detail:
+                  ref.watch(appearancePreferenceProvider).asData?.value.label ??
+                  'Ikuti sistem',
+              onPressed: () => chooseAppearance(context, ref),
+            ),
+            SettingsListItem(
+              label: 'Keamanan dan privasi',
+              leading: Icon(
+                Icons.verified_user_outlined,
+                color: CashFlowColors.of(context).brand,
+                size: 20,
+              ),
+              icon: CashFlowGlyph.check,
+              onPressed: () => context.push('/account/security'),
+            ),
+            SettingsListItem(
+              label: 'Tentang aplikasi',
+              icon: CashFlowGlyph.info,
+              detail: '1.0',
+              divider: false,
+              onPressed: () => context.push('/account/about'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 40),
+        Material(
+          color: CashFlowColors.of(context).surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(color: CashFlowColors.of(context).border),
+          ),
+          child: TextButton(
+            onPressed: () => _logout(context, ref),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.logout,
+                  size: 20,
+                  color: CashFlowColors.of(context).negativeInk,
+                ),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Text(
+                    'Keluar dari akun',
+                    style: TextStyle(
+                      color: CashFlowColors.of(context).negativeInk,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _logout(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showCashFlowConfirmation(
+      context: context,
+      title: 'Keluar dari akun?',
+      message: 'Ini hanya sesi pratinjau. Tidak ada akun nyata atau data keuangan yang akan diubah.',
+      confirmLabel: 'Keluar',
+    );
+    if (confirmed && context.mounted) {
+      ref
+          .read(debugSessionProvider.notifier)
+          .setSession(DebugSession.signedOut);
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # Flutter navigation specification
 
-Implementation status: M1A provides the four-branch shell, Quick Add modal and a small placeholder route subset. See [M1A routes and limits](M1A_FOUNDATION.md). The full map and real owner/auth/data guards below remain the contract for subsequent milestones.
+Implementation status: M1A/M1B provide four composed branch screens, a root Quick Add modal, focused non-saving expense/income/transfer previews and labelled future-feature destinations. [M1B routes and limits](M1B_IMPLEMENTATION.md) lists the implemented subset and typed origin behavior. Activity type/category filters share a modal; month and appearance selection use modal sheets. Dirty form Back/Cancel requires an explicit discard choice. The full route map and real owner/auth/data guards below remain the contract for subsequent milestones.
 
 Translate the existing native prototype, do not create 90 separate Flutter routes for its representative states. IDs below are FigCraft layer IDs. [PROTOTYPE_FLOW](PROTOTYPE_FLOW.md) preserves presenter evidence; [DESIGN_FREEZE](DESIGN_FREEZE.md) records current inspection limits.
 

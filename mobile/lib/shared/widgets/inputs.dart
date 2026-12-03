@@ -23,6 +23,7 @@ class CashFlowTextInput extends StatelessWidget {
     this.enabled = true,
     this.inputFormatters,
     this.minHeight = CashFlowSize.touchTarget,
+    this.showLabel = true,
   });
   final String label;
   final String? hint;
@@ -40,15 +41,17 @@ class CashFlowTextInput extends StatelessWidget {
   final bool enabled;
   final List<TextInputFormatter>? inputFormatters;
   final double minHeight;
+  final bool showLabel;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      ExcludeSemantics(
-        child: Text(label, style: Theme.of(context).textTheme.labelMedium),
-      ),
-      const SizedBox(height: CashFlowSpace.sm),
+      if (showLabel)
+        ExcludeSemantics(
+          child: Text(label, style: Theme.of(context).textTheme.labelMedium),
+        ),
+      if (showLabel) const SizedBox(height: CashFlowSpace.sm),
       Semantics(
         label: label,
         child: TextFormField(
@@ -173,16 +176,19 @@ class CashFlowSearchInput extends StatelessWidget {
     required this.controller,
     this.onChanged,
     this.label = 'Cari transaksi',
+    this.showLabel = true,
   });
   final TextEditingController controller;
   final ValueChanged<String>? onChanged;
   final String label;
+  final bool showLabel;
   @override
   Widget build(BuildContext context) =>
       ValueListenableBuilder<TextEditingValue>(
         valueListenable: controller,
         builder: (context, value, child) => CashFlowTextInput(
           label: label,
+          showLabel: showLabel,
           hint: label,
           controller: controller,
           onChanged: onChanged,
