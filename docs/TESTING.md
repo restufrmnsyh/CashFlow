@@ -1,6 +1,6 @@
 # Testing specification
 
-These are **future implementation requirements**, not executed Flutter/database/auth tests. Current Phase 5 native inspection and screenshot evidence is in [DESIGN_FREEZE](DESIGN_FREEZE.md) and [audit.json](../design/exports/audit.json). Use dependency-injected clocks/IDs, disposable databases, owned staging accounts and deterministic fixtures. Never run destructive tests on production records.
+The financial/database/auth/sync cases below remain future requirements. M0 and M1A have executed Flutter checks, recorded in [TASKS](TASKS.md); M1A has 27 passing token/preference/component/navigation tests plus an API 30 debug build/launch and native appearance restart check. [Runtime screenshots](verification/m1a/README.md) are separate from Phase 5 native design evidence in [DESIGN_FREEZE](DESIGN_FREEZE.md) and [audit.json](../design/exports/audit.json). Use dependency-injected clocks/IDs, disposable databases, owned staging accounts and deterministic fixtures. Never run destructive tests on production records.
 
 ## Financial unit cases
 
@@ -102,4 +102,4 @@ Record device model, Android version, app commit/build, text scale, theme, date/
 8. Logout with pending work, switch accounts, reauthenticate original owner; verify isolation and retained edits.
 9. Install upgrade over seeded prior schema; verify history and pending work, then build/install signed release candidate.
 
-Run formatting, analysis, widget tests and the Android debug build from `mobile/`. M0 added the executable startup test in `test/widget_test.dart` and verified the app on an Android emulator. Financial, auth, sync and physical-device scenarios above belong to their implementation milestones. [Run commands](../README.md#android-development) · [Executed M0 checks](TASKS.md)
+Run formatting, analysis, widget tests and the Android debug build from `mobile/`. M1A replaces the original M0 startup smoke test with `theme_test.dart`, `appearance_test.dart`, `components_test.dart` and `navigation_test.dart`, using `test_support.dart` for isolated fixtures. Financial, auth, sync and physical-device scenarios above belong to their implementation milestones. [Run commands](../README.md#android-development) · [Executed M0/M1A checks](TASKS.md)

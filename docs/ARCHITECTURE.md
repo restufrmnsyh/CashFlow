@@ -1,6 +1,6 @@
 # Architecture specification
 
-M0 established the application entry point and module directories. This specification guides feature implementation in later milestones. See [project scope](PROJECT_CONTEXT.md), [schema](DATABASE_SCHEMA.md) and [sync protocol](SYNC_SPECIFICATION.md).
+M0 established the application entry point and module directories. M1A adds themes, shared UI, Riverpod device preferences/bootstrap and the four-branch GoRouter shell; [its inventory](M1A_FOUNDATION.md) distinguishes implemented boundaries from later ownership/storage work. This specification guides subsequent feature implementation. See [project scope](PROJECT_CONTEXT.md), [schema](DATABASE_SCHEMA.md) and [sync protocol](SYNC_SPECIFICATION.md).
 
 ## Structure
 

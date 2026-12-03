@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-M0 was completed on 2 December 2026. M1–M7 are pending. The Phase 5 specifications describe the design-freeze baseline. This roadmap records subsequent implementation and verification.
+M0 was completed on 2 December 2026; M1A on 3 December 2026. M1B and M2–M7 remain pending, so M1 is not complete. The Phase 5 specifications describe the design-freeze baseline. This roadmap records subsequent implementation and verification.
 
 ## M0: Flutter environment and project setup
 
@@ -18,7 +18,7 @@ M0 uses Flutter stable 3.50.1, Dart 3.14.0, JDK 22.0.2 and Git 2.47.1.windows.1.
 
 All nine requested runtime packages and three named development packages resolved with stable versions. The [root setup instructions](../README.md#android-development) list each resolved version and command. The [application lockfile](../mobile/pubspec.lock) includes transitive versions. The app starts with a single CashFlow label. Its smoke test pumps that same widget.
 
-The machine initially had Java and Git. Flutter and the Android SDK were installed under the ignored `.tooling/` directory. Git trusts this project path in the current user's configuration because sandbox initialization assigned a different owner to `.git`. The freeze checksum still matches, and the repository has no configured remote. All requested project documents were present. The design-only status in the freeze record describes Phase 5.
+The machine initially had Java and Git. Flutter and the Android SDK were installed under the ignored `.tooling/` directory. Git trusts this project path in the current user's configuration because sandbox initialization assigned a different owner to `.git`. The freeze checksum still matches. Git now uses `main` and `origin=https://github.com/restufrmnsyh/CashFlow.git`; the initial local commit is `7596f50`. All requested project documents were present. The design-only status in the freeze record describes Phase 5.
 
 The requested format, analysis and widget checks passed. The first cold debug build failed while closing Kotlin incremental caches for two plugins. The retry uses a same-volume Pub cache, a 2 GiB Gradle heap and two workers. Android SDK Manager recorded acceptance of the standard Android SDK license. Doctor also reports seven other package licenses outstanding and a missing Visual Studio desktop workload.
 
@@ -26,17 +26,52 @@ Verification on 2 December 2026 used `flutter pub get --enforce-lockfile`, `dart
 
 Device verification used the standard emulator with host graphics, AOSP Android 11 (API 30), x86_64. The headless API 35 guest failed to complete boot, and headless API 30 did not respond reliably to ADB. On the standard API 30 guest, `flutter devices` listed `emulator-5584`, `flutter run` installed the built debug APK, and Android reported `com.example.cashflow/.MainActivity` resumed. UI Automator found the CashFlow label. The emulator was stopped after verification. Testing on physical hardware remains part of the later device checklist. M1 can proceed.
 
-## M1: App foundation, design system and navigation
+## M1A — Design System & Navigation Foundation
 
-**Objective:** build semantic light/dark UI and four-branch navigation. **Dependencies:** M0.
+**Status: complete, 3 December 2026. Dependencies:** M0. [Implementation inventory](M1A_FOUNDATION.md)
 
-Tasks: import Inter with license; implement [tokens](DESIGN_TOKENS.md), shared buttons/inputs/nav/rows/dialogs; configure Riverpod dependencies and GoRouter shell; create representative empty/loading/error/offline states; add centered modal Quick Add; implement keyboard/Back/draft protection and appearance persistence behind a debug fixture. Build screen composition incrementally against exports; no hardcoded credentials or mock success in release.
+- [x] All 23 semantic colors, nine Inter styles, ThemeData/ColorScheme/ThemeExtension, spacing/radius/icon/motion foundations and local licensed font assets.
+- [x] Shared primary/secondary/text buttons, app bar, text/password/currency/search/selection fields, five-item navigation, sheet, dialog, snackbar and empty/loading/error/offline states.
+- [x] Riverpod bootstrap, system/light/dark device preference, serialized persistence and compile-time gated debug session/onboarding providers.
+- [x] Four GoRouter indexed-stack branches; centered modal Tambah; basic guards, safe unavailable routes, Back and retained stack/scroll state.
+- [x] Focused automated checks, Android debug build/launch, native theme restart check and reviewed screenshots.
 
-**Expected output:** navigable visual shell matching native design. **Acceptance:** correct five labels, no FAB/fifth branch, state retained per tab, both themes readable, touch targets >=48. **Tests:** theme/widget comparisons, modal dismissal, independent branch stacks, unsaved Back, text scaling and focus semantics.
+Implemented routes are `/boot`, `/auth/welcome`, `/onboarding`, `/home`, `/budget`, `/budget/manage`, `/activity`, `/account` and `/account/about`. Main and nested routes contain labelled placeholders. The nested budget/account routes prove independent histories. Quick Add returns Pengeluaran/Pemasukan/Transfer choices and honest unavailable-form feedback; complete destinations wait for M1B. Release/profile builds cannot enter through debug fixtures.
 
-- [ ] Reusable components and theme mappings reviewed.
-- [ ] Shell/Quick Add and guards have navigation tests.
-- [ ] Screenshot differences and accessibility limits recorded.
+Dependency change: `shared_preferences` 2.5.6 was promoted from transitive to direct without changing its locked version or any other resolved version. Inter is bundled with its OFL license; runtime font loading is not used. Flutter/Dart, same-volume Pub cache, Gradle memory/worker configuration and Android host are preserved. The device preference supports system/light/dark; the future profile schema's light/dark field remains unimplemented and needs an explicit integration decision.
+
+Verification on 3 December 2026:
+
+| Check | Actual result |
+|---|---|
+| `flutter pub get --enforce-lockfile` | Passed; no package versions changed |
+| `dart format --output=none --set-exit-if-changed lib test` | 24 files, zero changes |
+| `flutter analyze --no-pub` | Zero issues |
+| `flutter test --no-pub` | 27 passed |
+| `flutter build apk --debug --no-pub` | Exit 0; Gradle completed in 73.5 seconds |
+| `flutter run --no-pub --debug --no-resident -d emulator-5584 --use-application-binary=...` | Exit 0; installed and launched on AOSP Android 11/API 30 x86_64 |
+| Android runtime | CashFlow MainActivity resumed; five labelled clickable targets; four branches and Quick Add exercised |
+| Native preference persistence | Selected Gelap, force-stopped/relaunched, verified Gelap retained; restored Ikuti sistem afterward |
+| Screenshot review | Eight captures reviewed; no observed overflow/alignment issue in the tested placeholder/modal views |
+| Frozen design | SHA-256 unchanged: `2ed6c73c6e38c0543cdecae954c6bc9dc91b6db62afe67a53d74bc131b0d91a6` |
+
+APK: `mobile/build/app/outputs/flutter-apk/app-debug.apk`, 198,785,169 bytes, SHA-256 `37a052f4b0fc23c2008f38414faf7f76293ab50c9085687b1ceaf1546b9b28da`. [Screenshots and limits](verification/m1a/README.md)
+
+Tests cover theme roles/type, appearance restart/write order/failure, five controls/four branches, stack/scroll preservation, tab/theme changes, Quick Add close/Back/scrim/drag, nested Back, unknown routes, bootstrap retry/deferred destinations, release/profile fixture policy, accessible actions, password visibility, integer input, disabled loading submission, 360/390 widths at 200% text and keyboard/reduced motion. An initial write-order defect and test-harness assertions were corrected before the final passing run.
+
+The emulator logged EGL “Success” diagnostics and skipped frames during debug startup; it rendered and passed the interaction checks. This is not a performance benchmark. Portrait was temporarily locked for deterministic captures and restored. Physical-device TalkBack and newer-API predictive Back remain later gates. There is no real identity, account store, ledger or cloud success. No commit/push or frozen-design edit was performed during M1A.
+
+## M1B — Main Screens & Visual Verification
+
+**Status: pending. Dependencies:** M1A. M1 remains open until this work passes.
+
+Tasks: compose Beranda, Anggaran, Aktivitas and Akun from the frozen references; add feature-specific balance/wallet/transaction/category/budget widgets; implement the horizontal wallet rail, interactive Safe-to-Spend affordance and focused Quick Add form destinations. Keep fixtures isolated from release. Add real form focus/keyboard/draft protection when those forms exist, without implementing financial persistence/auth/sync early.
+
+**Expected output:** representative main-screen compositions and focused visual flows. **Acceptance:** compare both themes against exports, preserve semantic tokens and stateful navigation, no overflow at supported text/phone sizes, no fake production financial success. **Tests:** screenshot comparisons, form Back/dirty-draft protection, focus/accessibility and navigation regression checks.
+
+- [ ] Main compositions and feature-specific financial widgets implemented.
+- [ ] Focused form destinations and draft/keyboard navigation reviewed.
+- [ ] Full-screen visual comparisons and remaining accessibility limits recorded.
 
 ## M2: Drift database and repository foundation
 

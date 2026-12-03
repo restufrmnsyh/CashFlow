@@ -1,5 +1,7 @@
 # Flutter navigation specification
 
+Implementation status: M1A provides the four-branch shell, Quick Add modal and a small placeholder route subset. See [M1A routes and limits](M1A_FOUNDATION.md). The full map and real owner/auth/data guards below remain the contract for subsequent milestones.
+
 Translate the existing native prototype, do not create 90 separate Flutter routes for its representative states. IDs below are FigCraft layer IDs. [PROTOTYPE_FLOW](PROTOTYPE_FLOW.md) preserves presenter evidence; [DESIGN_FREEZE](DESIGN_FREEZE.md) records current inspection limits.
 
 ## Shell and guards
