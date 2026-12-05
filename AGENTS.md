@@ -1,6 +1,6 @@
 # CashFlow agent rules
 
-- Before architectural work, read `docs/PROJECT_CONTEXT.md`, `ARCHITECTURE.md`, `BUSINESS_RULES.md`, `DATABASE_SCHEMA.md`, `SYNC_SPECIFICATION.md` and the relevant milestone in `TASKS.md`.
+- Before architectural work, read `docs/PROJECT_CONTEXT.md`, `docs/ARCHITECTURE.md`, `docs/BUSINESS_RULES.md`, `docs/DATABASE_SCHEMA.md`, `docs/SYNC_SPECIFICATION.md` and the relevant milestone in `docs/TASKS.md`.
 - Follow `design/CashFlow.figcraft`, `docs/DESIGN_TOKENS.md` and `docs/NAVIGATION.md`. Preserve Indonesian UI, integer IDR, semantic light/dark themes and the five visual nav items. Tambah is a modal action over four branches, not a FAB or fifth branch.
 - Use feature-first Flutter structure. Separate presentation, application, domain and data where useful; avoid empty layers, unnecessary dependencies and premature abstraction.
 - Never store or calculate money using floating point. Enforce documented integer limits, dates, rounding and archive behavior.

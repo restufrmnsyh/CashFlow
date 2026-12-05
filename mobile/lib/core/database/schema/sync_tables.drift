@@ -1,0 +1,166 @@
+-- CashFlow device-only local synchronization metadata tables (schema v1).
+-- Authoritative specification in docs/DATABASE_SCHEMA.md and docs/SYNC_SPECIFICATION.md.
+-- Storage infrastructure only; network workers, retry scheduling, RPC adapters,
+-- and atomic mutation services are deferred to M2B and M6.
+
+CREATE TABLE entity_sync_state (
+  user_id TEXT NOT NULL
+    CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  entity_type TEXT NOT NULL
+    CHECK (typeof(entity_type) = 'text' AND entity_type IN ('profiles', 'wallets', 'categories', 'transactions', 'transfers', 'budgets', 'safe_to_spend_configs')),
+  entity_id TEXT NOT NULL
+    CHECK (typeof(entity_id) = 'text' AND length(entity_id) = 36 AND entity_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  local_revision INTEGER NOT NULL
+    CHECK (typeof(local_revision) = 'integer' AND local_revision >= 1),
+  acknowledged_local_revision INTEGER NOT NULL DEFAULT 0
+    CHECK (typeof(acknowledged_local_revision) = 'integer' AND acknowledged_local_revision >= 0),
+  server_version INTEGER NOT NULL DEFAULT 0
+    CHECK (typeof(server_version) = 'integer' AND server_version >= 0),
+  remote_payload TEXT
+    CHECK (remote_payload IS NULL OR (typeof(remote_payload) = 'text' AND json_valid(remote_payload) = 1)),
+  remote_deleted_at INTEGER
+    CHECK (remote_deleted_at IS NULL OR typeof(remote_deleted_at) = 'integer'),
+  dirty BOOLEAN NOT NULL DEFAULT 1
+    CHECK (typeof(dirty) = 'integer' AND dirty IN (0, 1)),
+  PRIMARY KEY (user_id, entity_type, entity_id),
+  CHECK (acknowledged_local_revision <= local_revision)
+);
+
+CREATE INDEX idx_entity_sync_state_user_dirty
+  ON entity_sync_state (user_id, dirty);
+
+CREATE TABLE sync_outbox (
+  operation_id TEXT NOT NULL PRIMARY KEY
+    CHECK (typeof(operation_id) = 'text' AND length(operation_id) = 36 AND operation_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  user_id TEXT NOT NULL
+    CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  entity_type TEXT NOT NULL
+    CHECK (typeof(entity_type) = 'text' AND entity_type IN ('profiles', 'wallets', 'categories', 'transactions', 'transfers', 'budgets', 'safe_to_spend_configs')),
+  entity_id TEXT NOT NULL
+    CHECK (typeof(entity_id) = 'text' AND length(entity_id) = 36 AND entity_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  "action" TEXT NOT NULL
+    CHECK (typeof("action") = 'text' AND "action" IN ('create', 'update', 'delete', 'accept_remote')),
+  local_revision INTEGER NOT NULL
+    CHECK (typeof(local_revision) = 'integer' AND local_revision >= 1),
+  predecessor_operation_id TEXT
+    CHECK (predecessor_operation_id IS NULL OR (typeof(predecessor_operation_id) = 'text' AND length(predecessor_operation_id) = 36 AND predecessor_operation_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')),
+  base_version INTEGER
+    CHECK (base_version IS NULL OR (typeof(base_version) = 'integer' AND base_version >= 0)),
+  payload TEXT NOT NULL
+    CHECK (typeof(payload) = 'text' AND json_valid(payload) = 1),
+  payload_hash TEXT
+    CHECK (payload_hash IS NULL OR (typeof(payload_hash) = 'text' AND length(payload_hash) = 64 AND payload_hash NOT GLOB '*[^0-9a-f]*')),
+  sealed_at INTEGER
+    CHECK (sealed_at IS NULL OR typeof(sealed_at) = 'integer'),
+  status TEXT NOT NULL
+    CHECK (typeof(status) = 'text' AND status IN ('waiting', 'ready', 'sending', 'retry', 'conflict', 'rejected', 'acknowledged', 'superseded')),
+  attempt_count INTEGER NOT NULL DEFAULT 0
+    CHECK (typeof(attempt_count) = 'integer' AND attempt_count >= 0),
+  next_attempt_at INTEGER
+    CHECK (next_attempt_at IS NULL OR typeof(next_attempt_at) = 'integer'),
+  lease_until INTEGER
+    CHECK (lease_until IS NULL OR typeof(lease_until) = 'integer'),
+  last_error_code TEXT
+    CHECK (last_error_code IS NULL OR (typeof(last_error_code) = 'text' AND length(last_error_code) <= 128)),
+  created_at INTEGER NOT NULL
+    CHECK (typeof(created_at) = 'integer'),
+  acknowledged_at INTEGER
+    CHECK (acknowledged_at IS NULL OR typeof(acknowledged_at) = 'integer'),
+  UNIQUE (user_id, operation_id),
+  UNIQUE (user_id, entity_type, entity_id, local_revision),
+  CHECK (predecessor_operation_id IS NULL OR predecessor_operation_id <> operation_id),
+  CHECK (sealed_at IS NULL OR (base_version IS NOT NULL AND payload_hash IS NOT NULL)),
+  FOREIGN KEY (user_id, predecessor_operation_id) REFERENCES sync_outbox (user_id, operation_id) ON UPDATE RESTRICT ON DELETE RESTRICT
+);
+
+CREATE INDEX idx_sync_outbox_user_status_next_attempt
+  ON sync_outbox (user_id, status, next_attempt_at);
+
+CREATE INDEX idx_sync_outbox_user_entity_rev
+  ON sync_outbox (user_id, entity_type, entity_id, local_revision);
+
+CREATE TABLE outbox_dependencies (
+  user_id TEXT NOT NULL
+    CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  operation_id TEXT NOT NULL
+    CHECK (typeof(operation_id) = 'text' AND length(operation_id) = 36 AND operation_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  depends_on_operation_id TEXT NOT NULL
+    CHECK (typeof(depends_on_operation_id) = 'text' AND length(depends_on_operation_id) = 36 AND depends_on_operation_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  PRIMARY KEY (user_id, operation_id, depends_on_operation_id),
+  CHECK (operation_id <> depends_on_operation_id),
+  FOREIGN KEY (user_id, operation_id) REFERENCES sync_outbox (user_id, operation_id) ON UPDATE RESTRICT ON DELETE RESTRICT,
+  FOREIGN KEY (user_id, depends_on_operation_id) REFERENCES sync_outbox (user_id, operation_id) ON UPDATE RESTRICT ON DELETE RESTRICT
+);
+
+CREATE INDEX idx_outbox_dependencies_user_depends_on
+  ON outbox_dependencies (user_id, depends_on_operation_id);
+
+CREATE TABLE sync_checkpoints (
+  user_id TEXT NOT NULL
+    CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  stream TEXT NOT NULL DEFAULT 'domain'
+    CHECK (typeof(stream) = 'text' AND stream IN ('domain')),
+  cursor INTEGER NOT NULL DEFAULT 0
+    CHECK (typeof(cursor) = 'integer' AND cursor >= 0),
+  bootstrap_high_water INTEGER
+    CHECK (bootstrap_high_water IS NULL OR (typeof(bootstrap_high_water) = 'integer' AND bootstrap_high_water >= 0)),
+  initialized BOOLEAN NOT NULL DEFAULT 0
+    CHECK (typeof(initialized) = 'integer' AND initialized IN (0, 1)),
+  last_pull_at INTEGER
+    CHECK (last_pull_at IS NULL OR typeof(last_pull_at) = 'integer'),
+  last_push_at INTEGER
+    CHECK (last_push_at IS NULL OR typeof(last_push_at) = 'integer'),
+  created_at INTEGER NOT NULL
+    CHECK (typeof(created_at) = 'integer'),
+  updated_at INTEGER NOT NULL
+    CHECK (typeof(updated_at) = 'integer'),
+  PRIMARY KEY (user_id, stream)
+);
+
+CREATE TABLE sync_conflicts (
+  id TEXT NOT NULL PRIMARY KEY
+    CHECK (typeof(id) = 'text' AND length(id) = 36 AND id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  user_id TEXT NOT NULL
+    CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  operation_id TEXT NOT NULL
+    CHECK (typeof(operation_id) = 'text' AND length(operation_id) = 36 AND operation_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  entity_type TEXT NOT NULL
+    CHECK (typeof(entity_type) = 'text' AND entity_type IN ('profiles', 'wallets', 'categories', 'transactions', 'transfers', 'budgets', 'safe_to_spend_configs')),
+  entity_id TEXT NOT NULL
+    CHECK (typeof(entity_id) = 'text' AND length(entity_id) = 36 AND entity_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  reason TEXT NOT NULL
+    CHECK (typeof(reason) = 'text' AND reason IN ('version', 'deleted', 'unique', 'reference')),
+  base_version INTEGER NOT NULL
+    CHECK (typeof(base_version) = 'integer' AND base_version >= 0),
+  server_version INTEGER NOT NULL
+    CHECK (typeof(server_version) = 'integer' AND server_version >= 0),
+  local_revision INTEGER NOT NULL
+    CHECK (typeof(local_revision) = 'integer' AND local_revision >= 1),
+  local_payload TEXT NOT NULL
+    CHECK (typeof(local_payload) = 'text' AND json_valid(local_payload) = 1),
+  server_payload TEXT
+    CHECK (server_payload IS NULL OR (typeof(server_payload) = 'text' AND json_valid(server_payload) = 1)),
+  status TEXT NOT NULL
+    CHECK (typeof(status) = 'text' AND status IN ('open', 'resolution_pending', 'resolved')),
+  resolution TEXT
+    CHECK (resolution IS NULL OR (typeof(resolution) = 'text' AND resolution IN ('local', 'server'))),
+  resolution_operation_id TEXT
+    CHECK (resolution_operation_id IS NULL OR (typeof(resolution_operation_id) = 'text' AND length(resolution_operation_id) = 36 AND resolution_operation_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')),
+  created_at INTEGER NOT NULL
+    CHECK (typeof(created_at) = 'integer'),
+  updated_at INTEGER NOT NULL
+    CHECK (typeof(updated_at) = 'integer'),
+  resolved_at INTEGER
+    CHECK (resolved_at IS NULL OR typeof(resolved_at) = 'integer'),
+  UNIQUE (user_id, operation_id),
+  CHECK (
+    (status = 'open' AND resolution IS NULL AND resolution_operation_id IS NULL AND resolved_at IS NULL)
+    OR (status = 'resolution_pending' AND resolution IS NOT NULL AND resolution_operation_id IS NOT NULL AND resolved_at IS NULL)
+    OR (status = 'resolved' AND resolution IS NOT NULL AND resolution_operation_id IS NOT NULL AND resolved_at IS NOT NULL)
+  ),
+  FOREIGN KEY (user_id, operation_id) REFERENCES sync_outbox (user_id, operation_id) ON UPDATE RESTRICT ON DELETE RESTRICT,
+  FOREIGN KEY (user_id, resolution_operation_id) REFERENCES sync_outbox (user_id, operation_id) ON UPDATE RESTRICT ON DELETE RESTRICT
+);
+
+CREATE INDEX idx_sync_conflicts_user_status
+  ON sync_conflicts (user_id, status);

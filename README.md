@@ -2,7 +2,7 @@
 
 An Android personal finance application planned for Indonesian users: multiple wallets, income/expenses, transfers, monthly budgets and a practical daily allowance, with local-first persistence.
 
-**M0, M1A, M1B and the overall M1 milestone are complete. M2 is next.** M1B implements the four main screens, integer debug fixtures, reusable financial widgets, search/filter flows, persistent appearance and guarded Quick Add form previews. On 3 December 2026, locked dependency resolution, formatting, analysis, all 51 tests, Android debug build and API 30 launch passed. [M1B inventory and limits](docs/M1B_IMPLEMENTATION.md) · [Reviewed screenshots](design/implementation/m1/README.md) · [Milestone record](docs/TASKS.md)
+**M0, M1A, M1B (overall M1), and M2A are complete; M2B (Repositories & Financial Integrity) is next.** M1B implements the four main screens, integer debug fixtures, reusable financial widgets, search/filter flows, persistent appearance and guarded Quick Add form previews (committed and pushed on `main` as `ccd362a`). M2A adds the owner-scoped Drift/SQLite local database schema v1 (8 domain tables, 5 local sync metadata tables, 3 derived financial views, strict SQLite constraints, schema snapshot, and migration foundation) without modifying the M1 UI. [M1B inventory and limits](docs/M1B_IMPLEMENTATION.md) · [M2A database foundation](docs/M2A_DATABASE.md) · [Reviewed screenshots](design/implementation/m1/README.md) · [Milestone record](docs/TASKS.md)
 
 ## Start here
 
@@ -29,15 +29,15 @@ Planned stack: Flutter/Dart, Riverpod, GoRouter, Drift/SQLite, Supabase Auth/Pos
 design/CashFlow.figcraft   Editable source
 design/exports/           Light/dark references, SVG icons, manifest and audit
 design/previews/          Existing design/presenter evidence
-docs/                    Design and implementation contracts
-references/              Existing reference directory
-AGENTS.md                Future-agent working rules
-mobile/                  Android Flutter foundation and focused test suites
+design/implementation/    Reviewed M1 Android implementation screenshots
+docs/                     Design and implementation contracts
+AGENTS.md                 Future-agent working rules
+mobile/                   Android Flutter app, Drift database schema v1, and test suites
 ```
 
-`mobile/lib/main.dart` starts Riverpod and `CashFlowApp`. `lib/core/theme/` and `lib/core/routing/` own tokens and navigation; `lib/shared/widgets/` owns shared controls and financial rows; feature presentation folders compose Beranda, Anggaran, Aktivitas and Akun. `lib/app/preview/` isolates deterministic debug data and scenario controls; `lib/shared/models/` contains UI view data. The existing settings application layer persists only appearance. Release/profile policies disable preview financial data and show authentication as unavailable. No database, financial writes, real authentication or cloud integration exists yet.
+`mobile/lib/main.dart` starts Riverpod and `CashFlowApp`. `lib/core/theme/` and `lib/core/routing/` own tokens and navigation; `lib/core/constants/` and `lib/core/database/` own financial limits, canonical storage enums, owner-scoped Drift/SQLite schema v1 (`domain_tables.drift`, `sync_tables.drift`, `financial_views.drift`), connection/lifecycle management, and Riverpod database providers; `lib/shared/widgets/` owns shared controls and financial rows; feature presentation folders compose Beranda, Anggaran, Aktivitas and Akun. `lib/app/preview/` isolates deterministic debug data and scenario controls; `lib/shared/models/` contains UI view data. The existing settings application layer persists only device appearance (`system`/`light`/`dark`). Release/profile policies disable preview financial data and debug owner identity, showing authentication as unavailable. Financial repositories, atomic outbox writes, UI-to-database wiring, real authentication, and cloud synchronization are not implemented yet.
 
-The Android display name is **CashFlow**, the Dart package is `cashflow`, and the provisional Android application ID is `com.example.cashflow`. Select the release ID before configuring OAuth, signing or Play distribution. Git uses `main`, with `origin` configured as `https://github.com/restufrmnsyh/CashFlow.git`. M1B changes remain uncommitted; no staging, commit or push was performed for this milestone.
+The Android display name is **CashFlow**, the Dart package is `cashflow`, and the provisional Android application ID is `com.example.cashflow`. Select the release ID before configuring OAuth, signing or Play distribution. Git uses `main`, with `origin` configured as `https://github.com/restufrmnsyh/CashFlow.git`. M1B is committed and pushed on `main` (`ccd362a`); M2A changes remain uncommitted pending review.
 
 ## Specifications
 
@@ -53,23 +53,23 @@ The Android display name is **CashFlow**, the Dart package is `cashflow`, and th
 
 ## Android development
 
-M0 environment -> M1A themes/navigation -> M1B main screens/visual verification -> M2 database -> M3 financial entry -> M4 summaries/budgets -> M5 real authentication -> M6 safe synchronization -> M7 device testing/release. Finish local financial correctness before enabling cloud mutation.
+M0 environment -> M1A themes/navigation -> M1B main screens/visual verification -> M2A local database schema & infrastructure -> M2B repositories & financial integrity -> M3 financial entry -> M4 summaries/budgets -> M5 real authentication -> M6 safe synchronization -> M7 device testing/release. Finish local financial correctness before enabling cloud mutation.
 
-From the repository root in PowerShell, select the project-local SDKs if using this workstation. On another machine, install the recorded Flutter stable version and point Android tooling at your own licensed SDK.
+From the repository root in PowerShell, select the project-local SDKs if using the original Windows workstation. On another machine (including Linux/Antigravity), install a compatible Flutter stable / Dart 3.14.0 SDK and run checks from `mobile/`.
 
 | Workstation tool | Verified version |
 |---|---|
-| Flutter stable / Dart | 3.50.1 (framework ae9b586f34) / 3.14.0 |
-| Android compile platform / build-tools / command-line tools | API 36 / 36.0.0 / 22.0 |
-| Android platform-tools / emulator / NDK / CMake / Gradle wrapper | 37.0.3 / 37.3.10 / 28.2.13676358 / 3.22.1 / 9.5.0 |
-| JDK / Git for Windows | Oracle JDK 22.0.2 / 2.47.1.windows.1 |
+| Flutter stable / Dart | 3.50.1 (Windows M0/M1) / 3.50.0 (Linux M2A) — Dart 3.14.0 |
+| Android compile platform / build-tools / command-line tools | API 36 / 36.0.0 / 22.0 (Windows M0/M1) |
+| Android platform-tools / emulator / NDK / CMake / Gradle wrapper | 37.0.3 / 37.3.10 / 28.2.13676358 / 3.22.1 / 9.5.0 (Windows M0/M1) |
+| JDK / Git | Oracle JDK 22.0.2 (Windows) / OpenJDK 21.0.13 (Linux) |
 
 | Direct dependencies | Versions resolved in the application lockfile |
 |---|---|
 | Flutter UI and state | material_ui 1.12.0, flutter_riverpod 3.5.0, go_router 18.1.5 |
-| Storage, preferences and cloud SDK | drift 2.35.4, drift_flutter 0.3.1, shared_preferences 2.5.6, supabase_flutter 2.18.3 |
+| Storage, preferences and cloud SDK | drift 2.35.4, drift_flutter 0.3.1, sqlite3 3.9.2, path 1.9.1, path_provider 2.1.6, shared_preferences 2.5.6, supabase_flutter 2.18.3 |
 | Formatting and presentation | intl 0.20.3, uuid 4.6.0, google_fonts 9.0.0, fl_chart 1.3.2 |
-| Development | drift_dev 2.35.3, build_runner 2.17.1, flutter_lints 6.0.0, flutter_test from Flutter 3.50.1 |
+| Development | drift_dev 2.35.3, build_runner 2.17.1, flutter_lints 6.0.0, flutter_test from Flutter 3.50.x |
 
 ```powershell
 $cashFlowRoot = (Get-Location).Path

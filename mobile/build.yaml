@@ -1,0 +1,15 @@
+targets:
+  $default:
+    builders:
+      drift_dev:
+        options:
+          sql:
+            dialect: sqlite
+            options:
+              modules:
+                - json1
+          fatal_warnings: true
+          schema_dir: drift_schemas/
+          test_dir: test/generated_migrations/
+          databases:
+            app_database: lib/core/database/app_database.dart

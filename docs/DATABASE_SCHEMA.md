@@ -1,6 +1,6 @@
 # Database specification
 
-Proposed Drift/SQLite and Supabase PostgreSQL contract. **No migrations or production databases were created.** Financial semantics are defined in [BUSINESS_RULES](BUSINESS_RULES.md), replication in [SYNC_SPECIFICATION](SYNC_SPECIFICATION.md).
+Authoritative Drift/SQLite and Supabase PostgreSQL contract. **Local Drift/SQLite schema v1 is implemented under `mobile/lib/core/database/` (M2A); no cloud migrations or production databases were created.** Financial semantics are defined in [BUSINESS_RULES](BUSINESS_RULES.md), replication in [SYNC_SPECIFICATION](SYNC_SPECIFICATION.md), and M2A inventory in [M2A_DATABASE](M2A_DATABASE.md).
 
 ## Types, keys and common fields
 
@@ -57,7 +57,7 @@ UNIQUE(user_id), index unnecessary beyond uniqueness. Owns the user preferences;
 | type | enum | cash, bank, ewallet |
 | initial_balance | money | Nonnegative; default 0 |
 | opened_on | date | Required, <= today |
-| icon_key | enum | Frozen wallet icon allowlist |
+| icon_key | enum | Canonical wallet icon allowlist: `wallet`, `bank`, `cash` |
 | color_key | enum | indigo, green, red, amber |
 | archived_at | nullable Instant | Hides from new choices; retains balance/history |
 
@@ -69,12 +69,36 @@ Index (user_id,archived_at,deleted_at). Names are not unique identities. No bala
 |---|---|---|
 | name | text | Trimmed 1–80 |
 | kind | enum | income or expense |
-| icon_key | enum | Frozen category icon allowlist |
+| icon_key | enum | Canonical category icon allowlist: `food`, `shopping`, `transport`, `briefcase`, `income`, `expense`, `transfer` |
 | color_key | enum | indigo, green, red, amber |
 | system_key | nullable enum | transfer_fee only; otherwise NULL |
 | archived_at | nullable Instant | Retains historical references |
 
-Index (user_id,kind,archived_at,deleted_at). Partial UNIQUE(user_id,system_key) WHERE system_key IS NOT NULL; system fee category is expense and cannot be archived/deleted/repurposed. Provision it idempotently for each owner before fee-bearing transfers (client UUID, owner/system-key reconciliation on first sync). Category names need not be globally unique; UI warns on confusing duplicates. Kind immutable once used. Tombstone only when unreferenced; ordinary UI archives.
+Index (user_id,kind,archived_at,deleted_at). Partial UNIQUE(user_id,system_key) WHERE system_key IS NOT NULL; system fee category is expense and cannot be archived/deleted/repurposed (`CHECK (system_key IS NULL OR (kind = 'expense' AND archived_at IS NULL AND deleted_at IS NULL))`). Provision it idempotently for each owner before fee-bearing transfers (client UUID, owner/system-key reconciliation on first sync). Category names need not be globally unique; UI warns on confusing duplicates. Kind immutable once used. Tombstone only when unreferenced; ordinary UI archives.
+
+#### Canonical `icon_key` allowlists
+
+Storage identifiers are stable lowercase protocol keys enforced by database `CHECK` constraints, never UI labels or enum ordinals. All entries map 1:1 to existing frozen vectors in `design/exports/icons/` and `CashFlowGlyph` without adding new icons.
+
+**Wallet `icon_key` allowlist (`wallets.icon_key`):**
+
+| Storage `icon_key` | `CashFlowGlyph` | Frozen SVG export | FigCraft reference / usage |
+|---|---|---|---|
+| `wallet` | `CashFlowGlyph.wallet` | `76-wallet.svg` | #4487 (`Ikon=Dompet`), e.g. E-wallet / DANA / Dompet harian |
+| `bank` | `CashFlowGlyph.bank` | `71-card.svg` | #4489 (`Ikon=Kartu`), e.g. Rekening bank / BCA |
+| `cash` | `CashFlowGlyph.cash` | `81-coins.svg` | #84 (`Dompet=Tunai`), e.g. Dompet Tunai |
+
+**Category `icon_key` allowlist (`categories.icon_key`):**
+
+| Storage `icon_key` | `CashFlowGlyph` | Frozen SVG export | FigCraft reference / usage |
+|---|---|---|---|
+| `food` | `CashFlowGlyph.food` | `28-food.svg` | #4491 (`Ikon=Peralatan makan`), e.g. Makanan |
+| `shopping` | `CashFlowGlyph.shopping` | `34-bag.svg` | #4493 (`Ikon=Tas belanja`), e.g. Belanja |
+| `transport` | `CashFlowGlyph.transport` | `36-bus.svg` | #4495 (`Ikon=Transportasi`), e.g. Transportasi |
+| `briefcase` | `CashFlowGlyph.briefcase` | `4498-brief.svg` | #4497 (`Ikon=Gaji`), e.g. Gaji |
+| `income` | `CashFlowGlyph.income` | `30-down.svg` | #4499 (`Ikon=Pemasukan`), e.g. Bonus / Pemasukan umum |
+| `expense` | `CashFlowGlyph.expense` | `94-up.svg` | Pengeluaran umum |
+| `transfer` | `CashFlowGlyph.transfer` | `32-transfer.svg` | #31 (`Kategori=move`), reserved for system `transfer_fee` (*Biaya transfer*) |
 
 ### transactions
 
@@ -187,8 +211,25 @@ Enable RLS on **profiles, wallets, categories, transactions, transfers, budgets,
 
 The RPC derives owner from auth.uid(), rejects missing identity and supplied owner mismatches, validates every referenced owner, locks the owner's counter, checks version/uniqueness/business rules, mutates and journals atomically. If SECURITY DEFINER is needed for revoked DML, use a dedicated least-privilege owner, fully qualified objects, fixed safe search_path, no dynamic SQL, explicit owner checks, and execute grants only to authenticated callers. A definer can bypass ordinary RLS: RLS is not a substitute for these checks. Never ship a service-role key. Test both direct REST and RPC attacks. [Supabase RLS guidance](https://supabase.com/docs/guides/database/postgres/row-level-security)
 
+## Cross-table validations enforced in M2B repositories (and M6 server RPC)
+
+SQLite `CHECK` constraints and composite foreign keys enforce single-row types, integer ranges, calendar dates, enum/icon allowlists, same-owner references, and uniqueness. The following cross-table invariants cannot be expressed as standard SQLite `CHECK` constraints and **must** be validated transactionally inside M2B repositories (and mirrored in M6 server RPCs):
+
+- `transactions.kind` must match `categories.kind` of the referenced `category_id`.
+- `transfers.fee_category_id` (when `fee_amount > 0`) must reference the owner's active system fee category (`categories.system_key = 'transfer_fee' AND categories.kind = 'expense'`).
+- `budgets.category_id` must reference an expense category (`categories.kind = 'expense'`).
+- `transactions.occurred_on` and `transfers.occurred_on` must equal the `Asia/Jakarta` calendar date of `occurred_at`, must not be in the future, and must not precede the applicable wallet's `wallets.opened_on` (both source and destination wallets for transfers).
+- `wallets.opened_on` must not be in the future (Asia/Jakarta date) and editing `opened_on` cannot place it after existing non-deleted movements.
+- Newly selected wallets and categories on new transactions, transfers, budgets, or `safe_to_spend_wallets` must be non-deleted and non-archived (`archived_at IS NULL AND deleted_at IS NULL`); existing historical rows may retain archived references when editing non-reference fields.
+- `categories.kind` becomes immutable once referenced by any transaction, transfer fee, or budget.
+- `wallets` and `categories` cannot be tombstoned while referenced; normal product UI archives them instead.
+- `profiles.onboarding_completed_at` may be set only after both a profile and at least one active wallet exist.
+- `safe_to_spend_configs` in `selected` mode requires at least one live active wallet in `safe_to_spend_wallets` on save; `all_active` mode must hold zero explicit rows in `safe_to_spend_wallets`.
+- Checked integer aggregation (`±1.000.000.000.000.000` cap) and explicit `negative_balance_confirmed` validation against the current local revision before commit.
+- Polymorphic `entity_sync_state`, `sync_outbox`, and `sync_conflicts` `(user_id, entity_type, entity_id)` existence/ownership checks and atomic domain + outbox writes.
+
 ## Migrations and integrity
 
-Version local schema and keep exported schema fixtures. Test migration from every supported released version, preserve pending outbox/conflict rows, enable foreign keys and run integrity/foreign-key checks after migration. Back up before destructive transformations and fail closed with recovery guidance if migration fails. Never reset a user's database to fix an exception. Use Drift's migration test tooling once code exists. [Drift migration tests](https://drift.simonbinder.eu/migrations/tests/)
+Version local schema and keep exported schema fixtures (`mobile/drift_schemas/drift_schema_v1.json`). Test migration from every supported released version, preserve pending outbox/conflict rows, enable foreign keys and run integrity/foreign-key checks after migration. Back up before destructive transformations and fail closed with recovery guidance if migration fails. Never reset a user's database to fix an exception. Use Drift's migration test tooling (`SchemaVerifier` + `stepByStep()`). [Drift migration tests](https://drift.simonbinder.eu/migrations/tests/)
 
-Cloud migrations are reviewed files in version control, staged against a disposable Supabase environment with RLS and concurrency tests. Prefer additive, backward-compatible changes and version the sync payload. An old client receiving an unknown required schema must pause sync visibly, preserving local work. No production schema execution is authorized by this design phase.
+Cloud migrations are reviewed files in version control, staged against a disposable Supabase environment with RLS and concurrency tests. Prefer additive, backward-compatible changes and version the sync payload. An old client receiving an unknown required schema must pause sync visibly, preserving local work. No production schema execution is authorized by M2A.

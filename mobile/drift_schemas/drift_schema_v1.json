@@ -1,0 +1,2834 @@
+{
+  "_meta": {
+    "description": "This file contains a serialized version of schema entities for drift.",
+    "version": "1.3.0"
+  },
+  "options": {
+    "store_date_time_values_as_text": false
+  },
+  "entities": [
+    {
+      "id": 0,
+      "references": [],
+      "type": "table",
+      "data": {
+        "name": "wallets",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "id",
+            "getter_name": "id",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY CHECK (typeof(id) = 'text' AND length(id) = 36 AND id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "user_id",
+            "getter_name": "userId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "name",
+            "getter_name": "name",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(name) = 'text' AND trim(name) = name AND length(name) BETWEEN 1 AND 80)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "type",
+            "getter_name": "type",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(type) = 'text' AND type IN ('cash', 'bank', 'ewallet'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "initial_balance",
+            "getter_name": "initialBalance",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (typeof(initial_balance) = 'integer' AND initial_balance >= 0 AND initial_balance <= 1000000000000)",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "opened_on",
+            "getter_name": "openedOn",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(opened_on) = 'text' AND length(opened_on) = 10 AND opened_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(opened_on) = opened_on)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "icon_key",
+            "getter_name": "iconKey",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(icon_key) = 'text' AND icon_key IN ('wallet', 'bank', 'cash'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "color_key",
+            "getter_name": "colorKey",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(color_key) = 'text' AND color_key IN ('indigo', 'green', 'red', 'amber'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "archived_at",
+            "getter_name": "archivedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (archived_at IS NULL OR typeof(archived_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(created_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(updated_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "deleted_at",
+            "getter_name": "deletedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (deleted_at IS NULL OR typeof(deleted_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "version",
+            "getter_name": "version",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (typeof(version) = 'integer' AND version >= 0)",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "UNIQUE(user_id, id)"
+        ],
+        "unique_keys": [
+          [
+            "user_id",
+            "id"
+          ]
+        ]
+      }
+    },
+    {
+      "id": 1,
+      "references": [],
+      "type": "table",
+      "data": {
+        "name": "categories",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "id",
+            "getter_name": "id",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY CHECK (typeof(id) = 'text' AND length(id) = 36 AND id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "user_id",
+            "getter_name": "userId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "name",
+            "getter_name": "name",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(name) = 'text' AND trim(name) = name AND length(name) BETWEEN 1 AND 80)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "kind",
+            "getter_name": "kind",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(kind) = 'text' AND kind IN ('income', 'expense'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "icon_key",
+            "getter_name": "iconKey",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(icon_key) = 'text' AND icon_key IN ('food', 'shopping', 'transport', 'briefcase', 'income', 'expense', 'transfer'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "color_key",
+            "getter_name": "colorKey",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(color_key) = 'text' AND color_key IN ('indigo', 'green', 'red', 'amber'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "system_key",
+            "getter_name": "systemKey",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "CHECK (system_key IS NULL OR(typeof(system_key) = 'text' AND system_key IN ('transfer_fee')))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "archived_at",
+            "getter_name": "archivedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (archived_at IS NULL OR typeof(archived_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(created_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(updated_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "deleted_at",
+            "getter_name": "deletedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (deleted_at IS NULL OR typeof(deleted_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "version",
+            "getter_name": "version",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (typeof(version) = 'integer' AND version >= 0)",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "CHECK(system_key IS NULL OR(kind = 'expense' AND archived_at IS NULL AND deleted_at IS NULL))",
+          "UNIQUE(user_id, id)"
+        ],
+        "unique_keys": [
+          [
+            "user_id",
+            "id"
+          ]
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "references": [
+        0,
+        1
+      ],
+      "type": "table",
+      "data": {
+        "name": "transactions",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "id",
+            "getter_name": "id",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY CHECK (typeof(id) = 'text' AND length(id) = 36 AND id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "user_id",
+            "getter_name": "userId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "wallet_id",
+            "getter_name": "walletId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(wallet_id) = 'text' AND length(wallet_id) = 36 AND wallet_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "category_id",
+            "getter_name": "categoryId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(category_id) = 'text' AND length(category_id) = 36 AND category_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "kind",
+            "getter_name": "kind",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(kind) = 'text' AND kind IN ('income', 'expense'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "amount",
+            "getter_name": "amount",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(amount) = 'integer' AND amount >= 1 AND amount <= 1000000000000)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "occurred_at",
+            "getter_name": "occurredAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(occurred_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "occurred_on",
+            "getter_name": "occurredOn",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(occurred_on) = 'text' AND length(occurred_on) = 10 AND occurred_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(occurred_on) = occurred_on)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "note",
+            "getter_name": "note",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT '' CHECK (typeof(note) = 'text' AND length(note) <= 500)",
+            "default_dart": "const CustomExpression('\\'\\'')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "negative_balance_confirmed",
+            "getter_name": "negativeBalanceConfirmed",
+            "moor_type": "bool",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (typeof(negative_balance_confirmed) = 'integer' AND negative_balance_confirmed IN (0, 1))",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(created_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(updated_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "deleted_at",
+            "getter_name": "deletedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (deleted_at IS NULL OR typeof(deleted_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "version",
+            "getter_name": "version",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (typeof(version) = 'integer' AND version >= 0)",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "UNIQUE(user_id, id)",
+          "FOREIGN KEY(user_id, wallet_id)REFERENCES wallets(user_id, id)ON UPDATE RESTRICT ON DELETE RESTRICT",
+          "FOREIGN KEY(user_id, category_id)REFERENCES categories(user_id, id)ON UPDATE RESTRICT ON DELETE RESTRICT"
+        ],
+        "unique_keys": [
+          [
+            "user_id",
+            "id"
+          ]
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "references": [
+        0,
+        1
+      ],
+      "type": "table",
+      "data": {
+        "name": "transfers",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "id",
+            "getter_name": "id",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY CHECK (typeof(id) = 'text' AND length(id) = 36 AND id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "user_id",
+            "getter_name": "userId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "source_wallet_id",
+            "getter_name": "sourceWalletId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(source_wallet_id) = 'text' AND length(source_wallet_id) = 36 AND source_wallet_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "destination_wallet_id",
+            "getter_name": "destinationWalletId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(destination_wallet_id) = 'text' AND length(destination_wallet_id) = 36 AND destination_wallet_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "amount",
+            "getter_name": "amount",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(amount) = 'integer' AND amount >= 1 AND amount <= 1000000000000)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "fee_amount",
+            "getter_name": "feeAmount",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (typeof(fee_amount) = 'integer' AND fee_amount >= 0 AND fee_amount <= 1000000000000)",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "fee_category_id",
+            "getter_name": "feeCategoryId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "CHECK (fee_category_id IS NULL OR(typeof(fee_category_id) = 'text' AND length(fee_category_id) = 36 AND fee_category_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "occurred_at",
+            "getter_name": "occurredAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(occurred_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "occurred_on",
+            "getter_name": "occurredOn",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(occurred_on) = 'text' AND length(occurred_on) = 10 AND occurred_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(occurred_on) = occurred_on)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "note",
+            "getter_name": "note",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT '' CHECK (typeof(note) = 'text' AND length(note) <= 500)",
+            "default_dart": "const CustomExpression('\\'\\'')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "negative_balance_confirmed",
+            "getter_name": "negativeBalanceConfirmed",
+            "moor_type": "bool",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (typeof(negative_balance_confirmed) = 'integer' AND negative_balance_confirmed IN (0, 1))",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(created_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(updated_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "deleted_at",
+            "getter_name": "deletedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (deleted_at IS NULL OR typeof(deleted_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "version",
+            "getter_name": "version",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (typeof(version) = 'integer' AND version >= 0)",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "UNIQUE(user_id, id)",
+          "CHECK(source_wallet_id <> destination_wallet_id)",
+          "CHECK((fee_amount = 0 AND fee_category_id IS NULL)OR(fee_amount > 0 AND fee_category_id IS NOT NULL))",
+          "FOREIGN KEY(user_id, source_wallet_id)REFERENCES wallets(user_id, id)ON UPDATE RESTRICT ON DELETE RESTRICT",
+          "FOREIGN KEY(user_id, destination_wallet_id)REFERENCES wallets(user_id, id)ON UPDATE RESTRICT ON DELETE RESTRICT",
+          "FOREIGN KEY(user_id, fee_category_id)REFERENCES categories(user_id, id)ON UPDATE RESTRICT ON DELETE RESTRICT"
+        ],
+        "unique_keys": [
+          [
+            "user_id",
+            "id"
+          ]
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "references": [
+        2,
+        3
+      ],
+      "type": "view",
+      "data": {
+        "name": "wallet_movements",
+        "sql": "CREATE VIEW wallet_movements AS SELECT user_id, wallet_id, 'transaction' AS source_kind, id AS source_id, 'income' AS movement_kind, amount AS signed_amount, occurred_at, occurred_on FROM transactions WHERE deleted_at IS NULL AND kind = 'income' UNION ALL SELECT user_id, wallet_id, 'transaction' AS source_kind, id AS source_id, 'expense' AS movement_kind, -amount AS signed_amount, occurred_at, occurred_on FROM transactions WHERE deleted_at IS NULL AND kind = 'expense' UNION ALL SELECT user_id, source_wallet_id AS wallet_id, 'transfer' AS source_kind, id AS source_id, 'transfer_out' AS movement_kind, -(amount + fee_amount)AS signed_amount, occurred_at, occurred_on FROM transfers WHERE deleted_at IS NULL UNION ALL SELECT user_id, destination_wallet_id AS wallet_id, 'transfer' AS source_kind, id AS source_id, 'transfer_in' AS movement_kind, amount AS signed_amount, occurred_at, occurred_on FROM transfers WHERE deleted_at IS NULL",
+        "dart_info_name": "WalletMovements",
+        "columns": [
+          {
+            "name": "user_id",
+            "getter_name": "userId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "wallet_id",
+            "getter_name": "walletId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "source_kind",
+            "getter_name": "sourceKind",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "source_id",
+            "getter_name": "sourceId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "movement_kind",
+            "getter_name": "movementKind",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "signed_amount",
+            "getter_name": "signedAmount",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "occurred_at",
+            "getter_name": "occurredAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "occurred_on",
+            "getter_name": "occurredOn",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "references": [
+        2,
+        3
+      ],
+      "type": "view",
+      "data": {
+        "name": "expense_events",
+        "sql": "CREATE VIEW expense_events AS SELECT user_id, 'transaction' AS source_kind, id AS source_id, wallet_id, category_id, amount, occurred_at, occurred_on FROM transactions WHERE deleted_at IS NULL AND kind = 'expense' UNION ALL SELECT user_id, 'transfer_fee' AS source_kind, id AS source_id, source_wallet_id AS wallet_id, fee_category_id AS category_id, fee_amount AS amount, occurred_at, occurred_on FROM transfers WHERE deleted_at IS NULL AND fee_amount > 0",
+        "dart_info_name": "ExpenseEvents",
+        "columns": [
+          {
+            "name": "user_id",
+            "getter_name": "userId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "source_kind",
+            "getter_name": "sourceKind",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "source_id",
+            "getter_name": "sourceId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "wallet_id",
+            "getter_name": "walletId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "category_id",
+            "getter_name": "categoryId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "amount",
+            "getter_name": "amount",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "occurred_at",
+            "getter_name": "occurredAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "occurred_on",
+            "getter_name": "occurredOn",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "references": [
+        2,
+        3
+      ],
+      "type": "view",
+      "data": {
+        "name": "activity_events",
+        "sql": "CREATE VIEW activity_events AS SELECT user_id, kind AS event_kind, id AS source_id, wallet_id, NULL AS destination_wallet_id, category_id, amount, 0 AS fee_amount, NULL AS fee_category_id, occurred_at, occurred_on, note, created_at, updated_at FROM transactions WHERE deleted_at IS NULL UNION ALL SELECT user_id, 'transfer' AS event_kind, id AS source_id, source_wallet_id AS wallet_id, destination_wallet_id, NULL AS category_id, amount, fee_amount, fee_category_id, occurred_at, occurred_on, note, created_at, updated_at FROM transfers WHERE deleted_at IS NULL",
+        "dart_info_name": "ActivityEvents",
+        "columns": [
+          {
+            "name": "user_id",
+            "getter_name": "userId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "event_kind",
+            "getter_name": "eventKind",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "source_id",
+            "getter_name": "sourceId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "wallet_id",
+            "getter_name": "walletId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "destination_wallet_id",
+            "getter_name": "destinationWalletId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "category_id",
+            "getter_name": "categoryId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "amount",
+            "getter_name": "amount",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "fee_amount",
+            "getter_name": "feeAmount",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "fee_category_id",
+            "getter_name": "feeCategoryId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "occurred_at",
+            "getter_name": "occurredAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "occurred_on",
+            "getter_name": "occurredOn",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "note",
+            "getter_name": "note",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "references": [],
+      "type": "table",
+      "data": {
+        "name": "entity_sync_state",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "user_id",
+            "getter_name": "userId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "entity_type",
+            "getter_name": "entityType",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(entity_type) = 'text' AND entity_type IN ('profiles', 'wallets', 'categories', 'transactions', 'transfers', 'budgets', 'safe_to_spend_configs'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "entity_id",
+            "getter_name": "entityId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(entity_id) = 'text' AND length(entity_id) = 36 AND entity_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "local_revision",
+            "getter_name": "localRevision",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(local_revision) = 'integer' AND local_revision >= 1)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "acknowledged_local_revision",
+            "getter_name": "acknowledgedLocalRevision",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (typeof(acknowledged_local_revision) = 'integer' AND acknowledged_local_revision >= 0)",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "server_version",
+            "getter_name": "serverVersion",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (typeof(server_version) = 'integer' AND server_version >= 0)",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "remote_payload",
+            "getter_name": "remotePayload",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "CHECK (remote_payload IS NULL OR(typeof(remote_payload) = 'text' AND json_valid(remote_payload) = 1))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "remote_deleted_at",
+            "getter_name": "remoteDeletedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (remote_deleted_at IS NULL OR typeof(remote_deleted_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "dirty",
+            "getter_name": "dirty",
+            "moor_type": "bool",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 1 CHECK (typeof(dirty) = 'integer' AND dirty IN (0, 1))",
+            "default_dart": "const CustomExpression('1')",
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "PRIMARY KEY(user_id, entity_type, entity_id)",
+          "CHECK(acknowledged_local_revision <= local_revision)"
+        ],
+        "explicit_pk": [
+          "user_id",
+          "entity_type",
+          "entity_id"
+        ]
+      }
+    },
+    {
+      "id": 8,
+      "references": [
+        7
+      ],
+      "type": "index",
+      "data": {
+        "on": 7,
+        "name": "idx_entity_sync_state_user_dirty",
+        "sql": "CREATE INDEX idx_entity_sync_state_user_dirty\n  ON entity_sync_state (user_id, dirty);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 9,
+      "references": [],
+      "type": "table",
+      "data": {
+        "name": "sync_outbox",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "operation_id",
+            "getter_name": "operationId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY CHECK (typeof(operation_id) = 'text' AND length(operation_id) = 36 AND operation_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "user_id",
+            "getter_name": "userId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "entity_type",
+            "getter_name": "entityType",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(entity_type) = 'text' AND entity_type IN ('profiles', 'wallets', 'categories', 'transactions', 'transfers', 'budgets', 'safe_to_spend_configs'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "entity_id",
+            "getter_name": "entityId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(entity_id) = 'text' AND length(entity_id) = 36 AND entity_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "action",
+            "getter_name": "action",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(\"action\") = 'text' AND \"action\" IN ('create', 'update', 'delete', 'accept_remote'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "local_revision",
+            "getter_name": "localRevision",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(local_revision) = 'integer' AND local_revision >= 1)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "predecessor_operation_id",
+            "getter_name": "predecessorOperationId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "CHECK (predecessor_operation_id IS NULL OR(typeof(predecessor_operation_id) = 'text' AND length(predecessor_operation_id) = 36 AND predecessor_operation_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "base_version",
+            "getter_name": "baseVersion",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (base_version IS NULL OR(typeof(base_version) = 'integer' AND base_version >= 0))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "payload",
+            "getter_name": "payload",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(payload) = 'text' AND json_valid(payload) = 1)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "payload_hash",
+            "getter_name": "payloadHash",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "CHECK (payload_hash IS NULL OR(typeof(payload_hash) = 'text' AND length(payload_hash) = 64 AND payload_hash NOT GLOB '*[^0-9a-f]*'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "sealed_at",
+            "getter_name": "sealedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (sealed_at IS NULL OR typeof(sealed_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "status",
+            "getter_name": "status",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(status) = 'text' AND status IN ('waiting', 'ready', 'sending', 'retry', 'conflict', 'rejected', 'acknowledged', 'superseded'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "attempt_count",
+            "getter_name": "attemptCount",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (typeof(attempt_count) = 'integer' AND attempt_count >= 0)",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "next_attempt_at",
+            "getter_name": "nextAttemptAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (next_attempt_at IS NULL OR typeof(next_attempt_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "lease_until",
+            "getter_name": "leaseUntil",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (lease_until IS NULL OR typeof(lease_until) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "last_error_code",
+            "getter_name": "lastErrorCode",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "CHECK (last_error_code IS NULL OR(typeof(last_error_code) = 'text' AND length(last_error_code) <= 128))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(created_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "acknowledged_at",
+            "getter_name": "acknowledgedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (acknowledged_at IS NULL OR typeof(acknowledged_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "UNIQUE(user_id, operation_id)",
+          "UNIQUE(user_id, entity_type, entity_id, local_revision)",
+          "CHECK(predecessor_operation_id IS NULL OR predecessor_operation_id <> operation_id)",
+          "CHECK(sealed_at IS NULL OR(base_version IS NOT NULL AND payload_hash IS NOT NULL))",
+          "FOREIGN KEY(user_id, predecessor_operation_id)REFERENCES sync_outbox(user_id, operation_id)ON UPDATE RESTRICT ON DELETE RESTRICT"
+        ],
+        "unique_keys": [
+          [
+            "user_id",
+            "operation_id"
+          ],
+          [
+            "user_id",
+            "entity_type",
+            "entity_id",
+            "local_revision"
+          ]
+        ]
+      }
+    },
+    {
+      "id": 10,
+      "references": [
+        9
+      ],
+      "type": "index",
+      "data": {
+        "on": 9,
+        "name": "idx_sync_outbox_user_status_next_attempt",
+        "sql": "CREATE INDEX idx_sync_outbox_user_status_next_attempt\n  ON sync_outbox (user_id, status, next_attempt_at);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 11,
+      "references": [
+        9
+      ],
+      "type": "index",
+      "data": {
+        "on": 9,
+        "name": "idx_sync_outbox_user_entity_rev",
+        "sql": "CREATE INDEX idx_sync_outbox_user_entity_rev\n  ON sync_outbox (user_id, entity_type, entity_id, local_revision);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 12,
+      "references": [
+        9
+      ],
+      "type": "table",
+      "data": {
+        "name": "outbox_dependencies",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "user_id",
+            "getter_name": "userId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "operation_id",
+            "getter_name": "operationId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(operation_id) = 'text' AND length(operation_id) = 36 AND operation_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "depends_on_operation_id",
+            "getter_name": "dependsOnOperationId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(depends_on_operation_id) = 'text' AND length(depends_on_operation_id) = 36 AND depends_on_operation_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "PRIMARY KEY(user_id, operation_id, depends_on_operation_id)",
+          "CHECK(operation_id <> depends_on_operation_id)",
+          "FOREIGN KEY(user_id, operation_id)REFERENCES sync_outbox(user_id, operation_id)ON UPDATE RESTRICT ON DELETE RESTRICT",
+          "FOREIGN KEY(user_id, depends_on_operation_id)REFERENCES sync_outbox(user_id, operation_id)ON UPDATE RESTRICT ON DELETE RESTRICT"
+        ],
+        "explicit_pk": [
+          "user_id",
+          "operation_id",
+          "depends_on_operation_id"
+        ]
+      }
+    },
+    {
+      "id": 13,
+      "references": [
+        12
+      ],
+      "type": "index",
+      "data": {
+        "on": 12,
+        "name": "idx_outbox_dependencies_user_depends_on",
+        "sql": "CREATE INDEX idx_outbox_dependencies_user_depends_on\n  ON outbox_dependencies (user_id, depends_on_operation_id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 14,
+      "references": [],
+      "type": "table",
+      "data": {
+        "name": "sync_checkpoints",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "user_id",
+            "getter_name": "userId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "stream",
+            "getter_name": "stream",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 'domain' CHECK (typeof(stream) = 'text' AND stream IN ('domain'))",
+            "default_dart": "const CustomExpression('\\'domain\\'')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "cursor",
+            "getter_name": "cursor",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (typeof(cursor) = 'integer' AND cursor >= 0)",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "bootstrap_high_water",
+            "getter_name": "bootstrapHighWater",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (bootstrap_high_water IS NULL OR(typeof(bootstrap_high_water) = 'integer' AND bootstrap_high_water >= 0))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "initialized",
+            "getter_name": "initialized",
+            "moor_type": "bool",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (typeof(initialized) = 'integer' AND initialized IN (0, 1))",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "last_pull_at",
+            "getter_name": "lastPullAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (last_pull_at IS NULL OR typeof(last_pull_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "last_push_at",
+            "getter_name": "lastPushAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (last_push_at IS NULL OR typeof(last_push_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(created_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(updated_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "PRIMARY KEY(user_id, stream)"
+        ],
+        "explicit_pk": [
+          "user_id",
+          "stream"
+        ]
+      }
+    },
+    {
+      "id": 15,
+      "references": [
+        9
+      ],
+      "type": "table",
+      "data": {
+        "name": "sync_conflicts",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "id",
+            "getter_name": "id",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY CHECK (typeof(id) = 'text' AND length(id) = 36 AND id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "user_id",
+            "getter_name": "userId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "operation_id",
+            "getter_name": "operationId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(operation_id) = 'text' AND length(operation_id) = 36 AND operation_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "entity_type",
+            "getter_name": "entityType",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(entity_type) = 'text' AND entity_type IN ('profiles', 'wallets', 'categories', 'transactions', 'transfers', 'budgets', 'safe_to_spend_configs'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "entity_id",
+            "getter_name": "entityId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(entity_id) = 'text' AND length(entity_id) = 36 AND entity_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "reason",
+            "getter_name": "reason",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(reason) = 'text' AND reason IN ('version', 'deleted', 'unique', 'reference'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "base_version",
+            "getter_name": "baseVersion",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(base_version) = 'integer' AND base_version >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "server_version",
+            "getter_name": "serverVersion",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(server_version) = 'integer' AND server_version >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "local_revision",
+            "getter_name": "localRevision",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(local_revision) = 'integer' AND local_revision >= 1)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "local_payload",
+            "getter_name": "localPayload",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(local_payload) = 'text' AND json_valid(local_payload) = 1)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "server_payload",
+            "getter_name": "serverPayload",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "CHECK (server_payload IS NULL OR(typeof(server_payload) = 'text' AND json_valid(server_payload) = 1))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "status",
+            "getter_name": "status",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(status) = 'text' AND status IN ('open', 'resolution_pending', 'resolved'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "resolution",
+            "getter_name": "resolution",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "CHECK (resolution IS NULL OR(typeof(resolution) = 'text' AND resolution IN ('local', 'server')))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "resolution_operation_id",
+            "getter_name": "resolutionOperationId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "CHECK (resolution_operation_id IS NULL OR(typeof(resolution_operation_id) = 'text' AND length(resolution_operation_id) = 36 AND resolution_operation_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(created_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(updated_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "resolved_at",
+            "getter_name": "resolvedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (resolved_at IS NULL OR typeof(resolved_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "UNIQUE(user_id, operation_id)",
+          "CHECK((status = 'open' AND resolution IS NULL AND resolution_operation_id IS NULL AND resolved_at IS NULL)OR(status = 'resolution_pending' AND resolution IS NOT NULL AND resolution_operation_id IS NOT NULL AND resolved_at IS NULL)OR(status = 'resolved' AND resolution IS NOT NULL AND resolution_operation_id IS NOT NULL AND resolved_at IS NOT NULL))",
+          "FOREIGN KEY(user_id, operation_id)REFERENCES sync_outbox(user_id, operation_id)ON UPDATE RESTRICT ON DELETE RESTRICT",
+          "FOREIGN KEY(user_id, resolution_operation_id)REFERENCES sync_outbox(user_id, operation_id)ON UPDATE RESTRICT ON DELETE RESTRICT"
+        ],
+        "unique_keys": [
+          [
+            "user_id",
+            "operation_id"
+          ]
+        ]
+      }
+    },
+    {
+      "id": 16,
+      "references": [
+        15
+      ],
+      "type": "index",
+      "data": {
+        "on": 15,
+        "name": "idx_sync_conflicts_user_status",
+        "sql": "CREATE INDEX idx_sync_conflicts_user_status\n  ON sync_conflicts (user_id, status);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 17,
+      "references": [],
+      "type": "table",
+      "data": {
+        "name": "profiles",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "id",
+            "getter_name": "id",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY CHECK (typeof(id) = 'text' AND length(id) = 36 AND id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "user_id",
+            "getter_name": "userId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "display_name",
+            "getter_name": "displayName",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(display_name) = 'text' AND trim(display_name) = display_name AND length(display_name) BETWEEN 1 AND 80)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "currency",
+            "getter_name": "currency",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 'IDR' CHECK (typeof(currency) = 'text' AND currency IN ('IDR'))",
+            "default_dart": "const CustomExpression('\\'IDR\\'')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "accounting_timezone",
+            "getter_name": "accountingTimezone",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 'Asia/Jakarta' CHECK (typeof(accounting_timezone) = 'text' AND accounting_timezone IN ('Asia/Jakarta'))",
+            "default_dart": "const CustomExpression('\\'Asia/Jakarta\\'')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "appearance",
+            "getter_name": "appearance",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 'light' CHECK (typeof(appearance) = 'text' AND appearance IN ('light', 'dark'))",
+            "default_dart": "const CustomExpression('\\'light\\'')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "onboarding_completed_at",
+            "getter_name": "onboardingCompletedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (onboarding_completed_at IS NULL OR typeof(onboarding_completed_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(created_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(updated_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "deleted_at",
+            "getter_name": "deletedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (deleted_at IS NULL OR typeof(deleted_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "version",
+            "getter_name": "version",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (typeof(version) = 'integer' AND version >= 0)",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "UNIQUE(user_id, id)",
+          "UNIQUE(user_id)"
+        ],
+        "unique_keys": [
+          [
+            "user_id",
+            "id"
+          ],
+          [
+            "user_id"
+          ]
+        ]
+      }
+    },
+    {
+      "id": 18,
+      "references": [
+        17
+      ],
+      "type": "index",
+      "data": {
+        "on": 17,
+        "name": "idx_profiles_user_deleted",
+        "sql": "CREATE INDEX idx_profiles_user_deleted\n  ON profiles (user_id, deleted_at);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 19,
+      "references": [
+        0
+      ],
+      "type": "index",
+      "data": {
+        "on": 0,
+        "name": "idx_wallets_user_deleted",
+        "sql": "CREATE INDEX idx_wallets_user_deleted\n  ON wallets (user_id, deleted_at);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 20,
+      "references": [
+        0
+      ],
+      "type": "index",
+      "data": {
+        "on": 0,
+        "name": "idx_wallets_user_archived_deleted",
+        "sql": "CREATE INDEX idx_wallets_user_archived_deleted\n  ON wallets (user_id, archived_at, deleted_at);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 21,
+      "references": [
+        1
+      ],
+      "type": "index",
+      "data": {
+        "on": 1,
+        "name": "idx_categories_user_deleted",
+        "sql": "CREATE INDEX idx_categories_user_deleted\n  ON categories (user_id, deleted_at);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 22,
+      "references": [
+        1
+      ],
+      "type": "index",
+      "data": {
+        "on": 1,
+        "name": "idx_categories_user_kind_archived_deleted",
+        "sql": "CREATE INDEX idx_categories_user_kind_archived_deleted\n  ON categories (user_id, kind, archived_at, deleted_at);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 23,
+      "references": [
+        1
+      ],
+      "type": "index",
+      "data": {
+        "on": 1,
+        "name": "uq_categories_user_system_key",
+        "sql": "CREATE UNIQUE INDEX uq_categories_user_system_key\n  ON categories (user_id, system_key)\n  WHERE system_key IS NOT NULL;",
+        "unique": true,
+        "columns": []
+      }
+    },
+    {
+      "id": 24,
+      "references": [
+        2
+      ],
+      "type": "index",
+      "data": {
+        "on": 2,
+        "name": "idx_transactions_user_deleted",
+        "sql": "CREATE INDEX idx_transactions_user_deleted\n  ON transactions (user_id, deleted_at);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 25,
+      "references": [
+        2
+      ],
+      "type": "index",
+      "data": {
+        "on": 2,
+        "name": "idx_transactions_user_occurred_id",
+        "sql": "CREATE INDEX idx_transactions_user_occurred_id\n  ON transactions (user_id, occurred_on, id)\n  WHERE deleted_at IS NULL;",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 26,
+      "references": [
+        2
+      ],
+      "type": "index",
+      "data": {
+        "on": 2,
+        "name": "idx_transactions_user_wallet_occurred",
+        "sql": "CREATE INDEX idx_transactions_user_wallet_occurred\n  ON transactions (user_id, wallet_id, occurred_on)\n  WHERE deleted_at IS NULL;",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 27,
+      "references": [
+        2
+      ],
+      "type": "index",
+      "data": {
+        "on": 2,
+        "name": "idx_transactions_user_category_occurred",
+        "sql": "CREATE INDEX idx_transactions_user_category_occurred\n  ON transactions (user_id, category_id, occurred_on)\n  WHERE deleted_at IS NULL;",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 28,
+      "references": [
+        3
+      ],
+      "type": "index",
+      "data": {
+        "on": 3,
+        "name": "idx_transfers_user_deleted",
+        "sql": "CREATE INDEX idx_transfers_user_deleted\n  ON transfers (user_id, deleted_at);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 29,
+      "references": [
+        3
+      ],
+      "type": "index",
+      "data": {
+        "on": 3,
+        "name": "idx_transfers_user_source_occurred",
+        "sql": "CREATE INDEX idx_transfers_user_source_occurred\n  ON transfers (user_id, source_wallet_id, occurred_on)\n  WHERE deleted_at IS NULL;",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 30,
+      "references": [
+        3
+      ],
+      "type": "index",
+      "data": {
+        "on": 3,
+        "name": "idx_transfers_user_destination_occurred",
+        "sql": "CREATE INDEX idx_transfers_user_destination_occurred\n  ON transfers (user_id, destination_wallet_id, occurred_on)\n  WHERE deleted_at IS NULL;",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 31,
+      "references": [
+        3
+      ],
+      "type": "index",
+      "data": {
+        "on": 3,
+        "name": "idx_transfers_user_occurred_id",
+        "sql": "CREATE INDEX idx_transfers_user_occurred_id\n  ON transfers (user_id, occurred_on, id)\n  WHERE deleted_at IS NULL;",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 32,
+      "references": [
+        1
+      ],
+      "type": "table",
+      "data": {
+        "name": "budgets",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "id",
+            "getter_name": "id",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY CHECK (typeof(id) = 'text' AND length(id) = 36 AND id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "user_id",
+            "getter_name": "userId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "category_id",
+            "getter_name": "categoryId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(category_id) = 'text' AND length(category_id) = 36 AND category_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "period_start",
+            "getter_name": "periodStart",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(period_start) = 'text' AND length(period_start) = 10 AND period_start GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(period_start) = period_start AND substr(period_start, 9, 2) = '01')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "limit_amount",
+            "getter_name": "limitAmount",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(limit_amount) = 'integer' AND limit_amount >= 1 AND limit_amount <= 1000000000000)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(created_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(updated_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "deleted_at",
+            "getter_name": "deletedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (deleted_at IS NULL OR typeof(deleted_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "version",
+            "getter_name": "version",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (typeof(version) = 'integer' AND version >= 0)",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "UNIQUE(user_id, id)",
+          "FOREIGN KEY(user_id, category_id)REFERENCES categories(user_id, id)ON UPDATE RESTRICT ON DELETE RESTRICT"
+        ],
+        "unique_keys": [
+          [
+            "user_id",
+            "id"
+          ]
+        ]
+      }
+    },
+    {
+      "id": 33,
+      "references": [
+        32
+      ],
+      "type": "index",
+      "data": {
+        "on": 32,
+        "name": "idx_budgets_user_deleted",
+        "sql": "CREATE INDEX idx_budgets_user_deleted\n  ON budgets (user_id, deleted_at);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 34,
+      "references": [
+        32
+      ],
+      "type": "index",
+      "data": {
+        "on": 32,
+        "name": "idx_budgets_user_period_deleted",
+        "sql": "CREATE INDEX idx_budgets_user_period_deleted\n  ON budgets (user_id, period_start, deleted_at);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 35,
+      "references": [
+        32
+      ],
+      "type": "index",
+      "data": {
+        "on": 32,
+        "name": "uq_budgets_user_category_period_active",
+        "sql": "CREATE UNIQUE INDEX uq_budgets_user_category_period_active\n  ON budgets (user_id, category_id, period_start)\n  WHERE deleted_at IS NULL;",
+        "unique": true,
+        "columns": []
+      }
+    },
+    {
+      "id": 36,
+      "references": [],
+      "type": "table",
+      "data": {
+        "name": "safe_to_spend_configs",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "id",
+            "getter_name": "id",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY CHECK (typeof(id) = 'text' AND length(id) = 36 AND id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "user_id",
+            "getter_name": "userId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "selection_mode",
+            "getter_name": "selectionMode",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(selection_mode) = 'text' AND selection_mode IN ('all_active', 'selected'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "planned_obligations",
+            "getter_name": "plannedObligations",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (typeof(planned_obligations) = 'integer' AND planned_obligations >= 0 AND planned_obligations <= 1000000000000)",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "emergency_reserve",
+            "getter_name": "emergencyReserve",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (typeof(emergency_reserve) = 'integer' AND emergency_reserve >= 0 AND emergency_reserve <= 1000000000000)",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "next_income_on",
+            "getter_name": "nextIncomeOn",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(next_income_on) = 'text' AND length(next_income_on) = 10 AND next_income_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(next_income_on) = next_income_on)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(created_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(updated_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "deleted_at",
+            "getter_name": "deletedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (deleted_at IS NULL OR typeof(deleted_at) = 'integer')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "version",
+            "getter_name": "version",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (typeof(version) = 'integer' AND version >= 0)",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "UNIQUE(user_id, id)",
+          "UNIQUE(user_id)"
+        ],
+        "unique_keys": [
+          [
+            "user_id",
+            "id"
+          ],
+          [
+            "user_id"
+          ]
+        ]
+      }
+    },
+    {
+      "id": 37,
+      "references": [
+        36
+      ],
+      "type": "index",
+      "data": {
+        "on": 36,
+        "name": "idx_safe_to_spend_configs_user_deleted",
+        "sql": "CREATE INDEX idx_safe_to_spend_configs_user_deleted\n  ON safe_to_spend_configs (user_id, deleted_at);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 38,
+      "references": [
+        36,
+        0
+      ],
+      "type": "table",
+      "data": {
+        "name": "safe_to_spend_wallets",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "user_id",
+            "getter_name": "userId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "config_id",
+            "getter_name": "configId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(config_id) = 'text' AND length(config_id) = 36 AND config_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "wallet_id",
+            "getter_name": "walletId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (typeof(wallet_id) = 'text' AND length(wallet_id) = 36 AND wallet_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "PRIMARY KEY(user_id, config_id, wallet_id)",
+          "FOREIGN KEY(user_id, config_id)REFERENCES safe_to_spend_configs(user_id, id)ON UPDATE RESTRICT ON DELETE RESTRICT",
+          "FOREIGN KEY(user_id, wallet_id)REFERENCES wallets(user_id, id)ON UPDATE RESTRICT ON DELETE RESTRICT"
+        ],
+        "explicit_pk": [
+          "user_id",
+          "config_id",
+          "wallet_id"
+        ]
+      }
+    },
+    {
+      "id": 39,
+      "references": [
+        38
+      ],
+      "type": "index",
+      "data": {
+        "on": 38,
+        "name": "idx_safe_to_spend_wallets_user_wallet",
+        "sql": "CREATE INDEX idx_safe_to_spend_wallets_user_wallet\n  ON safe_to_spend_wallets (user_id, wallet_id);",
+        "unique": false,
+        "columns": []
+      }
+    }
+  ],
+  "fixed_sql": [
+    {
+      "name": "wallets",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"wallets\" (\"id\" TEXT NOT NULL PRIMARY KEY CHECK (typeof(id) = 'text' AND length(id) = 36 AND id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"user_id\" TEXT NOT NULL CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"name\" TEXT NOT NULL CHECK (typeof(name) = 'text' AND trim(name) = name AND length(name) BETWEEN 1 AND 80), \"type\" TEXT NOT NULL CHECK (typeof(type) = 'text' AND type IN ('cash', 'bank', 'ewallet')), \"initial_balance\" INTEGER NOT NULL DEFAULT 0 CHECK (typeof(initial_balance) = 'integer' AND initial_balance >= 0 AND initial_balance <= 1000000000000), \"opened_on\" TEXT NOT NULL CHECK (typeof(opened_on) = 'text' AND length(opened_on) = 10 AND opened_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(opened_on) = opened_on), \"icon_key\" TEXT NOT NULL CHECK (typeof(icon_key) = 'text' AND icon_key IN ('wallet', 'bank', 'cash')), \"color_key\" TEXT NOT NULL CHECK (typeof(color_key) = 'text' AND color_key IN ('indigo', 'green', 'red', 'amber')), \"archived_at\" INTEGER CHECK (archived_at IS NULL OR typeof(archived_at) = 'integer'), \"created_at\" INTEGER NOT NULL CHECK (typeof(created_at) = 'integer'), \"updated_at\" INTEGER NOT NULL CHECK (typeof(updated_at) = 'integer'), \"deleted_at\" INTEGER CHECK (deleted_at IS NULL OR typeof(deleted_at) = 'integer'), \"version\" INTEGER NOT NULL DEFAULT 0 CHECK (typeof(version) = 'integer' AND version >= 0), UNIQUE(user_id, id));"
+        }
+      ]
+    },
+    {
+      "name": "categories",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"categories\" (\"id\" TEXT NOT NULL PRIMARY KEY CHECK (typeof(id) = 'text' AND length(id) = 36 AND id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"user_id\" TEXT NOT NULL CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"name\" TEXT NOT NULL CHECK (typeof(name) = 'text' AND trim(name) = name AND length(name) BETWEEN 1 AND 80), \"kind\" TEXT NOT NULL CHECK (typeof(kind) = 'text' AND kind IN ('income', 'expense')), \"icon_key\" TEXT NOT NULL CHECK (typeof(icon_key) = 'text' AND icon_key IN ('food', 'shopping', 'transport', 'briefcase', 'income', 'expense', 'transfer')), \"color_key\" TEXT NOT NULL CHECK (typeof(color_key) = 'text' AND color_key IN ('indigo', 'green', 'red', 'amber')), \"system_key\" TEXT CHECK (system_key IS NULL OR(typeof(system_key) = 'text' AND system_key IN ('transfer_fee'))), \"archived_at\" INTEGER CHECK (archived_at IS NULL OR typeof(archived_at) = 'integer'), \"created_at\" INTEGER NOT NULL CHECK (typeof(created_at) = 'integer'), \"updated_at\" INTEGER NOT NULL CHECK (typeof(updated_at) = 'integer'), \"deleted_at\" INTEGER CHECK (deleted_at IS NULL OR typeof(deleted_at) = 'integer'), \"version\" INTEGER NOT NULL DEFAULT 0 CHECK (typeof(version) = 'integer' AND version >= 0), CHECK(system_key IS NULL OR(kind = 'expense' AND archived_at IS NULL AND deleted_at IS NULL)), UNIQUE(user_id, id));"
+        }
+      ]
+    },
+    {
+      "name": "transactions",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"transactions\" (\"id\" TEXT NOT NULL PRIMARY KEY CHECK (typeof(id) = 'text' AND length(id) = 36 AND id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"user_id\" TEXT NOT NULL CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"wallet_id\" TEXT NOT NULL CHECK (typeof(wallet_id) = 'text' AND length(wallet_id) = 36 AND wallet_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"category_id\" TEXT NOT NULL CHECK (typeof(category_id) = 'text' AND length(category_id) = 36 AND category_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"kind\" TEXT NOT NULL CHECK (typeof(kind) = 'text' AND kind IN ('income', 'expense')), \"amount\" INTEGER NOT NULL CHECK (typeof(amount) = 'integer' AND amount >= 1 AND amount <= 1000000000000), \"occurred_at\" INTEGER NOT NULL CHECK (typeof(occurred_at) = 'integer'), \"occurred_on\" TEXT NOT NULL CHECK (typeof(occurred_on) = 'text' AND length(occurred_on) = 10 AND occurred_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(occurred_on) = occurred_on), \"note\" TEXT NOT NULL DEFAULT '' CHECK (typeof(note) = 'text' AND length(note) <= 500), \"negative_balance_confirmed\" INTEGER NOT NULL DEFAULT 0 CHECK (typeof(negative_balance_confirmed) = 'integer' AND negative_balance_confirmed IN (0, 1)), \"created_at\" INTEGER NOT NULL CHECK (typeof(created_at) = 'integer'), \"updated_at\" INTEGER NOT NULL CHECK (typeof(updated_at) = 'integer'), \"deleted_at\" INTEGER CHECK (deleted_at IS NULL OR typeof(deleted_at) = 'integer'), \"version\" INTEGER NOT NULL DEFAULT 0 CHECK (typeof(version) = 'integer' AND version >= 0), UNIQUE(user_id, id), FOREIGN KEY(user_id, wallet_id)REFERENCES wallets(user_id, id)ON UPDATE RESTRICT ON DELETE RESTRICT, FOREIGN KEY(user_id, category_id)REFERENCES categories(user_id, id)ON UPDATE RESTRICT ON DELETE RESTRICT);"
+        }
+      ]
+    },
+    {
+      "name": "transfers",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"transfers\" (\"id\" TEXT NOT NULL PRIMARY KEY CHECK (typeof(id) = 'text' AND length(id) = 36 AND id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"user_id\" TEXT NOT NULL CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"source_wallet_id\" TEXT NOT NULL CHECK (typeof(source_wallet_id) = 'text' AND length(source_wallet_id) = 36 AND source_wallet_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"destination_wallet_id\" TEXT NOT NULL CHECK (typeof(destination_wallet_id) = 'text' AND length(destination_wallet_id) = 36 AND destination_wallet_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"amount\" INTEGER NOT NULL CHECK (typeof(amount) = 'integer' AND amount >= 1 AND amount <= 1000000000000), \"fee_amount\" INTEGER NOT NULL DEFAULT 0 CHECK (typeof(fee_amount) = 'integer' AND fee_amount >= 0 AND fee_amount <= 1000000000000), \"fee_category_id\" TEXT CHECK (fee_category_id IS NULL OR(typeof(fee_category_id) = 'text' AND length(fee_category_id) = 36 AND fee_category_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')), \"occurred_at\" INTEGER NOT NULL CHECK (typeof(occurred_at) = 'integer'), \"occurred_on\" TEXT NOT NULL CHECK (typeof(occurred_on) = 'text' AND length(occurred_on) = 10 AND occurred_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(occurred_on) = occurred_on), \"note\" TEXT NOT NULL DEFAULT '' CHECK (typeof(note) = 'text' AND length(note) <= 500), \"negative_balance_confirmed\" INTEGER NOT NULL DEFAULT 0 CHECK (typeof(negative_balance_confirmed) = 'integer' AND negative_balance_confirmed IN (0, 1)), \"created_at\" INTEGER NOT NULL CHECK (typeof(created_at) = 'integer'), \"updated_at\" INTEGER NOT NULL CHECK (typeof(updated_at) = 'integer'), \"deleted_at\" INTEGER CHECK (deleted_at IS NULL OR typeof(deleted_at) = 'integer'), \"version\" INTEGER NOT NULL DEFAULT 0 CHECK (typeof(version) = 'integer' AND version >= 0), UNIQUE(user_id, id), CHECK(source_wallet_id <> destination_wallet_id), CHECK((fee_amount = 0 AND fee_category_id IS NULL)OR(fee_amount > 0 AND fee_category_id IS NOT NULL)), FOREIGN KEY(user_id, source_wallet_id)REFERENCES wallets(user_id, id)ON UPDATE RESTRICT ON DELETE RESTRICT, FOREIGN KEY(user_id, destination_wallet_id)REFERENCES wallets(user_id, id)ON UPDATE RESTRICT ON DELETE RESTRICT, FOREIGN KEY(user_id, fee_category_id)REFERENCES categories(user_id, id)ON UPDATE RESTRICT ON DELETE RESTRICT);"
+        }
+      ]
+    },
+    {
+      "name": "wallet_movements",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE VIEW wallet_movements AS SELECT user_id, wallet_id, 'transaction' AS source_kind, id AS source_id, 'income' AS movement_kind, amount AS signed_amount, occurred_at, occurred_on FROM transactions WHERE deleted_at IS NULL AND kind = 'income' UNION ALL SELECT user_id, wallet_id, 'transaction' AS source_kind, id AS source_id, 'expense' AS movement_kind, -amount AS signed_amount, occurred_at, occurred_on FROM transactions WHERE deleted_at IS NULL AND kind = 'expense' UNION ALL SELECT user_id, source_wallet_id AS wallet_id, 'transfer' AS source_kind, id AS source_id, 'transfer_out' AS movement_kind, -(amount + fee_amount)AS signed_amount, occurred_at, occurred_on FROM transfers WHERE deleted_at IS NULL UNION ALL SELECT user_id, destination_wallet_id AS wallet_id, 'transfer' AS source_kind, id AS source_id, 'transfer_in' AS movement_kind, amount AS signed_amount, occurred_at, occurred_on FROM transfers WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "expense_events",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE VIEW expense_events AS SELECT user_id, 'transaction' AS source_kind, id AS source_id, wallet_id, category_id, amount, occurred_at, occurred_on FROM transactions WHERE deleted_at IS NULL AND kind = 'expense' UNION ALL SELECT user_id, 'transfer_fee' AS source_kind, id AS source_id, source_wallet_id AS wallet_id, fee_category_id AS category_id, fee_amount AS amount, occurred_at, occurred_on FROM transfers WHERE deleted_at IS NULL AND fee_amount > 0"
+        }
+      ]
+    },
+    {
+      "name": "activity_events",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE VIEW activity_events AS SELECT user_id, kind AS event_kind, id AS source_id, wallet_id, NULL AS destination_wallet_id, category_id, amount, 0 AS fee_amount, NULL AS fee_category_id, occurred_at, occurred_on, note, created_at, updated_at FROM transactions WHERE deleted_at IS NULL UNION ALL SELECT user_id, 'transfer' AS event_kind, id AS source_id, source_wallet_id AS wallet_id, destination_wallet_id, NULL AS category_id, amount, fee_amount, fee_category_id, occurred_at, occurred_on, note, created_at, updated_at FROM transfers WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "entity_sync_state",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"entity_sync_state\" (\"user_id\" TEXT NOT NULL CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"entity_type\" TEXT NOT NULL CHECK (typeof(entity_type) = 'text' AND entity_type IN ('profiles', 'wallets', 'categories', 'transactions', 'transfers', 'budgets', 'safe_to_spend_configs')), \"entity_id\" TEXT NOT NULL CHECK (typeof(entity_id) = 'text' AND length(entity_id) = 36 AND entity_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"local_revision\" INTEGER NOT NULL CHECK (typeof(local_revision) = 'integer' AND local_revision >= 1), \"acknowledged_local_revision\" INTEGER NOT NULL DEFAULT 0 CHECK (typeof(acknowledged_local_revision) = 'integer' AND acknowledged_local_revision >= 0), \"server_version\" INTEGER NOT NULL DEFAULT 0 CHECK (typeof(server_version) = 'integer' AND server_version >= 0), \"remote_payload\" TEXT CHECK (remote_payload IS NULL OR(typeof(remote_payload) = 'text' AND json_valid(remote_payload) = 1)), \"remote_deleted_at\" INTEGER CHECK (remote_deleted_at IS NULL OR typeof(remote_deleted_at) = 'integer'), \"dirty\" INTEGER NOT NULL DEFAULT 1 CHECK (typeof(dirty) = 'integer' AND dirty IN (0, 1)), PRIMARY KEY(user_id, entity_type, entity_id), CHECK(acknowledged_local_revision <= local_revision));"
+        }
+      ]
+    },
+    {
+      "name": "idx_entity_sync_state_user_dirty",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX idx_entity_sync_state_user_dirty ON entity_sync_state (user_id, dirty)"
+        }
+      ]
+    },
+    {
+      "name": "sync_outbox",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"sync_outbox\" (\"operation_id\" TEXT NOT NULL PRIMARY KEY CHECK (typeof(operation_id) = 'text' AND length(operation_id) = 36 AND operation_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"user_id\" TEXT NOT NULL CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"entity_type\" TEXT NOT NULL CHECK (typeof(entity_type) = 'text' AND entity_type IN ('profiles', 'wallets', 'categories', 'transactions', 'transfers', 'budgets', 'safe_to_spend_configs')), \"entity_id\" TEXT NOT NULL CHECK (typeof(entity_id) = 'text' AND length(entity_id) = 36 AND entity_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"action\" TEXT NOT NULL CHECK (typeof(\"action\") = 'text' AND \"action\" IN ('create', 'update', 'delete', 'accept_remote')), \"local_revision\" INTEGER NOT NULL CHECK (typeof(local_revision) = 'integer' AND local_revision >= 1), \"predecessor_operation_id\" TEXT CHECK (predecessor_operation_id IS NULL OR(typeof(predecessor_operation_id) = 'text' AND length(predecessor_operation_id) = 36 AND predecessor_operation_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')), \"base_version\" INTEGER CHECK (base_version IS NULL OR(typeof(base_version) = 'integer' AND base_version >= 0)), \"payload\" TEXT NOT NULL CHECK (typeof(payload) = 'text' AND json_valid(payload) = 1), \"payload_hash\" TEXT CHECK (payload_hash IS NULL OR(typeof(payload_hash) = 'text' AND length(payload_hash) = 64 AND payload_hash NOT GLOB '*[^0-9a-f]*')), \"sealed_at\" INTEGER CHECK (sealed_at IS NULL OR typeof(sealed_at) = 'integer'), \"status\" TEXT NOT NULL CHECK (typeof(status) = 'text' AND status IN ('waiting', 'ready', 'sending', 'retry', 'conflict', 'rejected', 'acknowledged', 'superseded')), \"attempt_count\" INTEGER NOT NULL DEFAULT 0 CHECK (typeof(attempt_count) = 'integer' AND attempt_count >= 0), \"next_attempt_at\" INTEGER CHECK (next_attempt_at IS NULL OR typeof(next_attempt_at) = 'integer'), \"lease_until\" INTEGER CHECK (lease_until IS NULL OR typeof(lease_until) = 'integer'), \"last_error_code\" TEXT CHECK (last_error_code IS NULL OR(typeof(last_error_code) = 'text' AND length(last_error_code) <= 128)), \"created_at\" INTEGER NOT NULL CHECK (typeof(created_at) = 'integer'), \"acknowledged_at\" INTEGER CHECK (acknowledged_at IS NULL OR typeof(acknowledged_at) = 'integer'), UNIQUE(user_id, operation_id), UNIQUE(user_id, entity_type, entity_id, local_revision), CHECK(predecessor_operation_id IS NULL OR predecessor_operation_id <> operation_id), CHECK(sealed_at IS NULL OR(base_version IS NOT NULL AND payload_hash IS NOT NULL)), FOREIGN KEY(user_id, predecessor_operation_id)REFERENCES sync_outbox(user_id, operation_id)ON UPDATE RESTRICT ON DELETE RESTRICT);"
+        }
+      ]
+    },
+    {
+      "name": "idx_sync_outbox_user_status_next_attempt",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX idx_sync_outbox_user_status_next_attempt ON sync_outbox (user_id, status, next_attempt_at)"
+        }
+      ]
+    },
+    {
+      "name": "idx_sync_outbox_user_entity_rev",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX idx_sync_outbox_user_entity_rev ON sync_outbox (user_id, entity_type, entity_id, local_revision)"
+        }
+      ]
+    },
+    {
+      "name": "outbox_dependencies",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"outbox_dependencies\" (\"user_id\" TEXT NOT NULL CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"operation_id\" TEXT NOT NULL CHECK (typeof(operation_id) = 'text' AND length(operation_id) = 36 AND operation_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"depends_on_operation_id\" TEXT NOT NULL CHECK (typeof(depends_on_operation_id) = 'text' AND length(depends_on_operation_id) = 36 AND depends_on_operation_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), PRIMARY KEY(user_id, operation_id, depends_on_operation_id), CHECK(operation_id <> depends_on_operation_id), FOREIGN KEY(user_id, operation_id)REFERENCES sync_outbox(user_id, operation_id)ON UPDATE RESTRICT ON DELETE RESTRICT, FOREIGN KEY(user_id, depends_on_operation_id)REFERENCES sync_outbox(user_id, operation_id)ON UPDATE RESTRICT ON DELETE RESTRICT);"
+        }
+      ]
+    },
+    {
+      "name": "idx_outbox_dependencies_user_depends_on",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX idx_outbox_dependencies_user_depends_on ON outbox_dependencies (user_id, depends_on_operation_id)"
+        }
+      ]
+    },
+    {
+      "name": "sync_checkpoints",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"sync_checkpoints\" (\"user_id\" TEXT NOT NULL CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"stream\" TEXT NOT NULL DEFAULT 'domain' CHECK (typeof(stream) = 'text' AND stream IN ('domain')), \"cursor\" INTEGER NOT NULL DEFAULT 0 CHECK (typeof(cursor) = 'integer' AND cursor >= 0), \"bootstrap_high_water\" INTEGER CHECK (bootstrap_high_water IS NULL OR(typeof(bootstrap_high_water) = 'integer' AND bootstrap_high_water >= 0)), \"initialized\" INTEGER NOT NULL DEFAULT 0 CHECK (typeof(initialized) = 'integer' AND initialized IN (0, 1)), \"last_pull_at\" INTEGER CHECK (last_pull_at IS NULL OR typeof(last_pull_at) = 'integer'), \"last_push_at\" INTEGER CHECK (last_push_at IS NULL OR typeof(last_push_at) = 'integer'), \"created_at\" INTEGER NOT NULL CHECK (typeof(created_at) = 'integer'), \"updated_at\" INTEGER NOT NULL CHECK (typeof(updated_at) = 'integer'), PRIMARY KEY(user_id, stream));"
+        }
+      ]
+    },
+    {
+      "name": "sync_conflicts",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"sync_conflicts\" (\"id\" TEXT NOT NULL PRIMARY KEY CHECK (typeof(id) = 'text' AND length(id) = 36 AND id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"user_id\" TEXT NOT NULL CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"operation_id\" TEXT NOT NULL CHECK (typeof(operation_id) = 'text' AND length(operation_id) = 36 AND operation_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"entity_type\" TEXT NOT NULL CHECK (typeof(entity_type) = 'text' AND entity_type IN ('profiles', 'wallets', 'categories', 'transactions', 'transfers', 'budgets', 'safe_to_spend_configs')), \"entity_id\" TEXT NOT NULL CHECK (typeof(entity_id) = 'text' AND length(entity_id) = 36 AND entity_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"reason\" TEXT NOT NULL CHECK (typeof(reason) = 'text' AND reason IN ('version', 'deleted', 'unique', 'reference')), \"base_version\" INTEGER NOT NULL CHECK (typeof(base_version) = 'integer' AND base_version >= 0), \"server_version\" INTEGER NOT NULL CHECK (typeof(server_version) = 'integer' AND server_version >= 0), \"local_revision\" INTEGER NOT NULL CHECK (typeof(local_revision) = 'integer' AND local_revision >= 1), \"local_payload\" TEXT NOT NULL CHECK (typeof(local_payload) = 'text' AND json_valid(local_payload) = 1), \"server_payload\" TEXT CHECK (server_payload IS NULL OR(typeof(server_payload) = 'text' AND json_valid(server_payload) = 1)), \"status\" TEXT NOT NULL CHECK (typeof(status) = 'text' AND status IN ('open', 'resolution_pending', 'resolved')), \"resolution\" TEXT CHECK (resolution IS NULL OR(typeof(resolution) = 'text' AND resolution IN ('local', 'server'))), \"resolution_operation_id\" TEXT CHECK (resolution_operation_id IS NULL OR(typeof(resolution_operation_id) = 'text' AND length(resolution_operation_id) = 36 AND resolution_operation_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')), \"created_at\" INTEGER NOT NULL CHECK (typeof(created_at) = 'integer'), \"updated_at\" INTEGER NOT NULL CHECK (typeof(updated_at) = 'integer'), \"resolved_at\" INTEGER CHECK (resolved_at IS NULL OR typeof(resolved_at) = 'integer'), UNIQUE(user_id, operation_id), CHECK((status = 'open' AND resolution IS NULL AND resolution_operation_id IS NULL AND resolved_at IS NULL)OR(status = 'resolution_pending' AND resolution IS NOT NULL AND resolution_operation_id IS NOT NULL AND resolved_at IS NULL)OR(status = 'resolved' AND resolution IS NOT NULL AND resolution_operation_id IS NOT NULL AND resolved_at IS NOT NULL)), FOREIGN KEY(user_id, operation_id)REFERENCES sync_outbox(user_id, operation_id)ON UPDATE RESTRICT ON DELETE RESTRICT, FOREIGN KEY(user_id, resolution_operation_id)REFERENCES sync_outbox(user_id, operation_id)ON UPDATE RESTRICT ON DELETE RESTRICT);"
+        }
+      ]
+    },
+    {
+      "name": "idx_sync_conflicts_user_status",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX idx_sync_conflicts_user_status ON sync_conflicts (user_id, status)"
+        }
+      ]
+    },
+    {
+      "name": "profiles",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"profiles\" (\"id\" TEXT NOT NULL PRIMARY KEY CHECK (typeof(id) = 'text' AND length(id) = 36 AND id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"user_id\" TEXT NOT NULL CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"display_name\" TEXT NOT NULL CHECK (typeof(display_name) = 'text' AND trim(display_name) = display_name AND length(display_name) BETWEEN 1 AND 80), \"currency\" TEXT NOT NULL DEFAULT 'IDR' CHECK (typeof(currency) = 'text' AND currency IN ('IDR')), \"accounting_timezone\" TEXT NOT NULL DEFAULT 'Asia/Jakarta' CHECK (typeof(accounting_timezone) = 'text' AND accounting_timezone IN ('Asia/Jakarta')), \"appearance\" TEXT NOT NULL DEFAULT 'light' CHECK (typeof(appearance) = 'text' AND appearance IN ('light', 'dark')), \"onboarding_completed_at\" INTEGER CHECK (onboarding_completed_at IS NULL OR typeof(onboarding_completed_at) = 'integer'), \"created_at\" INTEGER NOT NULL CHECK (typeof(created_at) = 'integer'), \"updated_at\" INTEGER NOT NULL CHECK (typeof(updated_at) = 'integer'), \"deleted_at\" INTEGER CHECK (deleted_at IS NULL OR typeof(deleted_at) = 'integer'), \"version\" INTEGER NOT NULL DEFAULT 0 CHECK (typeof(version) = 'integer' AND version >= 0), UNIQUE(user_id, id), UNIQUE(user_id));"
+        }
+      ]
+    },
+    {
+      "name": "idx_profiles_user_deleted",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX idx_profiles_user_deleted ON profiles (user_id, deleted_at)"
+        }
+      ]
+    },
+    {
+      "name": "idx_wallets_user_deleted",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX idx_wallets_user_deleted ON wallets (user_id, deleted_at)"
+        }
+      ]
+    },
+    {
+      "name": "idx_wallets_user_archived_deleted",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX idx_wallets_user_archived_deleted ON wallets (user_id, archived_at, deleted_at)"
+        }
+      ]
+    },
+    {
+      "name": "idx_categories_user_deleted",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX idx_categories_user_deleted ON categories (user_id, deleted_at)"
+        }
+      ]
+    },
+    {
+      "name": "idx_categories_user_kind_archived_deleted",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX idx_categories_user_kind_archived_deleted ON categories (user_id, kind, archived_at, deleted_at)"
+        }
+      ]
+    },
+    {
+      "name": "uq_categories_user_system_key",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE UNIQUE INDEX uq_categories_user_system_key ON categories (user_id, system_key) WHERE system_key IS NOT NULL"
+        }
+      ]
+    },
+    {
+      "name": "idx_transactions_user_deleted",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX idx_transactions_user_deleted ON transactions (user_id, deleted_at)"
+        }
+      ]
+    },
+    {
+      "name": "idx_transactions_user_occurred_id",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX idx_transactions_user_occurred_id ON transactions (user_id, occurred_on, id) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "idx_transactions_user_wallet_occurred",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX idx_transactions_user_wallet_occurred ON transactions (user_id, wallet_id, occurred_on) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "idx_transactions_user_category_occurred",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX idx_transactions_user_category_occurred ON transactions (user_id, category_id, occurred_on) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "idx_transfers_user_deleted",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX idx_transfers_user_deleted ON transfers (user_id, deleted_at)"
+        }
+      ]
+    },
+    {
+      "name": "idx_transfers_user_source_occurred",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX idx_transfers_user_source_occurred ON transfers (user_id, source_wallet_id, occurred_on) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "idx_transfers_user_destination_occurred",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX idx_transfers_user_destination_occurred ON transfers (user_id, destination_wallet_id, occurred_on) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "idx_transfers_user_occurred_id",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX idx_transfers_user_occurred_id ON transfers (user_id, occurred_on, id) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "budgets",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"budgets\" (\"id\" TEXT NOT NULL PRIMARY KEY CHECK (typeof(id) = 'text' AND length(id) = 36 AND id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"user_id\" TEXT NOT NULL CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"category_id\" TEXT NOT NULL CHECK (typeof(category_id) = 'text' AND length(category_id) = 36 AND category_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"period_start\" TEXT NOT NULL CHECK (typeof(period_start) = 'text' AND length(period_start) = 10 AND period_start GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(period_start) = period_start AND substr(period_start, 9, 2) = '01'), \"limit_amount\" INTEGER NOT NULL CHECK (typeof(limit_amount) = 'integer' AND limit_amount >= 1 AND limit_amount <= 1000000000000), \"created_at\" INTEGER NOT NULL CHECK (typeof(created_at) = 'integer'), \"updated_at\" INTEGER NOT NULL CHECK (typeof(updated_at) = 'integer'), \"deleted_at\" INTEGER CHECK (deleted_at IS NULL OR typeof(deleted_at) = 'integer'), \"version\" INTEGER NOT NULL DEFAULT 0 CHECK (typeof(version) = 'integer' AND version >= 0), UNIQUE(user_id, id), FOREIGN KEY(user_id, category_id)REFERENCES categories(user_id, id)ON UPDATE RESTRICT ON DELETE RESTRICT);"
+        }
+      ]
+    },
+    {
+      "name": "idx_budgets_user_deleted",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX idx_budgets_user_deleted ON budgets (user_id, deleted_at)"
+        }
+      ]
+    },
+    {
+      "name": "idx_budgets_user_period_deleted",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX idx_budgets_user_period_deleted ON budgets (user_id, period_start, deleted_at)"
+        }
+      ]
+    },
+    {
+      "name": "uq_budgets_user_category_period_active",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE UNIQUE INDEX uq_budgets_user_category_period_active ON budgets (user_id, category_id, period_start) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "safe_to_spend_configs",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"safe_to_spend_configs\" (\"id\" TEXT NOT NULL PRIMARY KEY CHECK (typeof(id) = 'text' AND length(id) = 36 AND id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"user_id\" TEXT NOT NULL CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"selection_mode\" TEXT NOT NULL CHECK (typeof(selection_mode) = 'text' AND selection_mode IN ('all_active', 'selected')), \"planned_obligations\" INTEGER NOT NULL DEFAULT 0 CHECK (typeof(planned_obligations) = 'integer' AND planned_obligations >= 0 AND planned_obligations <= 1000000000000), \"emergency_reserve\" INTEGER NOT NULL DEFAULT 0 CHECK (typeof(emergency_reserve) = 'integer' AND emergency_reserve >= 0 AND emergency_reserve <= 1000000000000), \"next_income_on\" TEXT NOT NULL CHECK (typeof(next_income_on) = 'text' AND length(next_income_on) = 10 AND next_income_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(next_income_on) = next_income_on), \"created_at\" INTEGER NOT NULL CHECK (typeof(created_at) = 'integer'), \"updated_at\" INTEGER NOT NULL CHECK (typeof(updated_at) = 'integer'), \"deleted_at\" INTEGER CHECK (deleted_at IS NULL OR typeof(deleted_at) = 'integer'), \"version\" INTEGER NOT NULL DEFAULT 0 CHECK (typeof(version) = 'integer' AND version >= 0), UNIQUE(user_id, id), UNIQUE(user_id));"
+        }
+      ]
+    },
+    {
+      "name": "idx_safe_to_spend_configs_user_deleted",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX idx_safe_to_spend_configs_user_deleted ON safe_to_spend_configs (user_id, deleted_at)"
+        }
+      ]
+    },
+    {
+      "name": "safe_to_spend_wallets",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"safe_to_spend_wallets\" (\"user_id\" TEXT NOT NULL CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"config_id\" TEXT NOT NULL CHECK (typeof(config_id) = 'text' AND length(config_id) = 36 AND config_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), \"wallet_id\" TEXT NOT NULL CHECK (typeof(wallet_id) = 'text' AND length(wallet_id) = 36 AND wallet_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'), PRIMARY KEY(user_id, config_id, wallet_id), FOREIGN KEY(user_id, config_id)REFERENCES safe_to_spend_configs(user_id, id)ON UPDATE RESTRICT ON DELETE RESTRICT, FOREIGN KEY(user_id, wallet_id)REFERENCES wallets(user_id, id)ON UPDATE RESTRICT ON DELETE RESTRICT);"
+        }
+      ]
+    },
+    {
+      "name": "idx_safe_to_spend_wallets_user_wallet",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX idx_safe_to_spend_wallets_user_wallet ON safe_to_spend_wallets (user_id, wallet_id)"
+        }
+      ]
+    }
+  ]
+}
