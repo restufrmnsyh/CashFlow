@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-M0 was completed on 2 December 2026; M1A and M1B on 3 December 2026. **M1 is complete; M2–M7 remain pending.** The Phase 5 specifications describe the design-freeze baseline. This roadmap records subsequent implementation and verification.
+M0 was completed on 2 December 2026; M1A and M1B (overall M1) on 3 December 2026; M2A on 5 December 2026. **M2A is complete; M2B (overall M2) and M3–M7 remain pending.** The Phase 5 specifications describe the design-freeze baseline. This roadmap records subsequent implementation and verification.
 
 ## M0: Flutter environment and project setup
 
@@ -71,7 +71,7 @@ The emulator logged EGL “Success” diagnostics and skipped frames during debu
 - [x] Four branch histories and five navigation items preserved; Quick Add closes before focused previews; dirty Back/Cancel and keyboard behavior verified without writes.
 - [x] Both themes reviewed against frozen exports; 360/390 widths, 100%/200% text and scrolling checked; accessible labels and Android 48-pixel target guidelines passed for the default-scale main views.
 - [x] Existing M1A tests retained and adapted to real screen actions; locked dependencies, formatter, analysis, tests, APK and API 30 launch passed.
-- [x] Design/export/font/dependency/toolchain preservation verified; documentation updated; no commit or push.
+- [x] Design/export/font/dependency/toolchain preservation verified; documentation updated; M1B committed and pushed to `main` (`ccd362a`).
 
 | Check | Actual final result |
 |---|---|
@@ -91,17 +91,46 @@ During verification, wallet text wrapping, test navigation into cached/offscreen
 
 Visible transaction rows are the design's representative subset, with separate tested reconciliation entries. This is not a persisted ledger. Future management/detail routes are labelled scaffolds, Save is disabled, preview logout only changes the debug guard, and local/offline status never claims successful cloud synchronization. Physical-device TalkBack, newer-API predictive Back and release tests remain later gates. M2 may proceed with the documented owner-scoped schema and atomic outbox foundation; no M2 implementation is included here.
 
-## M2: Drift database and repository foundation
+## M2A — Local Database Schema & Infrastructure
 
-**Objective:** persist correct owner-scoped data atomically. **Dependencies:** M1 and [schema](DATABASE_SCHEMA.md).
+**Status: complete, 5 December 2026. Dependencies:** M1 complete and [schema](DATABASE_SCHEMA.md). **Overall M2: in progress (M2B pending).** [Database inventory and limits](M2A_DATABASE.md)
 
-Tasks: implement local domain tables, replication metadata, outbox/checkpoint/conflict tables and indexes; enable FKs; implement integer/date parsing and checked arithmetic; repository transactions; derived balance/expense views; migration harness and fixture factories; inject a debug-only fixed owner and clock. Include outbox creation now, even though networking waits until M6.
+- [x] `AppDatabase` (schema v1), app-private / in-memory / file-backed connection factories, `OwnerIdentity` UUID validation, `OwnerDatabaseManager`, and Riverpod providers with debug-only fixture gating and safe disposal.
+- [x] All 8 domain tables (`profiles`, `wallets`, `categories`, `transactions`, `transfers`, `budgets`, `safe_to_spend_configs`, `safe_to_spend_wallets`) and 5 local sync metadata tables (`entity_sync_state`, `sync_outbox`, `outbox_dependencies`, `sync_checkpoints`, `sync_conflicts`) implemented in `.drift` schemas.
+- [x] Strict SQLite `CHECK` constraints (`typeof`, monetary bounds, calendar dates, UUID `GLOB`, JSON validity, canonical wallet/category `icon_key` allowlists, transfer consistency, system-category guards), 13 composite same-owner `RESTRICT` FKs, and 24 indexes including partial unique indexes.
+- [x] Three derived financial views (`wallet_movements`, `expense_events`, `activity_events`) with tombstone exclusion, archive preservation, canonical single-row transfer activity, single-count fee expense, and reactive stream invalidation.
+- [x] Official Drift code generation (`app_database.g.dart`), schema v1 snapshot (`drift_schemas/drift_schema_v1.json`), migration harness (`schema_versions.dart`, `test/generated_migrations/`), `PRAGMA integrity_check` / `foreign_key_check`, and fail-closed non-destructive `onUpgrade`.
+- [x] Automated database tests (18 tests) and full M1 regression suite (51 tests) passing; documentation updated; no commit or push.
 
-**Expected output:** local repositories with reactive queries and migration tests. **Acceptance:** no partial domain/outbox commits; owner predicates everywhere; local revisions and stable UUIDs; restart retains data. **Tests:** in-memory and file-backed Drift tests, FK/unique/range failures, rollback injection, migrations, deterministic sample reconciliation.
+Dependency classification change: already-locked transitive packages `path` (`1.9.1`), `path_provider` (`2.1.6`), and `sqlite3` (`3.9.2`) were promoted to direct dependencies in `mobile/pubspec.yaml` with zero package version changes.
 
-- [ ] Tables/constraints and financial views match specs.
-- [ ] Atomic outbox and rollback tests pass.
-- [ ] File reopen and cross-owner rejection tested.
+Verification on 5 December 2026 (Antigravity Linux x86_64 VM — Flutter 3.50.0, Dart 3.14.0, SQLite 3.50.6):
+
+| Check | Actual result |
+|---|---|
+| `flutter pub get --enforce-lockfile` | Exit 0; zero package version changes |
+| `dart run build_runner build` | Exit 0; `app_database.g.dart` generated with `fatal_warnings: true` |
+| `dart run drift_dev schema dump / generate / steps` | Exit 0; v1 snapshot, `SchemaVerifier` harness, and `schema_versions.dart` generated |
+| `dart format --output=none --set-exit-if-changed lib test` | Exit 0; 61 files, zero changes |
+| `flutter analyze --no-pub` | Exit 0; zero issues |
+| `flutter test --no-pub test/database/` | Exit 0; 18 passed, 0 failed |
+| `flutter test --no-pub` | Exit 0; 69 passed (51 M1 + 18 M2A), 0 failed |
+| Frozen design | SHA-256 unchanged: `2ed6c73c6e38c0543cdecae954c6bc9dc91b6db62afe67a53d74bc131b0d91a6` |
+| Android debug APK & emulator launch | Deferred to local workstation (no Android emulator or NDK/build-tools 36.0.0 in Linux VM) |
+
+## M2B — Repositories & Financial Integrity
+
+**Status: pending. Dependencies:** M2A complete, [BUSINESS_RULES](BUSINESS_RULES.md), and [DATABASE_SCHEMA](DATABASE_SCHEMA.md).
+
+**Objective:** implement owner-scoped financial repositories, transactional business-rule enforcement, and atomic domain + outbox persistence.
+
+Tasks: implement integer IDR parsing, Asia/Jakarta date-only utilities, checked integer arithmetic (`±1_000_000_000_000_000` cap), typed domain/storage errors, idempotent `transfer_fee` system category provisioning, feature repositories with reactive queries, atomic domain + `entity_sync_state` + `sync_outbox` + `outbox_dependencies` writes inside Drift transactions, cross-table validations (documented in [DATABASE_SCHEMA](DATABASE_SCHEMA.md#cross-table-validations-enforced-in-m2b-repositories-and-m6-server-rpc)), injectable clock/UUID generator, rollback injection tests, and October/November reconciled ledger fixture tests.
+
+**Expected output:** tested local repositories with atomic outbox persistence ready for M3 UI integration. **Acceptance:** no partial domain/outbox commits; owner predicates everywhere; idempotent operation UUIDs; checked integer arithmetic; reconciled reference fixture matches `BUSINESS_RULES.md`.
+
+- [ ] Integer/date utilities, checked arithmetic, and cross-table repository validations pass.
+- [ ] Atomic domain + outbox writes and rollback injection tests pass.
+- [ ] Reconciled October/November financial fixture and file-reopen repository tests pass.
 
 ## M3: Wallets, categories, transactions and transfers
 

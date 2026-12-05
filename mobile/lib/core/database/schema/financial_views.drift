@@ -1,0 +1,120 @@
+import 'domain_tables.drift';
+
+-- Derived financial views (schema v1).
+-- Authoritative rules in docs/BUSINESS_RULES.md and docs/DATABASE_SCHEMA.md.
+-- Tombstones (deleted_at IS NOT NULL) are excluded from every view.
+-- Archived wallets/categories are NOT filtered out; archiving preserves history and balances.
+-- Wallet opening balances are excluded from wallet_movements and added once separately.
+-- Transfer principal is neither income nor expense; transfer fee is counted as expense once.
+-- activity_events emits one canonical receipt row per transfer (never a duplicate fee row).
+
+CREATE VIEW wallet_movements AS
+SELECT
+  user_id,
+  wallet_id,
+  'transaction' AS source_kind,
+  id AS source_id,
+  'income' AS movement_kind,
+  amount AS signed_amount,
+  occurred_at,
+  occurred_on
+FROM transactions
+WHERE deleted_at IS NULL AND kind = 'income'
+UNION ALL
+SELECT
+  user_id,
+  wallet_id,
+  'transaction' AS source_kind,
+  id AS source_id,
+  'expense' AS movement_kind,
+  -amount AS signed_amount,
+  occurred_at,
+  occurred_on
+FROM transactions
+WHERE deleted_at IS NULL AND kind = 'expense'
+UNION ALL
+SELECT
+  user_id,
+  source_wallet_id AS wallet_id,
+  'transfer' AS source_kind,
+  id AS source_id,
+  'transfer_out' AS movement_kind,
+  -(amount + fee_amount) AS signed_amount,
+  occurred_at,
+  occurred_on
+FROM transfers
+WHERE deleted_at IS NULL
+UNION ALL
+SELECT
+  user_id,
+  destination_wallet_id AS wallet_id,
+  'transfer' AS source_kind,
+  id AS source_id,
+  'transfer_in' AS movement_kind,
+  amount AS signed_amount,
+  occurred_at,
+  occurred_on
+FROM transfers
+WHERE deleted_at IS NULL;
+
+CREATE VIEW expense_events AS
+SELECT
+  user_id,
+  'transaction' AS source_kind,
+  id AS source_id,
+  wallet_id,
+  category_id,
+  amount,
+  occurred_at,
+  occurred_on
+FROM transactions
+WHERE deleted_at IS NULL AND kind = 'expense'
+UNION ALL
+SELECT
+  user_id,
+  'transfer_fee' AS source_kind,
+  id AS source_id,
+  source_wallet_id AS wallet_id,
+  fee_category_id AS category_id,
+  fee_amount AS amount,
+  occurred_at,
+  occurred_on
+FROM transfers
+WHERE deleted_at IS NULL AND fee_amount > 0;
+
+CREATE VIEW activity_events AS
+SELECT
+  user_id,
+  kind AS event_kind,
+  id AS source_id,
+  wallet_id,
+  NULL AS destination_wallet_id,
+  category_id,
+  amount,
+  0 AS fee_amount,
+  NULL AS fee_category_id,
+  occurred_at,
+  occurred_on,
+  note,
+  created_at,
+  updated_at
+FROM transactions
+WHERE deleted_at IS NULL
+UNION ALL
+SELECT
+  user_id,
+  'transfer' AS event_kind,
+  id AS source_id,
+  source_wallet_id AS wallet_id,
+  destination_wallet_id,
+  NULL AS category_id,
+  amount,
+  fee_amount,
+  fee_category_id,
+  occurred_at,
+  occurred_on,
+  note,
+  created_at,
+  updated_at
+FROM transfers
+WHERE deleted_at IS NULL;

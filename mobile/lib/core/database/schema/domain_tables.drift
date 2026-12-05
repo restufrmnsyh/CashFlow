@@ -1,0 +1,290 @@
+-- CashFlow local domain schema (schema v1).
+-- Authoritative specification in docs/DATABASE_SCHEMA.md and docs/BUSINESS_RULES.md.
+-- All monetary values use SQLite INTEGER with explicit typeof() checks.
+-- All UUID columns enforce canonical 36-char lowercase hex format via GLOB.
+-- All local accounting dates validate real Gregorian dates via date(col) = col.
+-- All foreign keys use composite same-owner references with ON UPDATE/DELETE RESTRICT.
+
+CREATE TABLE profiles (
+  id TEXT NOT NULL PRIMARY KEY
+    CHECK (typeof(id) = 'text' AND length(id) = 36 AND id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  user_id TEXT NOT NULL
+    CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  display_name TEXT NOT NULL
+    CHECK (typeof(display_name) = 'text' AND trim(display_name) = display_name AND length(display_name) BETWEEN 1 AND 80),
+  currency TEXT NOT NULL DEFAULT 'IDR'
+    CHECK (typeof(currency) = 'text' AND currency IN ('IDR')),
+  accounting_timezone TEXT NOT NULL DEFAULT 'Asia/Jakarta'
+    CHECK (typeof(accounting_timezone) = 'text' AND accounting_timezone IN ('Asia/Jakarta')),
+  appearance TEXT NOT NULL DEFAULT 'light'
+    CHECK (typeof(appearance) = 'text' AND appearance IN ('light', 'dark')),
+  onboarding_completed_at INTEGER
+    CHECK (onboarding_completed_at IS NULL OR typeof(onboarding_completed_at) = 'integer'),
+  created_at INTEGER NOT NULL
+    CHECK (typeof(created_at) = 'integer'),
+  updated_at INTEGER NOT NULL
+    CHECK (typeof(updated_at) = 'integer'),
+  deleted_at INTEGER
+    CHECK (deleted_at IS NULL OR typeof(deleted_at) = 'integer'),
+  version INTEGER NOT NULL DEFAULT 0
+    CHECK (typeof(version) = 'integer' AND version >= 0),
+  UNIQUE (user_id, id),
+  UNIQUE (user_id)
+);
+
+CREATE INDEX idx_profiles_user_deleted
+  ON profiles (user_id, deleted_at);
+
+CREATE TABLE wallets (
+  id TEXT NOT NULL PRIMARY KEY
+    CHECK (typeof(id) = 'text' AND length(id) = 36 AND id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  user_id TEXT NOT NULL
+    CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  name TEXT NOT NULL
+    CHECK (typeof(name) = 'text' AND trim(name) = name AND length(name) BETWEEN 1 AND 80),
+  type TEXT NOT NULL
+    CHECK (typeof(type) = 'text' AND type IN ('cash', 'bank', 'ewallet')),
+  initial_balance INTEGER NOT NULL DEFAULT 0
+    CHECK (typeof(initial_balance) = 'integer' AND initial_balance >= 0 AND initial_balance <= 1000000000000),
+  opened_on TEXT NOT NULL
+    CHECK (typeof(opened_on) = 'text' AND length(opened_on) = 10 AND opened_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(opened_on) = opened_on),
+  icon_key TEXT NOT NULL
+    CHECK (typeof(icon_key) = 'text' AND icon_key IN ('wallet', 'bank', 'cash')),
+  color_key TEXT NOT NULL
+    CHECK (typeof(color_key) = 'text' AND color_key IN ('indigo', 'green', 'red', 'amber')),
+  archived_at INTEGER
+    CHECK (archived_at IS NULL OR typeof(archived_at) = 'integer'),
+  created_at INTEGER NOT NULL
+    CHECK (typeof(created_at) = 'integer'),
+  updated_at INTEGER NOT NULL
+    CHECK (typeof(updated_at) = 'integer'),
+  deleted_at INTEGER
+    CHECK (deleted_at IS NULL OR typeof(deleted_at) = 'integer'),
+  version INTEGER NOT NULL DEFAULT 0
+    CHECK (typeof(version) = 'integer' AND version >= 0),
+  UNIQUE (user_id, id)
+);
+
+CREATE INDEX idx_wallets_user_deleted
+  ON wallets (user_id, deleted_at);
+
+CREATE INDEX idx_wallets_user_archived_deleted
+  ON wallets (user_id, archived_at, deleted_at);
+
+CREATE TABLE categories (
+  id TEXT NOT NULL PRIMARY KEY
+    CHECK (typeof(id) = 'text' AND length(id) = 36 AND id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  user_id TEXT NOT NULL
+    CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  name TEXT NOT NULL
+    CHECK (typeof(name) = 'text' AND trim(name) = name AND length(name) BETWEEN 1 AND 80),
+  kind TEXT NOT NULL
+    CHECK (typeof(kind) = 'text' AND kind IN ('income', 'expense')),
+  icon_key TEXT NOT NULL
+    CHECK (typeof(icon_key) = 'text' AND icon_key IN ('food', 'shopping', 'transport', 'briefcase', 'income', 'expense', 'transfer')),
+  color_key TEXT NOT NULL
+    CHECK (typeof(color_key) = 'text' AND color_key IN ('indigo', 'green', 'red', 'amber')),
+  system_key TEXT
+    CHECK (system_key IS NULL OR (typeof(system_key) = 'text' AND system_key IN ('transfer_fee'))),
+  archived_at INTEGER
+    CHECK (archived_at IS NULL OR typeof(archived_at) = 'integer'),
+  created_at INTEGER NOT NULL
+    CHECK (typeof(created_at) = 'integer'),
+  updated_at INTEGER NOT NULL
+    CHECK (typeof(updated_at) = 'integer'),
+  deleted_at INTEGER
+    CHECK (deleted_at IS NULL OR typeof(deleted_at) = 'integer'),
+  version INTEGER NOT NULL DEFAULT 0
+    CHECK (typeof(version) = 'integer' AND version >= 0),
+  CHECK (system_key IS NULL OR (kind = 'expense' AND archived_at IS NULL AND deleted_at IS NULL)),
+  UNIQUE (user_id, id)
+);
+
+CREATE INDEX idx_categories_user_deleted
+  ON categories (user_id, deleted_at);
+
+CREATE INDEX idx_categories_user_kind_archived_deleted
+  ON categories (user_id, kind, archived_at, deleted_at);
+
+CREATE UNIQUE INDEX uq_categories_user_system_key
+  ON categories (user_id, system_key)
+  WHERE system_key IS NOT NULL;
+
+CREATE TABLE transactions (
+  id TEXT NOT NULL PRIMARY KEY
+    CHECK (typeof(id) = 'text' AND length(id) = 36 AND id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  user_id TEXT NOT NULL
+    CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  wallet_id TEXT NOT NULL
+    CHECK (typeof(wallet_id) = 'text' AND length(wallet_id) = 36 AND wallet_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  category_id TEXT NOT NULL
+    CHECK (typeof(category_id) = 'text' AND length(category_id) = 36 AND category_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  kind TEXT NOT NULL
+    CHECK (typeof(kind) = 'text' AND kind IN ('income', 'expense')),
+  amount INTEGER NOT NULL
+    CHECK (typeof(amount) = 'integer' AND amount >= 1 AND amount <= 1000000000000),
+  occurred_at INTEGER NOT NULL
+    CHECK (typeof(occurred_at) = 'integer'),
+  occurred_on TEXT NOT NULL
+    CHECK (typeof(occurred_on) = 'text' AND length(occurred_on) = 10 AND occurred_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(occurred_on) = occurred_on),
+  note TEXT NOT NULL DEFAULT ''
+    CHECK (typeof(note) = 'text' AND length(note) <= 500),
+  negative_balance_confirmed BOOLEAN NOT NULL DEFAULT 0
+    CHECK (typeof(negative_balance_confirmed) = 'integer' AND negative_balance_confirmed IN (0, 1)),
+  created_at INTEGER NOT NULL
+    CHECK (typeof(created_at) = 'integer'),
+  updated_at INTEGER NOT NULL
+    CHECK (typeof(updated_at) = 'integer'),
+  deleted_at INTEGER
+    CHECK (deleted_at IS NULL OR typeof(deleted_at) = 'integer'),
+  version INTEGER NOT NULL DEFAULT 0
+    CHECK (typeof(version) = 'integer' AND version >= 0),
+  UNIQUE (user_id, id),
+  FOREIGN KEY (user_id, wallet_id) REFERENCES wallets (user_id, id) ON UPDATE RESTRICT ON DELETE RESTRICT,
+  FOREIGN KEY (user_id, category_id) REFERENCES categories (user_id, id) ON UPDATE RESTRICT ON DELETE RESTRICT
+);
+
+CREATE INDEX idx_transactions_user_deleted
+  ON transactions (user_id, deleted_at);
+
+CREATE INDEX idx_transactions_user_occurred_id
+  ON transactions (user_id, occurred_on, id)
+  WHERE deleted_at IS NULL;
+
+CREATE INDEX idx_transactions_user_wallet_occurred
+  ON transactions (user_id, wallet_id, occurred_on)
+  WHERE deleted_at IS NULL;
+
+CREATE INDEX idx_transactions_user_category_occurred
+  ON transactions (user_id, category_id, occurred_on)
+  WHERE deleted_at IS NULL;
+
+CREATE TABLE transfers (
+  id TEXT NOT NULL PRIMARY KEY
+    CHECK (typeof(id) = 'text' AND length(id) = 36 AND id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  user_id TEXT NOT NULL
+    CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  source_wallet_id TEXT NOT NULL
+    CHECK (typeof(source_wallet_id) = 'text' AND length(source_wallet_id) = 36 AND source_wallet_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  destination_wallet_id TEXT NOT NULL
+    CHECK (typeof(destination_wallet_id) = 'text' AND length(destination_wallet_id) = 36 AND destination_wallet_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  amount INTEGER NOT NULL
+    CHECK (typeof(amount) = 'integer' AND amount >= 1 AND amount <= 1000000000000),
+  fee_amount INTEGER NOT NULL DEFAULT 0
+    CHECK (typeof(fee_amount) = 'integer' AND fee_amount >= 0 AND fee_amount <= 1000000000000),
+  fee_category_id TEXT
+    CHECK (fee_category_id IS NULL OR (typeof(fee_category_id) = 'text' AND length(fee_category_id) = 36 AND fee_category_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]')),
+  occurred_at INTEGER NOT NULL
+    CHECK (typeof(occurred_at) = 'integer'),
+  occurred_on TEXT NOT NULL
+    CHECK (typeof(occurred_on) = 'text' AND length(occurred_on) = 10 AND occurred_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(occurred_on) = occurred_on),
+  note TEXT NOT NULL DEFAULT ''
+    CHECK (typeof(note) = 'text' AND length(note) <= 500),
+  negative_balance_confirmed BOOLEAN NOT NULL DEFAULT 0
+    CHECK (typeof(negative_balance_confirmed) = 'integer' AND negative_balance_confirmed IN (0, 1)),
+  created_at INTEGER NOT NULL
+    CHECK (typeof(created_at) = 'integer'),
+  updated_at INTEGER NOT NULL
+    CHECK (typeof(updated_at) = 'integer'),
+  deleted_at INTEGER
+    CHECK (deleted_at IS NULL OR typeof(deleted_at) = 'integer'),
+  version INTEGER NOT NULL DEFAULT 0
+    CHECK (typeof(version) = 'integer' AND version >= 0),
+  UNIQUE (user_id, id),
+  CHECK (source_wallet_id <> destination_wallet_id),
+  CHECK ((fee_amount = 0 AND fee_category_id IS NULL) OR (fee_amount > 0 AND fee_category_id IS NOT NULL)),
+  FOREIGN KEY (user_id, source_wallet_id) REFERENCES wallets (user_id, id) ON UPDATE RESTRICT ON DELETE RESTRICT,
+  FOREIGN KEY (user_id, destination_wallet_id) REFERENCES wallets (user_id, id) ON UPDATE RESTRICT ON DELETE RESTRICT,
+  FOREIGN KEY (user_id, fee_category_id) REFERENCES categories (user_id, id) ON UPDATE RESTRICT ON DELETE RESTRICT
+);
+
+CREATE INDEX idx_transfers_user_deleted
+  ON transfers (user_id, deleted_at);
+
+CREATE INDEX idx_transfers_user_source_occurred
+  ON transfers (user_id, source_wallet_id, occurred_on)
+  WHERE deleted_at IS NULL;
+
+CREATE INDEX idx_transfers_user_destination_occurred
+  ON transfers (user_id, destination_wallet_id, occurred_on)
+  WHERE deleted_at IS NULL;
+
+CREATE INDEX idx_transfers_user_occurred_id
+  ON transfers (user_id, occurred_on, id)
+  WHERE deleted_at IS NULL;
+
+CREATE TABLE budgets (
+  id TEXT NOT NULL PRIMARY KEY
+    CHECK (typeof(id) = 'text' AND length(id) = 36 AND id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  user_id TEXT NOT NULL
+    CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  category_id TEXT NOT NULL
+    CHECK (typeof(category_id) = 'text' AND length(category_id) = 36 AND category_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  period_start TEXT NOT NULL
+    CHECK (typeof(period_start) = 'text' AND length(period_start) = 10 AND period_start GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(period_start) = period_start AND substr(period_start, 9, 2) = '01'),
+  limit_amount INTEGER NOT NULL
+    CHECK (typeof(limit_amount) = 'integer' AND limit_amount >= 1 AND limit_amount <= 1000000000000),
+  created_at INTEGER NOT NULL
+    CHECK (typeof(created_at) = 'integer'),
+  updated_at INTEGER NOT NULL
+    CHECK (typeof(updated_at) = 'integer'),
+  deleted_at INTEGER
+    CHECK (deleted_at IS NULL OR typeof(deleted_at) = 'integer'),
+  version INTEGER NOT NULL DEFAULT 0
+    CHECK (typeof(version) = 'integer' AND version >= 0),
+  UNIQUE (user_id, id),
+  FOREIGN KEY (user_id, category_id) REFERENCES categories (user_id, id) ON UPDATE RESTRICT ON DELETE RESTRICT
+);
+
+CREATE INDEX idx_budgets_user_deleted
+  ON budgets (user_id, deleted_at);
+
+CREATE INDEX idx_budgets_user_period_deleted
+  ON budgets (user_id, period_start, deleted_at);
+
+CREATE UNIQUE INDEX uq_budgets_user_category_period_active
+  ON budgets (user_id, category_id, period_start)
+  WHERE deleted_at IS NULL;
+
+CREATE TABLE safe_to_spend_configs (
+  id TEXT NOT NULL PRIMARY KEY
+    CHECK (typeof(id) = 'text' AND length(id) = 36 AND id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  user_id TEXT NOT NULL
+    CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  selection_mode TEXT NOT NULL
+    CHECK (typeof(selection_mode) = 'text' AND selection_mode IN ('all_active', 'selected')),
+  planned_obligations INTEGER NOT NULL DEFAULT 0
+    CHECK (typeof(planned_obligations) = 'integer' AND planned_obligations >= 0 AND planned_obligations <= 1000000000000),
+  emergency_reserve INTEGER NOT NULL DEFAULT 0
+    CHECK (typeof(emergency_reserve) = 'integer' AND emergency_reserve >= 0 AND emergency_reserve <= 1000000000000),
+  next_income_on TEXT NOT NULL
+    CHECK (typeof(next_income_on) = 'text' AND length(next_income_on) = 10 AND next_income_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND date(next_income_on) = next_income_on),
+  created_at INTEGER NOT NULL
+    CHECK (typeof(created_at) = 'integer'),
+  updated_at INTEGER NOT NULL
+    CHECK (typeof(updated_at) = 'integer'),
+  deleted_at INTEGER
+    CHECK (deleted_at IS NULL OR typeof(deleted_at) = 'integer'),
+  version INTEGER NOT NULL DEFAULT 0
+    CHECK (typeof(version) = 'integer' AND version >= 0),
+  UNIQUE (user_id, id),
+  UNIQUE (user_id)
+);
+
+CREATE INDEX idx_safe_to_spend_configs_user_deleted
+  ON safe_to_spend_configs (user_id, deleted_at);
+
+CREATE TABLE safe_to_spend_wallets (
+  user_id TEXT NOT NULL
+    CHECK (typeof(user_id) = 'text' AND length(user_id) = 36 AND user_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  config_id TEXT NOT NULL
+    CHECK (typeof(config_id) = 'text' AND length(config_id) = 36 AND config_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  wallet_id TEXT NOT NULL
+    CHECK (typeof(wallet_id) = 'text' AND length(wallet_id) = 36 AND wallet_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+  PRIMARY KEY (user_id, config_id, wallet_id),
+  FOREIGN KEY (user_id, config_id) REFERENCES safe_to_spend_configs (user_id, id) ON UPDATE RESTRICT ON DELETE RESTRICT,
+  FOREIGN KEY (user_id, wallet_id) REFERENCES wallets (user_id, id) ON UPDATE RESTRICT ON DELETE RESTRICT
+);
+
+CREATE INDEX idx_safe_to_spend_wallets_user_wallet
+  ON safe_to_spend_wallets (user_id, wallet_id);
