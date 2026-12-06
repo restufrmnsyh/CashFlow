@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-M0 was completed on 2 December 2026; M1A and M1B (overall M1) on 3 December 2026; M2A on 5 December 2026. **M2A is complete; M2B (overall M2) and M3–M7 remain pending.** The Phase 5 specifications describe the design-freeze baseline. This roadmap records subsequent implementation and verification.
+M0 was completed on 2 December 2026; M1A and M1B (overall M1) on 3 December 2026; M2A and M2B (overall M2) on 5 December 2026. **M2 is complete; M3–M7 remain pending.** The Phase 5 specifications describe the design-freeze baseline. This roadmap records subsequent implementation and verification.
 
 ## M0: Flutter environment and project setup
 
@@ -100,7 +100,7 @@ Visible transaction rows are the design's representative subset, with separate t
 - [x] Strict SQLite `CHECK` constraints (`typeof`, monetary bounds, calendar dates, UUID `GLOB`, JSON validity, canonical wallet/category `icon_key` allowlists, transfer consistency, system-category guards), 13 composite same-owner `RESTRICT` FKs, and 24 indexes including partial unique indexes.
 - [x] Three derived financial views (`wallet_movements`, `expense_events`, `activity_events`) with tombstone exclusion, archive preservation, canonical single-row transfer activity, single-count fee expense, and reactive stream invalidation.
 - [x] Official Drift code generation (`app_database.g.dart`), schema v1 snapshot (`drift_schemas/drift_schema_v1.json`), migration harness (`schema_versions.dart`, `test/generated_migrations/`), `PRAGMA integrity_check` / `foreign_key_check`, and fail-closed non-destructive `onUpgrade`.
-- [x] Automated database tests (18 tests) and full M1 regression suite (51 tests) passing; documentation updated; no commit or push.
+- [x] Automated database tests (18 tests) and full M1 regression suite (51 tests) passing; documentation updated; M2A committed and pushed to `main` (`7f83bc6`).
 
 Dependency classification change: already-locked transitive packages `path` (`1.9.1`), `path_provider` (`2.1.6`), and `sqlite3` (`3.9.2`) were promoted to direct dependencies in `mobile/pubspec.yaml` with zero package version changes.
 
@@ -120,17 +120,25 @@ Verification on 5 December 2026 (Antigravity Linux x86_64 VM — Flutter 3.50.0,
 
 ## M2B — Repositories & Financial Integrity
 
-**Status: pending. Dependencies:** M2A complete, [BUSINESS_RULES](BUSINESS_RULES.md), and [DATABASE_SCHEMA](DATABASE_SCHEMA.md).
+**Status: complete, 5 December 2026. Dependencies:** M2A complete (`7f83bc6`), [BUSINESS_RULES](BUSINESS_RULES.md), and [DATABASE_SCHEMA](DATABASE_SCHEMA.md). **Overall M2: complete.** [Repository inventory and integration guide](M2B_REPOSITORIES.md)
 
-**Objective:** implement owner-scoped financial repositories, transactional business-rule enforcement, and atomic domain + outbox persistence.
+- [x] Integer IDR parsing/formatting, `BigInt`-backed checked integer arithmetic (`±1_000_000_000_000_000` cap), timezone-independent `Asia/Jakarta` dates & half-open `MonthPeriod`, injectable `CashFlowClock` and `IdGenerator`, and 12 typed `CashFlowFailure` classes implemented.
+- [x] Shared `AtomicMutationWriter` (single Drift transaction for domain + `entity_sync_state` + append-only `sync_outbox` + `outbox_dependencies`, operation-ID idempotency, expected local revision checks, sealing protection, fault-injection rollback) and `FinancialQueryService` implemented.
+- [x] All seven owner-scoped repositories (`ProfileRepository`, `WalletRepository`, `CategoryRepository`, `TransactionRepository`, `TransferRepository`, `BudgetRepository`, `SafeToSpendRepository`) and Riverpod providers (`lib/shared/providers/repository_providers.dart`) implemented; `OwnerDatabaseManager` lifecycle transitions serialized against concurrent switch races.
+- [x] Automated M2B tests (25 tests covering financial utilities, reconciled `BUSINESS_RULES.md` vectors, fault-injection rollbacks across all 4 stages + multi-root fee transfer, idempotency, sealing preservation, cross-owner isolation, reactive streams, and file-backed reopen) and full regression suite (94 tests total) passing; documentation updated; no commit or push.
 
-Tasks: implement integer IDR parsing, Asia/Jakarta date-only utilities, checked integer arithmetic (`±1_000_000_000_000_000` cap), typed domain/storage errors, idempotent `transfer_fee` system category provisioning, feature repositories with reactive queries, atomic domain + `entity_sync_state` + `sync_outbox` + `outbox_dependencies` writes inside Drift transactions, cross-table validations (documented in [DATABASE_SCHEMA](DATABASE_SCHEMA.md#cross-table-validations-enforced-in-m2b-repositories-and-m6-server-rpc)), injectable clock/UUID generator, rollback injection tests, and October/November reconciled ledger fixture tests.
+Verification on 5 December 2026 (Antigravity Linux x86_64 VM — Flutter 3.50.0, Dart 3.14.0, SQLite 3.50.6):
 
-**Expected output:** tested local repositories with atomic outbox persistence ready for M3 UI integration. **Acceptance:** no partial domain/outbox commits; owner predicates everywhere; idempotent operation UUIDs; checked integer arithmetic; reconciled reference fixture matches `BUSINESS_RULES.md`.
-
-- [ ] Integer/date utilities, checked arithmetic, and cross-table repository validations pass.
-- [ ] Atomic domain + outbox writes and rollback injection tests pass.
-- [ ] Reconciled October/November financial fixture and file-reopen repository tests pass.
+| Check | Actual result |
+|---|---|
+| `flutter pub get --enforce-lockfile` | Exit 0; zero dependency or lockfile changes |
+| Drift code generation | Not required (schema v1 `.drift` files unchanged) |
+| `dart format --output=none --set-exit-if-changed lib test` | Exit 0; 89 files, zero changes |
+| `flutter analyze --no-pub` | Exit 0; zero issues |
+| `flutter test --no-pub test/repositories/` | Exit 0; 25 passed, 0 failed |
+| `flutter test --no-pub` | Exit 0; 94 passed (51 M1 + 18 M2A + 25 M2B), 0 failed |
+| Frozen design | SHA-256 unchanged: `2ed6c73c6e38c0543cdecae954c6bc9dc91b6db62afe67a53d74bc131b0d91a6` |
+| Android debug APK & emulator launch | Deferred to local workstation (no Android emulator or NDK/build-tools 36.0.0 in Linux VM) |
 
 ## M3: Wallets, categories, transactions and transfers
 

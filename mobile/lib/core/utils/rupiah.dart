@@ -7,3 +7,16 @@ String rupiah(int amount) {
   );
   return '${amount < 0 ? '−' : ''}Rp$grouped';
 }
+
+/// Formats an income amount with a leading `+` sign (e.g. `+Rp6.500.000`).
+String rupiahIncome(int amount) => '+${rupiah(amount.abs())}';
+
+/// Formats an expense amount with a leading Unicode minus `−` (e.g. `−Rp35.000`).
+String rupiahExpense(int amount) => '−${rupiah(amount.abs())}';
+
+/// Formats a signed delta (`+Rp...`, `−Rp...`, or `Rp0`).
+String rupiahSigned(int amount) {
+  if (amount > 0) return '+${rupiah(amount)}';
+  if (amount < 0) return rupiah(amount);
+  return 'Rp0';
+}
