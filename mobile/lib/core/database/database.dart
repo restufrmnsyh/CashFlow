@@ -1,6 +1,9 @@
 export 'app_database.dart';
+export 'atomic_mutation_writer.dart';
+export 'canonical_json.dart';
 export 'database_connection.dart';
 export 'database_exceptions.dart';
 export 'database_providers.dart';
+export 'financial_queries.dart';
 export 'owner_database_manager.dart';
 export 'owner_identity.dart';

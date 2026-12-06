@@ -72,12 +72,19 @@ final class OwnerDatabaseManager {
   final OwnerDatabaseFactory _factory;
   AppDatabase? _current;
   bool _disposed = false;
+  Future<void> _lifecycleQueue = Future.value();
 
   /// Currently open database handle, or `null` when signed out / closed.
   AppDatabase? get currentDatabase => _current;
 
   /// Currently bound owner identity, or `null` when no database is open.
   OwnerIdentity? get currentOwner => _current?.owner;
+
+  Future<T> _serialize<T>(Future<T> Function() action) {
+    final next = _lifecycleQueue.then((_) => action());
+    _lifecycleQueue = next.then((_) {}, onError: (Object _) {});
+    return next;
+  }
 
   /// Opens the database for [rawUserId] after validating canonical UUID format.
   ///
@@ -87,7 +94,7 @@ final class OwnerDatabaseManager {
       openForOwner(OwnerIdentity.parse(rawUserId));
 
   /// Opens the database for a validated [owner], closing any prior owner handle.
-  Future<AppDatabase> openForOwner(OwnerIdentity owner) async {
+  Future<AppDatabase> openForOwner(OwnerIdentity owner) => _serialize(() async {
     if (_disposed) {
       throw const DatabaseLifecycleException(
         'OwnerDatabaseManager sudah di-dispose.',
@@ -97,14 +104,16 @@ final class OwnerDatabaseManager {
     if (existing != null && !existing.isClosed && existing.owner == owner) {
       return existing;
     }
-    await closeCurrent();
+    await _closeCurrentInternal();
     final opened = _factory.open(owner);
     _current = opened;
     return opened;
-  }
+  });
 
   /// Safely closes the currently active database handle if one is open.
-  Future<void> closeCurrent() async {
+  Future<void> closeCurrent() => _serialize(_closeCurrentInternal);
+
+  Future<void> _closeCurrentInternal() async {
     final existing = _current;
     _current = null;
     if (existing != null && !existing.isClosed) {
@@ -113,8 +122,8 @@ final class OwnerDatabaseManager {
   }
 
   /// Permanently closes any active database and prevents further opens.
-  Future<void> dispose() async {
+  Future<void> dispose() => _serialize(() async {
     _disposed = true;
-    await closeCurrent();
-  }
+    await _closeCurrentInternal();
+  });
 }
