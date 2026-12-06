@@ -105,7 +105,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       CashFlowGlyph.wallet,
                       CashFlowGlyph.cash,
                     ][index],
-                    onPressed: () => context.push('/wallets/${wallet.id}'),
+                    onPressed: () => context.push('/wallets'),
                   ),
                 );
               },

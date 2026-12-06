@@ -10,8 +10,13 @@ import '../../app/preview/financial_fixture.dart';
 import '../../features/dashboard/presentation/home_screen.dart';
 import '../../features/budgets/presentation/budget_screen.dart';
 import '../../features/activity/presentation/activity_screen.dart';
+import '../../features/categories/presentation/category_form_screen.dart';
+import '../../features/categories/presentation/category_list_screen.dart';
 import '../../features/settings/presentation/account_screen.dart';
 import '../../features/transactions/presentation/draft_preview_screen.dart';
+import '../../features/wallets/presentation/wallet_detail_screen.dart';
+import '../../features/wallets/presentation/wallet_form_screen.dart';
+import '../../features/wallets/presentation/wallet_list_screen.dart';
 import '../../shared/widgets/quick_add.dart';
 import '../theme/foundations.dart';
 import 'navigation_guard.dart';
@@ -27,7 +32,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     '/account',
     '/account/about',
     '/wallets',
+    '/wallets/new',
     '/categories',
+    '/categories/new',
     '/safe-to-spend',
     '/account/profile',
     '/account/security',
@@ -43,9 +50,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final path = state.uri.path;
       // Remember only implemented, allowlisted paths; never persist URI payloads.
       if (bootstrap.isLoading && availablePaths.contains(path)) {
-        deferredPath = path == '/transactions/new'
-            ? '$path?kind=${state.uri.queryParameters['kind'] == 'income' ? 'income' : 'expense'}'
-            : path;
+        if (path == '/transactions/new' ||
+            path == '/categories' ||
+            path == '/categories/new') {
+          final kind = state.uri.queryParameters['kind'] == 'income'
+              ? 'income'
+              : 'expense';
+          deferredPath = '$path?kind=$kind';
+        } else {
+          deferredPath = path;
+        }
       }
       if (bootstrap.asData?.value == BootstrapState.previewReady &&
           path == '/boot') {
@@ -106,9 +120,57 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
         ),
       ),
+      GoRoute(
+        path: '/wallets',
+        pageBuilder: (context, state) =>
+            cashFlowPage(context, state, const WalletListScreen()),
+      ),
+      GoRoute(
+        path: '/wallets/new',
+        pageBuilder: (context, state) =>
+            cashFlowPage(context, state, const WalletFormScreen()),
+      ),
+      GoRoute(
+        path: '/wallets/:id/edit',
+        pageBuilder: (context, state) => cashFlowPage(
+          context,
+          state,
+          WalletFormScreen(walletId: state.pathParameters['id']!),
+        ),
+      ),
+      GoRoute(
+        path: '/wallets/:id',
+        pageBuilder: (context, state) => cashFlowPage(
+          context,
+          state,
+          WalletDetailScreen(walletId: state.pathParameters['id']!),
+        ),
+      ),
+      GoRoute(
+        path: '/categories',
+        pageBuilder: (context, state) => cashFlowPage(
+          context,
+          state,
+          CategoryListScreen(initialKind: state.uri.queryParameters['kind']),
+        ),
+      ),
+      GoRoute(
+        path: '/categories/new',
+        pageBuilder: (context, state) => cashFlowPage(
+          context,
+          state,
+          CategoryFormScreen(initialKind: state.uri.queryParameters['kind']),
+        ),
+      ),
+      GoRoute(
+        path: '/categories/:id/edit',
+        pageBuilder: (context, state) => cashFlowPage(
+          context,
+          state,
+          CategoryFormScreen(categoryId: state.pathParameters['id']!),
+        ),
+      ),
       for (final item in const {
-        '/wallets': 'Dompet saya',
-        '/categories': 'Kategori',
         '/safe-to-spend': 'Aman dibelanjakan',
         '/account/profile': 'Edit profil',
         '/account/security': 'Keamanan dan privasi',
@@ -122,27 +184,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             DevelopmentDestination(title: item.value),
           ),
         ),
-      GoRoute(
-        path: '/wallets/:id',
-        pageBuilder: (context, state) {
-          final data = ref.read(financialFixtureProvider);
-          final known =
-              data?.wallets.any(
-                (wallet) => wallet.id == state.pathParameters['id'],
-              ) ??
-              false;
-          return cashFlowPage(
-            context,
-            state,
-            known
-                ? DevelopmentDestination(
-                    title:
-                        'Dompet ${data!.walletName(state.pathParameters['id']!)}',
-                  )
-                : const UnavailableRouteScreen(),
-          );
-        },
-      ),
       for (final kind in ['transactions', 'transfers'])
         GoRoute(
           path: '/$kind/:id',

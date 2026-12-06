@@ -132,16 +132,20 @@ class CashFlowCurrencyInput extends StatelessWidget {
   const CashFlowCurrencyInput({
     super.key,
     this.label = 'Nominal',
+    this.hint = '0',
     this.controller,
     this.onChanged,
     this.validator,
     this.errorText,
+    this.enabled = true,
   });
   final String label;
+  final String hint;
   final TextEditingController? controller;
   final ValueChanged<String>? onChanged;
   final FormFieldValidator<String>? validator;
   final String? errorText;
+  final bool enabled;
 
   static String? validate(String? raw) {
     final value = (raw ?? '').trim().replaceFirst(RegExp(r'^Rp\s*'), '');
@@ -159,11 +163,12 @@ class CashFlowCurrencyInput extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CashFlowTextInput(
     label: '$label (rupiah)',
-    hint: '0',
+    hint: hint,
     controller: controller,
     onChanged: onChanged,
     validator: validator ?? validate,
     errorText: errorText,
+    enabled: enabled,
     minHeight: CashFlowSize.currencyField,
     keyboardType: TextInputType.number,
     prefix: const Padding(padding: EdgeInsets.all(16), child: Text('Rp')),

@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-M0 was completed on 2 December 2026; M1A and M1B (overall M1) on 3 December 2026; M2A and M2B (overall M2) on 5 December 2026. **M2 is complete; M3–M7 remain pending.** The Phase 5 specifications describe the design-freeze baseline. This roadmap records subsequent implementation and verification.
+M0 was completed on 2 December 2026; M1A and M1B (overall M1) on 3 December 2026; M2A and M2B (overall M2) on 5 December 2026; M3A (Wallet & Category Management) on 6 December 2026. **M3 is in progress (M3A complete; M3B, M3C, and M4–M7 remain pending).** The Phase 5 specifications describe the design-freeze baseline. This roadmap records subsequent implementation and verification.
 
 ## M0: Flutter environment and project setup
 
@@ -144,15 +144,48 @@ Windows merge verification on 6 December 2026 used Flutter 3.50.1 and Dart 3.14.
 
 ## M3: Wallets, categories, transactions and transfers
 
-**Objective:** complete daily recording offline. **Dependencies:** M2.
+**Status: in progress (M3A complete; M3B and M3C pending). Overall M3 is not yet complete.** **Dependencies:** M2 complete (`b961ff7` / `6200553`).
 
-Tasks: wallet creation/detail/edit/archive; category type/name/icon/color/archive; income/expense create/edit/delete; integer currency entry and date selection; transfer review/confirmation with canonical fee; negative-balance consent; local-save feedback and durable pending count. Connect all screens to repositories, load edit values from records and handle stale revisions. Keep transfer edit/delete out of the product UI unless approved separately.
+M3 is split into three sub-milestones so local financial correctness is verified incrementally:
+- **M3A — Wallet & Category Management** (complete, 6 December 2026)
+- **M3B — Income & Expense Transactions** (pending)
+- **M3C — Transfer & Financial Integration** (pending)
 
-**Expected output:** usable offline financial journal. **Acceptance:** balances match accounting rules, archives preserve history, duplicate submit is idempotent, interrupted writes cannot produce a half transfer. **Tests:** [business vectors](BUSINESS_RULES.md), edit/delete reversal, archive reference rules, double taps, storage failure and process restart.
+### M3A — Wallet & Category Management
 
-- [ ] Core CRUD and confirmations implemented with no network dependency.
-- [ ] Transfer and fee counted exactly once.
-- [ ] History and local persistence verified after restart.
+**Status: complete, 6 December 2026. Dependencies:** M2B complete. [M3A inventory and verification](M3A_WALLETS_CATEGORIES.md)
+
+- [x] Owner-scoped reactive wallet & category Riverpod providers and mutation controllers (`wallet_controllers.dart`, `category_controllers.dart`).
+- [x] Wallet list (`/wallets`), create/edit form (`/wallets/new`, `/wallets/:id/edit`), detail (`/wallets/:id`), and archive confirmation modal backed by real M2B repositories (`WalletRepository`, `FinancialQueryService`).
+- [x] Category list (`/categories?kind=expense|income`), create/edit form (`/categories/new`, `/categories/:id/edit`), soft duplicate-name warning, `transfer_fee` system protection, referenced kind-immutability enforcement, and archive confirmation modal backed by `CategoryRepository`.
+- [x] Separated canonical wallet/category icon pickers, semantic color picker, integer IDR validation, opening-balance & negative-balance confirmations, stable `operationId` idempotency, stale-revision reload, and dirty-draft `PopScope` guards.
+- [x] Automated M3A widget, integration, file-backed reopen, owner-isolation, release-gating, responsive (360/390, 1x/2x, light/dark, keyboard), and accessibility (48px target & label guidelines) tests passing alongside all 94 M1/M2 tests.
+
+Verification on 6 December 2026 (Antigravity Linux x86_64 VM — Flutter 3.50.0, Dart 3.14.0, SQLite 3.50.6; baseline commit `6200553`):
+
+| Check | Actual result |
+|---|---|
+| `flutter pub get --enforce-lockfile` | Exit 0; zero dependency or lockfile changes |
+| `dart format --output=none --set-exit-if-changed lib test` | Exit 0; zero pending changes |
+| `flutter analyze --no-pub` | Exit 0; zero issues |
+| `flutter test --no-pub test/features/` | Exit 0; 24 passed, 0 failed |
+| `flutter test --no-pub` | Exit 0; 118 passed (51 M1 + 18 M2A + 25 M2B + 24 M3A), 0 failed |
+| Frozen design & schema v1 | Unchanged (`design/CashFlow.figcraft` SHA-256 `2ed6c73c6e38c0543cdecae954c6bc9dc91b6db62afe67a53d74bc131b0d91a6`) |
+| Android debug APK & emulator launch | Deferred to local workstation (no Android emulator or NDK/build-tools 36.0.0 in Linux VM) |
+
+### M3B — Income & Expense Transactions
+
+**Status: pending. Dependencies:** M3A complete.
+
+- [ ] Income and expense create, detail, edit, and soft-delete (tombstone) flows wired to `TransactionRepository`.
+- [ ] Integer currency input, date/wallet/category pickers excluding archived entities, negative-balance confirmation, and local-save feedback.
+
+### M3C — Transfer & Financial Integration
+
+**Status: pending. Dependencies:** M3B complete.
+
+- [ ] Transfer create, review, detail, and canonical fee posting wired to `TransferRepository` (transfer edit/delete kept out of MVP UI unless approved separately).
+- [ ] End-to-end offline recording, transfer fee single-count verification, and durable pending count integration.
 
 ## M4: Dashboard, budget, activity and Safe-to-Spend
 

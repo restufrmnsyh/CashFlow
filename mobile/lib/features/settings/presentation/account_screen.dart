@@ -8,6 +8,7 @@ import '../../../core/theme/cashflow_colors.dart';
 import '../../../shared/widgets/cashflow_icon.dart';
 import '../../../shared/widgets/overlays.dart';
 import '../../../shared/widgets/screen_layout.dart';
+import '../../wallets/application/wallet_controllers.dart';
 import '../application/appearance.dart';
 import 'appearance_selector.dart';
 import 'settings_widgets.dart';
@@ -18,6 +19,7 @@ class AccountScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final data = ref.watch(financialFixtureProvider);
     if (data == null) return const SizedBox.shrink();
+    final walletCount = ref.watch(activeWalletCountProvider);
     return MainScreenBody(
       storageKey: '/account',
       children: [
@@ -36,7 +38,7 @@ class AccountScreen extends ConsumerWidget {
             SettingsListItem(
               label: 'Dompet',
               icon: CashFlowGlyph.wallet,
-              detail: '3 dompet',
+              detail: walletCount == null ? null : '$walletCount dompet',
               onPressed: () => context.push('/wallets'),
             ),
             SettingsListItem(
