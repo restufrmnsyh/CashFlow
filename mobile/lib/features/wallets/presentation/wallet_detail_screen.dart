@@ -369,7 +369,7 @@ class _WalletActivityRow extends StatelessWidget {
           ?.copyWith(color: amountColor),
     );
 
-    return Padding(
+    final rowContent = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14),
       child: Container(
         constraints: const BoxConstraints(minHeight: 60),
@@ -397,9 +397,19 @@ class _WalletActivityRow extends StatelessWidget {
               ),
             ),
             if (!large) ...[const SizedBox(width: 8), money],
+            if (!isTransfer) ...[
+              const SizedBox(width: 8),
+              CashFlowIcon(CashFlowGlyph.chevron, color: c.mutedInk, size: 16),
+            ],
           ],
         ),
       ),
+    );
+
+    if (isTransfer) return rowContent;
+    return InkWell(
+      onTap: () => context.push('/transactions/${event.sourceId}'),
+      child: rowContent,
     );
   }
 }

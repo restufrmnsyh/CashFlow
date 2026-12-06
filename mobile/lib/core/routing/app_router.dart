@@ -14,6 +14,8 @@ import '../../features/categories/presentation/category_form_screen.dart';
 import '../../features/categories/presentation/category_list_screen.dart';
 import '../../features/settings/presentation/account_screen.dart';
 import '../../features/transactions/presentation/draft_preview_screen.dart';
+import '../../features/transactions/presentation/transaction_detail_screen.dart';
+import '../../features/transactions/presentation/transaction_form_screen.dart';
 import '../../features/wallets/presentation/wallet_detail_screen.dart';
 import '../../features/wallets/presentation/wallet_form_screen.dart';
 import '../../features/wallets/presentation/wallet_list_screen.dart';
@@ -96,15 +98,29 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 'expense',
                 'income',
               ].contains(state.uri.queryParameters['kind'])
-              ? DraftPreviewScreen(
-                  action: state.uri.queryParameters['kind'] == 'income'
-                      ? QuickAddAction.income
-                      : QuickAddAction.expense,
+              ? TransactionFormScreen(
+                  initialKind: state.uri.queryParameters['kind'],
                   origin: state.extra is QuickAddOrigin
                       ? state.extra as QuickAddOrigin
                       : null,
                 )
               : const UnavailableRouteScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/transactions/:id/edit',
+        pageBuilder: (context, state) => cashFlowPage(
+          context,
+          state,
+          TransactionFormScreen(transactionId: state.pathParameters['id']!),
+        ),
+      ),
+      GoRoute(
+        path: '/transactions/:id',
+        pageBuilder: (context, state) => cashFlowPage(
+          context,
+          state,
+          TransactionDetailScreen(transactionId: state.pathParameters['id']!),
         ),
       ),
       GoRoute(
@@ -184,30 +200,25 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             DevelopmentDestination(title: item.value),
           ),
         ),
-      for (final kind in ['transactions', 'transfers'])
-        GoRoute(
-          path: '/$kind/:id',
-          pageBuilder: (context, state) {
-            final entries =
-                ref.read(financialFixtureProvider)?.visibleEntries ?? [];
-            final known = entries.any(
-              (entry) =>
-                  entry.id == state.pathParameters['id'] &&
-                  (entry.kind == EntryKind.transfer) == (kind == 'transfers'),
-            );
-            return cashFlowPage(
-              context,
-              state,
-              known
-                  ? DevelopmentDestination(
-                      title: kind == 'transfers'
-                          ? 'Detail transfer'
-                          : 'Detail transaksi',
-                    )
-                  : const UnavailableRouteScreen(),
-            );
-          },
-        ),
+      GoRoute(
+        path: '/transfers/:id',
+        pageBuilder: (context, state) {
+          final entries =
+              ref.read(financialFixtureProvider)?.visibleEntries ?? [];
+          final known = entries.any(
+            (entry) =>
+                entry.id == state.pathParameters['id'] &&
+                entry.kind == EntryKind.transfer,
+          );
+          return cashFlowPage(
+            context,
+            state,
+            known
+                ? const DevelopmentDestination(title: 'Detail transfer')
+                : const UnavailableRouteScreen(),
+          );
+        },
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) =>
             CashFlowNavigationShell(navigationShell: shell),

@@ -1,6 +1,7 @@
 import 'package:cashflow/app/preview/financial_fixture.dart';
 import 'package:cashflow/core/routing/app_router.dart';
 import 'package:cashflow/features/transactions/presentation/draft_preview_screen.dart';
+import 'package:cashflow/features/transactions/presentation/transaction_form_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -26,7 +27,12 @@ void main() {
           await tester.tap(find.text(action).last);
           await tester.pumpAndSettle();
           expect(find.text('Tambah cepat'), findsNothing);
-          expect(find.byType(DraftPreviewScreen), findsOneWidget);
+          expect(
+            find.byType(
+              action == 'Transfer' ? DraftPreviewScreen : TransactionFormScreen,
+            ),
+            findsOneWidget,
+          );
           expect(
             container.read(appRouterProvider).state.uri.path,
             action == 'Transfer' ? '/transfers/new' : '/transactions/new',

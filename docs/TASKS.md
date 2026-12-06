@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-M0 was completed on 2 December 2026; M1A and M1B (overall M1) on 3 December 2026; M2A and M2B (overall M2) on 5 December 2026; M3A (Wallet & Category Management) on 6 December 2026. **M3 is in progress (M3A complete; M3B, M3C, and M4–M7 remain pending).** The Phase 5 specifications describe the design-freeze baseline. This roadmap records subsequent implementation and verification.
+M0 was completed on 2 December 2026; M1A and M1B (overall M1) on 3 December 2026; M2A and M2B (overall M2) on 5 December 2026; M3A (Wallet & Category Management, `11c9d73`) and M3B (Income & Expense Transactions) on 6 December 2026. **M3 is in progress (M3A and M3B complete; M3C and M4–M7 remain pending).** The Phase 5 specifications describe the design-freeze baseline. This roadmap records subsequent implementation and verification.
 
 ## M0: Flutter environment and project setup
 
@@ -144,16 +144,16 @@ Windows merge verification on 6 December 2026 used Flutter 3.50.1 and Dart 3.14.
 
 ## M3: Wallets, categories, transactions and transfers
 
-**Status: in progress (M3A complete; M3B and M3C pending). Overall M3 is not yet complete.** **Dependencies:** M2 complete (`b961ff7` / `6200553`).
+**Status: in progress (M3A and M3B complete; M3C pending). Overall M3 is not yet complete.** **Dependencies:** M2 complete (`b961ff7` / `6200553`).
 
 M3 is split into three sub-milestones so local financial correctness is verified incrementally:
-- **M3A — Wallet & Category Management** (complete, 6 December 2026)
-- **M3B — Income & Expense Transactions** (pending)
+- **M3A — Wallet & Category Management** (complete, 6 December 2026; `11c9d73`)
+- **M3B — Income & Expense Transactions** (complete, 6 December 2026)
 - **M3C — Transfer & Financial Integration** (pending)
 
 ### M3A — Wallet & Category Management
 
-**Status: complete, 6 December 2026. Dependencies:** M2B complete. [M3A inventory and verification](M3A_WALLETS_CATEGORIES.md)
+**Status: complete, 6 December 2026 (`11c9d73`). Dependencies:** M2B complete. [M3A inventory and verification](M3A_WALLETS_CATEGORIES.md)
 
 - [x] Owner-scoped reactive wallet & category Riverpod providers and mutation controllers (`wallet_controllers.dart`, `category_controllers.dart`).
 - [x] Wallet list (`/wallets`), create/edit form (`/wallets/new`, `/wallets/:id/edit`), detail (`/wallets/:id`), and archive confirmation modal backed by real M2B repositories (`WalletRepository`, `FinancialQueryService`).
@@ -166,7 +166,7 @@ Verification on 6 December 2026 (Antigravity Linux x86_64 VM — Flutter 3.50.0,
 | Check | Actual result |
 |---|---|
 | `flutter pub get --enforce-lockfile` | Exit 0; zero dependency or lockfile changes |
-| `dart format --output=none --set-exit-if-changed lib test` | Exit 0; zero pending changes |
+| `dart format --output=none --set-exit-if-changed lib test` | Exit 0; 103 files, zero pending changes |
 | `flutter analyze --no-pub` | Exit 0; zero issues |
 | `flutter test --no-pub test/features/` | Exit 0; 24 passed, 0 failed |
 | `flutter test --no-pub` | Exit 0; 118 passed (51 M1 + 18 M2A + 25 M2B + 24 M3A), 0 failed |
@@ -175,10 +175,26 @@ Verification on 6 December 2026 (Antigravity Linux x86_64 VM — Flutter 3.50.0,
 
 ### M3B — Income & Expense Transactions
 
-**Status: pending. Dependencies:** M3A complete.
+**Status: complete, 6 December 2026. Dependencies:** M3A complete (`11c9d73`). [M3B inventory and verification](M3B_TRANSACTIONS.md)
 
-- [ ] Income and expense create, detail, edit, and soft-delete (tombstone) flows wired to `TransactionRepository`.
-- [ ] Integer currency input, date/wallet/category pickers excluding archived entities, negative-balance confirmation, and local-save feedback.
+- [x] Owner-scoped reactive transaction Riverpod providers and mutation controller (`transaction_controllers.dart`) wired to `TransactionRepository` and `FinancialQueryService`.
+- [x] Quick Add **Pengeluaran** & **Pemasukan** connected to real `TransactionFormScreen` (`/transactions/new?kind=expense|income`) above the four navigation branches; **Transfer** remains honest non-saving preview until M3C.
+- [x] Transaction detail (`/transactions/:id`), pre-populated edit (`/transactions/:id/edit`), and tombstone delete confirmation (`showDeleteTransactionConfirmationSheet`) preserving historical archived wallet/category references and reversing balances reactively.
+- [x] Integer IDR validation, `Asia/Jakarta` calendar date & WIB time selection (`<= now`, `>= wallet.opened_on`), archived & `transfer_fee` exclusion, empty wallet/category add-entity CTA preserving draft, authoritative negative-balance confirmation (`create`, `edit`, and `delete` income), stale revision reload, duplicate submit guard, and dirty-draft `PopScope`.
+- [x] Wallet Detail real activity rows linked directly to Transaction Detail; preview rows on Beranda/Aktivitas never pass M1 fixture IDs into repository detail.
+- [x] Automated M3B tests (19 tests covering create/edit/tombstone delete, wallet switch reversal, negative balance consent/cancel, fault-injection rollback, operationId reuse/regeneration, file-backed persistence, owner isolation, release/profile gating, responsive 360/390 × 1x/2x × light/dark, keyboard scroll, and 48px accessibility guidelines) passing alongside all 118 prior tests.
+
+Verification on 6 December 2026 (Antigravity Linux x86_64 VM — Flutter 3.50.0, Dart 3.14.0, SQLite 3.50.6; baseline commit `11c9d73`):
+
+| Check | Actual result |
+|---|---|
+| `flutter pub get --enforce-lockfile` | Exit 0; zero dependency or lockfile changes |
+| `dart format --output=none --set-exit-if-changed lib test` | Exit 0; zero pending changes |
+| `flutter analyze --no-pub` | Exit 0; zero issues |
+| `flutter test --no-pub test/features/transactions/` | Exit 0; 19 passed, 0 failed |
+| `flutter test --no-pub` | Exit 0; 137 passed (51 M1 + 18 M2A + 25 M2B + 24 M3A + 19 M3B), 0 failed |
+| Frozen design & schema v1 | Unchanged (`design/CashFlow.figcraft` SHA-256 `2ed6c73c6e38c0543cdecae954c6bc9dc91b6db62afe67a53d74bc131b0d91a6`) |
+| Android debug APK & emulator launch | Deferred to local workstation (no Android emulator or NDK/build-tools 36.0.0 in Linux VM) |
 
 ### M3C — Transfer & Financial Integration
 

@@ -233,7 +233,7 @@ void main() {
   );
 
   testWidgets(
-    'Quick Add opens a non-saving draft above four branches, never fake success',
+    'Quick Add opens real expense form and non-saving transfer preview above four branches',
     (tester) async {
       final container = await pumpCashFlow(tester);
       await tester.tap(find.byKey(const ValueKey('nav-2')));
@@ -247,11 +247,31 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Tambah cepat'), findsNothing);
       expect(find.text('Tambah pengeluaran'), findsOneWidget);
-      expect(find.text('Simpan belum tersedia'), findsOneWidget);
+      expect(find.text('Simpan transaksi'), findsOneWidget);
       expect(find.textContaining('berhasil'), findsNothing);
       expect(
         container.read(appRouterProvider).state.uri.path,
         '/transactions/new',
+      );
+      await tester.tap(find.byTooltip('Kembali'));
+      await tester.pumpAndSettle();
+      expect(container.read(appRouterProvider).state.uri.path, '/home');
+
+      // Transfer remains an honest non-saving preview until M3C.
+      await tester.tap(find.byKey(const ValueKey('nav-2')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text('Transfer'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Transfer antardompet'), findsOneWidget);
+      expect(find.text('Simpan belum tersedia'), findsOneWidget);
+      expect(
+        container.read(appRouterProvider).state.uri.path,
+        '/transfers/new',
       );
       await tester.tap(find.byTooltip('Kembali'));
       await tester.pumpAndSettle();

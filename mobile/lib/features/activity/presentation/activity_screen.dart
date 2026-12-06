@@ -268,11 +268,16 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                     walletLabel: entry.kind == EntryKind.transfer
                         ? '${data.walletName(entry.walletId)} → ${data.walletName(entry.destinationId!)}'
                         : '${data.walletName(entry.walletId)} · ${categoryName(entry.category)}',
-                    onPressed: () => context.push(
-                      entry.kind == EntryKind.transfer
-                          ? '/transfers/${entry.id}'
-                          : '/transactions/${entry.id}',
-                    ),
+                    onPressed: () {
+                      if (entry.kind == EntryKind.transfer) {
+                        context.push('/transfers/${entry.id}');
+                      } else {
+                        showCashFlowSnackbar(
+                          context,
+                          'Data contoh pratinjau — catat transaksi nyata melalui tombol Tambah.',
+                        );
+                      }
+                    },
                   ),
               ],
             ),

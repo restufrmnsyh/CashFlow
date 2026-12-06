@@ -8,7 +8,7 @@ import 'cashflow_icon.dart';
 import 'overlays.dart';
 import 'screen_layout.dart';
 
-/// Grouped row card matching frozen wallet/category form selectors (`2074`/`2278`).
+/// Grouped row card matching frozen wallet/category/transaction form selectors.
 class CashFlowFormOptionRow extends StatelessWidget {
   const CashFlowFormOptionRow({
     super.key,
@@ -17,6 +17,7 @@ class CashFlowFormOptionRow extends StatelessWidget {
     this.onPressed,
     this.divider = true,
     this.subtitle,
+    this.leading,
   });
 
   final String label;
@@ -24,6 +25,7 @@ class CashFlowFormOptionRow extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool divider;
   final String? subtitle;
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
@@ -56,6 +58,7 @@ class CashFlowFormOptionRow extends StatelessWidget {
           ),
           child: Row(
             children: [
+              if (leading != null) ...[leading!, const SizedBox(width: 12)],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -411,6 +414,179 @@ Future<bool> showArchiveConfirmationSheet({
             const SizedBox(height: 12),
             CashFlowButton(
               label: confirmLabel,
+              onPressed: () => Navigator.of(sheetContext).pop(true),
+            ),
+          ],
+        );
+      },
+    ) ??
+    false;
+
+/// Confirmation sheet matching `2147-konfirmasi-saldo-negatif.png`.
+///
+/// Always displays the authoritative [projectedBalanceFormatted] supplied by
+/// the repository's `NegativeBalanceConfirmationRequiredFailure`.
+Future<bool> showNegativeBalanceConfirmationSheet({
+  required BuildContext context,
+  required String message,
+  required String projectedBalanceFormatted,
+  String? walletName,
+  String? currentBalanceFormatted,
+  String? transactionAmountFormatted,
+  String cancelLabel = 'Kembali mengedit',
+  String confirmLabel = 'Setujui saldo negatif',
+}) async =>
+    await showCashFlowSheet<bool>(
+      context: context,
+      title: 'Saldo akan menjadi negatif',
+      eyebrow: 'SALDO TIDAK MENCUKUPI',
+      builder: (sheetContext) {
+        final c = CashFlowColors.of(sheetContext);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              message,
+              style: Theme.of(sheetContext).textTheme.bodyMedium
+                  ?.copyWith(color: c.mutedInk),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: c.expenseTint,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    walletName == null
+                        ? 'Proyeksi saldo dompet'
+                        : 'Proyeksi saldo $walletName',
+                    style: Theme.of(sheetContext).textTheme.labelMedium
+                        ?.copyWith(color: c.negativeInk),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    projectedBalanceFormatted,
+                    style: Theme.of(sheetContext).textTheme.displayLarge
+                        ?.copyWith(color: c.negativeInk),
+                  ),
+                ],
+              ),
+            ),
+            if (currentBalanceFormatted != null ||
+                transactionAmountFormatted != null) ...[
+              const SizedBox(height: 16),
+              SurfaceGroup(
+                children: [
+                  if (currentBalanceFormatted != null)
+                    CashFlowDetailInfoRow(
+                      label: 'Saldo tersedia',
+                      value: currentBalanceFormatted,
+                      divider: transactionAmountFormatted != null,
+                    ),
+                  if (transactionAmountFormatted != null)
+                    CashFlowDetailInfoRow(
+                      label: 'Nominal berdampak',
+                      value: transactionAmountFormatted,
+                      divider: false,
+                    ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 24),
+            CashFlowButton(
+              label: cancelLabel,
+              kind: CashFlowButtonKind.secondary,
+              onPressed: () => Navigator.of(sheetContext).pop(false),
+            ),
+            const SizedBox(height: 12),
+            CashFlowButton(
+              label: confirmLabel,
+              onPressed: () => Navigator.of(sheetContext).pop(true),
+            ),
+          ],
+        );
+      },
+    ) ??
+    false;
+
+/// Confirmation sheet matching `2041-hapus-transaksi.png`.
+Future<bool> showDeleteTransactionConfirmationSheet({
+  required BuildContext context,
+  required String amountFormatted,
+  required bool isIncome,
+}) async =>
+    await showCashFlowSheet<bool>(
+      context: context,
+      title: 'Hapus transaksi ini?',
+      builder: (sheetContext) {
+        final c = CashFlowColors.of(sheetContext);
+        final cardBg = isIncome ? c.incomeTint : c.expenseTint;
+        final cardInk = isIncome ? c.positiveInk : c.negativeInk;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                width: 44,
+                height: 44,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: c.expenseTint,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: CashFlowIcon(
+                  CashFlowGlyph.warning,
+                  color: c.negativeInk,
+                  size: 22,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Transaksi akan dihapus dari riwayat. Saldo dompet dan ringkasan periode ikut disesuaikan.',
+              style: Theme.of(sheetContext).textTheme.bodyMedium
+                  ?.copyWith(color: c.mutedInk),
+            ),
+            const SizedBox(height: 20),
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: cardBg,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Nilai transaksi',
+                    style: Theme.of(sheetContext).textTheme.labelMedium
+                        ?.copyWith(color: cardInk),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    amountFormatted,
+                    style: Theme.of(sheetContext).textTheme.displayLarge
+                        ?.copyWith(color: cardInk),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 24),
+            CashFlowButton(
+              label: 'Batal',
+              kind: CashFlowButtonKind.secondary,
+              onPressed: () => Navigator.of(sheetContext).pop(false),
+            ),
+            const SizedBox(height: 12),
+            CashFlowButton(
+              label: 'Hapus transaksi',
               onPressed: () => Navigator.of(sheetContext).pop(true),
             ),
           ],
