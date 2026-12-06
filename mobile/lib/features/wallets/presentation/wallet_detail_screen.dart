@@ -397,18 +397,19 @@ class _WalletActivityRow extends StatelessWidget {
               ),
             ),
             if (!large) ...[const SizedBox(width: 8), money],
-            if (!isTransfer) ...[
-              const SizedBox(width: 8),
-              CashFlowIcon(CashFlowGlyph.chevron, color: c.mutedInk, size: 16),
-            ],
+            const SizedBox(width: 8),
+            CashFlowIcon(CashFlowGlyph.chevron, color: c.mutedInk, size: 16),
           ],
         ),
       ),
     );
 
-    if (isTransfer) return rowContent;
     return InkWell(
-      onTap: () => context.push('/transactions/${event.sourceId}'),
+      onTap: () => context.push(
+        isTransfer
+            ? '/transfers/${event.sourceId}'
+            : '/transactions/${event.sourceId}',
+      ),
       child: rowContent,
     );
   }

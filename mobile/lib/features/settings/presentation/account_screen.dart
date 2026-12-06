@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/debug_preview.dart';
 import '../../../app/preview/financial_fixture.dart';
 import '../../../core/theme/cashflow_colors.dart';
+import '../../../shared/providers/repository_providers.dart';
 import '../../../shared/widgets/cashflow_icon.dart';
 import '../../../shared/widgets/overlays.dart';
 import '../../../shared/widgets/screen_layout.dart';
@@ -20,6 +21,8 @@ class AccountScreen extends ConsumerWidget {
     final data = ref.watch(financialFixtureProvider);
     if (data == null) return const SizedBox.shrink();
     final walletCount = ref.watch(activeWalletCountProvider);
+    final pendingSyncCount =
+        ref.watch(pendingSyncCountProvider).asData?.value ?? 0;
     return MainScreenBody(
       storageKey: '/account',
       children: [
@@ -66,6 +69,7 @@ class AccountScreen extends ConsumerWidget {
                 offline:
                     ref.watch(previewScenarioProvider) ==
                     PreviewScenario.offline,
+                pendingCount: pendingSyncCount,
               ),
               onPressed: () => context.push('/account/sync'),
             ),

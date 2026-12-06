@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/preview/financial_fixture.dart';
@@ -268,16 +267,10 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                     walletLabel: entry.kind == EntryKind.transfer
                         ? '${data.walletName(entry.walletId)} → ${data.walletName(entry.destinationId!)}'
                         : '${data.walletName(entry.walletId)} · ${categoryName(entry.category)}',
-                    onPressed: () {
-                      if (entry.kind == EntryKind.transfer) {
-                        context.push('/transfers/${entry.id}');
-                      } else {
-                        showCashFlowSnackbar(
-                          context,
-                          'Data contoh pratinjau — catat transaksi nyata melalui tombol Tambah.',
-                        );
-                      }
-                    },
+                    onPressed: () => showCashFlowSnackbar(
+                      context,
+                      'Data contoh pratinjau — catat transaksi atau transfer nyata melalui tombol Tambah.',
+                    ),
                   ),
               ],
             ),

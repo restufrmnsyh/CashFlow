@@ -233,7 +233,7 @@ void main() {
   );
 
   testWidgets(
-    'Quick Add opens real expense form and non-saving transfer preview above four branches',
+    'Quick Add opens real expense and transfer forms above four branches',
     (tester) async {
       final container = await pumpCashFlow(tester);
       await tester.tap(find.byKey(const ValueKey('nav-2')));
@@ -257,7 +257,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(container.read(appRouterProvider).state.uri.path, '/home');
 
-      // Transfer remains an honest non-saving preview until M3C.
+      // Transfer now opens the real M3C transfer form above the four branches.
       await tester.tap(find.byKey(const ValueKey('nav-2')));
       await tester.pumpAndSettle();
       await tester.tap(
@@ -267,8 +267,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.text('Tambah cepat'), findsNothing);
       expect(find.text('Transfer antardompet'), findsOneWidget);
-      expect(find.text('Simpan belum tersedia'), findsOneWidget);
+      expect(find.text('Lanjutkan'), findsOneWidget);
+      expect(find.text('Simpan belum tersedia'), findsNothing);
+      expect(find.textContaining('berhasil'), findsNothing);
       expect(
         container.read(appRouterProvider).state.uri.path,
         '/transfers/new',

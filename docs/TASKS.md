@@ -144,12 +144,12 @@ Windows merge verification on 6 December 2026 used Flutter 3.50.1 and Dart 3.14.
 
 ## M3: Wallets, categories, transactions and transfers
 
-**Status: in progress (M3A and M3B complete; M3C pending). Overall M3 is not yet complete.** **Dependencies:** M2 complete (`b961ff7` / `6200553`).
+**Status: complete (M3A, M3B, and M3C complete; 6 December 2026).** **Dependencies:** M2 complete (`b961ff7` / `6200553`).
 
-M3 is split into three sub-milestones so local financial correctness is verified incrementally:
+M3 was split into three sub-milestones so local financial correctness was verified incrementally:
 - **M3A — Wallet & Category Management** (complete, 6 December 2026; `11c9d73`)
-- **M3B — Income & Expense Transactions** (complete, 6 December 2026)
-- **M3C — Transfer & Financial Integration** (pending)
+- **M3B — Income & Expense Transactions** (complete, 6 December 2026; `78ccc9c`)
+- **M3C — Transfer & Financial Integration** (complete, 6 December 2026)
 
 ### M3A — Wallet & Category Management
 
@@ -175,10 +175,10 @@ Verification on 6 December 2026 (Antigravity Linux x86_64 VM — Flutter 3.50.0,
 
 ### M3B — Income & Expense Transactions
 
-**Status: complete, 6 December 2026. Dependencies:** M3A complete (`11c9d73`). [M3B inventory and verification](M3B_TRANSACTIONS.md)
+**Status: complete, 6 December 2026 (`78ccc9c`). Dependencies:** M3A complete (`11c9d73`). [M3B inventory and verification](M3B_TRANSACTIONS.md)
 
 - [x] Owner-scoped reactive transaction Riverpod providers and mutation controller (`transaction_controllers.dart`) wired to `TransactionRepository` and `FinancialQueryService`.
-- [x] Quick Add **Pengeluaran** & **Pemasukan** connected to real `TransactionFormScreen` (`/transactions/new?kind=expense|income`) above the four navigation branches; **Transfer** remains honest non-saving preview until M3C.
+- [x] Quick Add **Pengeluaran** & **Pemasukan** connected to real `TransactionFormScreen` (`/transactions/new?kind=expense|income`) above the four navigation branches; **Transfer** remained honest non-saving preview until M3C.
 - [x] Transaction detail (`/transactions/:id`), pre-populated edit (`/transactions/:id/edit`), and tombstone delete confirmation (`showDeleteTransactionConfirmationSheet`) preserving historical archived wallet/category references and reversing balances reactively.
 - [x] Integer IDR validation, `Asia/Jakarta` calendar date & WIB time selection (`<= now`, `>= wallet.opened_on`), archived & `transfer_fee` exclusion, empty wallet/category add-entity CTA preserving draft, authoritative negative-balance confirmation (`create`, `edit`, and `delete` income), stale revision reload, duplicate submit guard, and dirty-draft `PopScope`.
 - [x] Wallet Detail real activity rows linked directly to Transaction Detail; preview rows on Beranda/Aktivitas never pass M1 fixture IDs into repository detail.
@@ -198,10 +198,25 @@ Verification on 6 December 2026 (Antigravity Linux x86_64 VM — Flutter 3.50.0,
 
 ### M3C — Transfer & Financial Integration
 
-**Status: pending. Dependencies:** M3B complete.
+**Status: complete, 6 December 2026. Dependencies:** M3B complete (`78ccc9c`). [M3C inventory and verification](M3C_TRANSFERS.md)
 
-- [ ] Transfer create, review, detail, and canonical fee posting wired to `TransferRepository` (transfer edit/delete kept out of MVP UI unless approved separately).
-- [ ] End-to-end offline recording, transfer fee single-count verification, and durable pending count integration.
+- [x] Transfer create (`/transfers/new`), review (`/transfers/review`), detail (`/transfers/:id`), and canonical fee posting wired to `TransferRepository` and `AtomicMutationWriter` (transfer edit/delete kept out of MVP UI per contract).
+- [x] Quick Add **Transfer** connected to real `TransferFormScreen` above the four navigation branches; Back from saved Transfer Detail returns directly to the originating branch without reopening review/form.
+- [x] Wallet Detail transfer activity rows in both source and destination wallets linked directly to the canonical `/transfers/:id` detail screen; archived wallet names preserved as `'(Diarsipkan)'`.
+- [x] End-to-end offline recording (wallets -> categories -> income -> expense -> transfer with fee -> file-backed SQLite reopen), transfer fee single-count & idempotent `transfer_fee` reuse verification, fault-injection rollback of both transfer and auto-provisioned fee category, and durable pending outbox count integration (`pendingSyncCountProvider` -> `AccountScreen`).
+- [x] Automated M3C tests (19 tests including end-to-end file-backed SQLite journey, accounting invariants, negative balance confirmation/cancellation, duplicate submit & operationId lifecycle, owner isolation, release/profile gating, responsive 360/390 × 1x/2x × light/dark, keyboard scroll, and 48px accessibility guidelines) passing alongside all 137 prior tests.
+
+Verification on 6 December 2026 (Antigravity Linux x86_64 VM — Flutter 3.50.0, Dart 3.14.0, SQLite 3.50.6; baseline commit `78ccc9c`):
+
+| Check | Actual result |
+|---|---|
+| `flutter pub get --enforce-lockfile` | Exit 0; zero dependency or lockfile changes |
+| `dart format --output=none --set-exit-if-changed lib test` | Exit 0; zero pending changes |
+| `flutter analyze --no-pub` | Exit 0; zero issues |
+| `flutter test --no-pub test/features/transfers/` | Exit 0; 19 passed, 0 failed |
+| `flutter test --no-pub` | Exit 0; 156 passed (51 M1 + 18 M2A + 25 M2B + 24 M3A + 19 M3B + 19 M3C), 0 failed |
+| Frozen design & schema v1 | Unchanged (`design/CashFlow.figcraft` SHA-256 `2ed6c73c6e38c0543cdecae954c6bc9dc91b6db62afe67a53d74bc131b0d91a6`) |
+| Android debug APK & emulator launch | Deferred to local workstation (no Android emulator or NDK/build-tools 36.0.0 in Linux VM) |
 
 ## M4: Dashboard, budget, activity and Safe-to-Spend
 

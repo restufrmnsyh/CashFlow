@@ -6,16 +6,18 @@ import '../../app/bootstrap.dart';
 import '../../app/foundation_screens.dart';
 import '../../app/navigation_shell.dart';
 import '../../app/preview/development_destination.dart';
-import '../../app/preview/financial_fixture.dart';
 import '../../features/dashboard/presentation/home_screen.dart';
 import '../../features/budgets/presentation/budget_screen.dart';
 import '../../features/activity/presentation/activity_screen.dart';
 import '../../features/categories/presentation/category_form_screen.dart';
 import '../../features/categories/presentation/category_list_screen.dart';
 import '../../features/settings/presentation/account_screen.dart';
-import '../../features/transactions/presentation/draft_preview_screen.dart';
 import '../../features/transactions/presentation/transaction_detail_screen.dart';
 import '../../features/transactions/presentation/transaction_form_screen.dart';
+import '../../features/transfers/application/transfer_controllers.dart';
+import '../../features/transfers/presentation/transfer_detail_screen.dart';
+import '../../features/transfers/presentation/transfer_form_screen.dart';
+import '../../features/transfers/presentation/transfer_review_screen.dart';
 import '../../features/wallets/presentation/wallet_detail_screen.dart';
 import '../../features/wallets/presentation/wallet_form_screen.dart';
 import '../../features/wallets/presentation/wallet_list_screen.dart';
@@ -128,11 +130,33 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => cashFlowPage(
           context,
           state,
-          DraftPreviewScreen(
-            action: QuickAddAction.transfer,
+          TransferFormScreen(
             origin: state.extra is QuickAddOrigin
                 ? state.extra as QuickAddOrigin
                 : null,
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/transfers/review',
+        pageBuilder: (context, state) => cashFlowPage(
+          context,
+          state,
+          TransferReviewScreen(
+            draft: state.extra is TransferDraft
+                ? state.extra as TransferDraft
+                : null,
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/transfers/:id',
+        pageBuilder: (context, state) => cashFlowPage(
+          context,
+          state,
+          TransferDetailScreen(
+            transferId: state.pathParameters['id']!,
+            justSaved: state.extra == true,
           ),
         ),
       ),
@@ -200,25 +224,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             DevelopmentDestination(title: item.value),
           ),
         ),
-      GoRoute(
-        path: '/transfers/:id',
-        pageBuilder: (context, state) {
-          final entries =
-              ref.read(financialFixtureProvider)?.visibleEntries ?? [];
-          final known = entries.any(
-            (entry) =>
-                entry.id == state.pathParameters['id'] &&
-                entry.kind == EntryKind.transfer,
-          );
-          return cashFlowPage(
-            context,
-            state,
-            known
-                ? const DevelopmentDestination(title: 'Detail transfer')
-                : const UnavailableRouteScreen(),
-          );
-        },
-      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) =>
             CashFlowNavigationShell(navigationShell: shell),

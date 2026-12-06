@@ -131,16 +131,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   walletLabel: entry.kind == EntryKind.transfer
                       ? '${data.walletName(entry.walletId)} → ${data.walletName(entry.destinationId!)}'
                       : '${data.walletName(entry.walletId)} · ${categoryName(entry.category)}',
-                  onPressed: () {
-                    if (entry.kind == EntryKind.transfer) {
-                      context.push('/transfers/${entry.id}');
-                    } else {
-                      showCashFlowSnackbar(
-                        context,
-                        'Data contoh pratinjau — catat transaksi nyata melalui tombol Tambah.',
-                      );
-                    }
-                  },
+                  onPressed: () => showCashFlowSnackbar(
+                    context,
+                    'Data contoh pratinjau — catat transaksi atau transfer nyata melalui tombol Tambah.',
+                  ),
                 ),
             ],
           ),

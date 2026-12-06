@@ -35,6 +35,16 @@ final financialQueryServiceProvider = Provider<FinancialQueryService>((ref) {
   return FinancialQueryService(db);
 });
 
+/// Reactive durable count of pending local outbox operations for the active
+/// owner (`0` when no owner database is active).
+final pendingSyncCountProvider = StreamProvider.autoDispose<int>((ref) {
+  final db = ref.watch(ownerDatabaseProvider);
+  if (db == null) {
+    return Stream.value(0);
+  }
+  return ref.watch(financialQueryServiceProvider).watchPendingSyncCount();
+});
+
 final profileRepositoryProvider = Provider<ProfileRepository>((ref) {
   return DriftProfileRepository(
     db: ref.watch(requiredOwnerDatabaseProvider),

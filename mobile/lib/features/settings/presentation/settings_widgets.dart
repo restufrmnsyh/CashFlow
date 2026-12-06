@@ -64,20 +64,32 @@ class ProfileHeader extends StatelessWidget {
 }
 
 class SynchronizationStatusIndicator extends StatelessWidget {
-  const SynchronizationStatusIndicator({super.key, this.offline = false});
+  const SynchronizationStatusIndicator({
+    super.key,
+    this.offline = false,
+    this.pendingCount = 0,
+  });
   final bool offline;
+  final int pendingCount;
   @override
   Widget build(BuildContext context) {
     final c = CashFlowColors.of(context);
-    final ink = offline ? c.warningInk : c.positiveInk;
+    final hasPending = !offline && pendingCount > 0;
+    final useWarning = offline || hasPending;
+    final ink = useWarning ? c.warningInk : c.positiveInk;
+    final label = offline
+        ? '• Luring'
+        : hasPending
+        ? '• $pendingCount tertunda'
+        : '• Lokal';
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       decoration: BoxDecoration(
-        color: offline ? c.warningTint : c.incomeTint,
+        color: useWarning ? c.warningTint : c.incomeTint,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
-        '• ${offline ? 'Luring' : 'Lokal'}',
+        label,
         style: Theme.of(context).textTheme.labelMedium?.copyWith(color: ink),
       ),
     );
