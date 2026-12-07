@@ -4,6 +4,7 @@ import 'package:cashflow/core/routing/app_router.dart';
 import 'package:cashflow/core/utils/clock.dart';
 import 'package:cashflow/core/utils/id_generator.dart';
 import 'package:cashflow/core/utils/jakarta_date.dart';
+import 'package:cashflow/features/budgets/domain/budget_models.dart';
 import 'package:cashflow/features/categories/domain/category_models.dart';
 import 'package:cashflow/features/settings/application/appearance.dart';
 import 'package:cashflow/features/transactions/domain/transaction_models.dart';
@@ -348,29 +349,175 @@ void main() {
     (tester) async {
       viewport(tester, 390);
       final container = await pumpCashFlow(tester, clock: fixedClock);
+      final ids = const UuidV4Generator();
+      final walletRepo = container.read(walletRepositoryProvider);
+      final catRepo = container.read(categoryRepositoryProvider);
+      final txRepo = container.read(transactionRepositoryProvider);
+      final budgetRepo = container.read(budgetRepositoryProvider);
+
+      final bca = await walletRepo.createWallet(
+        CreateWalletCommand(
+          operationId: ids.newUuid(),
+          name: 'BCA',
+          type: WalletTypeValues.bank,
+          initialBalance: 5000000,
+          openedOn: JakartaDate(2026, 11, 1),
+          iconKey: WalletIconKeyValues.bank,
+          colorKey: ColorKeyValues.indigo,
+        ),
+      );
+      final food = await catRepo.createCategory(
+        CreateCategoryCommand(
+          operationId: ids.newUuid(),
+          name: 'Makanan',
+          kind: CategoryKindValues.expense,
+          iconKey: CategoryIconKeyValues.food,
+          colorKey: ColorKeyValues.amber,
+        ),
+      );
+      final shopping = await catRepo.createCategory(
+        CreateCategoryCommand(
+          operationId: ids.newUuid(),
+          name: 'Belanja',
+          kind: CategoryKindValues.expense,
+          iconKey: CategoryIconKeyValues.shopping,
+          colorKey: ColorKeyValues.red,
+        ),
+      );
+      final transport = await catRepo.createCategory(
+        CreateCategoryCommand(
+          operationId: ids.newUuid(),
+          name: 'Transportasi',
+          kind: CategoryKindValues.expense,
+          iconKey: CategoryIconKeyValues.transport,
+          colorKey: ColorKeyValues.indigo,
+        ),
+      );
+
+      final period = MonthPeriod(2026, 11);
+      final foodBudget = await budgetRepo.createBudget(
+        CreateBudgetCommand(
+          operationId: ids.newUuid(),
+          categoryId: food.id,
+          period: period,
+          limitAmount: 600000,
+        ),
+      );
+      await budgetRepo.createBudget(
+        CreateBudgetCommand(
+          operationId: ids.newUuid(),
+          categoryId: shopping.id,
+          period: period,
+          limitAmount: 700000,
+        ),
+      );
+      await budgetRepo.createBudget(
+        CreateBudgetCommand(
+          operationId: ids.newUuid(),
+          categoryId: transport.id,
+          period: period,
+          limitAmount: 850000,
+        ),
+      );
+
+      await txRepo.createExpense(
+        CreateTransactionCommand(
+          operationId: ids.newUuid(),
+          walletId: bca.id,
+          categoryId: food.id,
+          kind: TransactionKindValues.expense,
+          amount: 520000,
+          occurredAt: DateTime.utc(2026, 11, 10, 5, 0).millisecondsSinceEpoch,
+          occurredOn: JakartaDate(2026, 11, 10),
+          note: 'Makan bulan ini',
+        ),
+      );
+      await txRepo.createExpense(
+        CreateTransactionCommand(
+          operationId: ids.newUuid(),
+          walletId: bca.id,
+          categoryId: shopping.id,
+          kind: TransactionKindValues.expense,
+          amount: 385000,
+          occurredAt: DateTime.utc(2026, 11, 11, 5, 0).millisecondsSinceEpoch,
+          occurredOn: JakartaDate(2026, 11, 11),
+          note: 'Belanja bulanan',
+        ),
+      );
+      await txRepo.createExpense(
+        CreateTransactionCommand(
+          operationId: ids.newUuid(),
+          walletId: bca.id,
+          categoryId: transport.id,
+          kind: TransactionKindValues.expense,
+          amount: 350000,
+          occurredAt: DateTime.utc(2026, 11, 12, 5, 0).millisecondsSinceEpoch,
+          occurredOn: JakartaDate(2026, 11, 12),
+          note: 'Komuter',
+        ),
+      );
+      await tester.pumpAndSettle();
+
       await tab(tester, 1);
       expect(find.text('Rp895.000'), findsOneWidget);
+      expect(find.text('58,4%'), findsOneWidget);
       expect(find.text('87%'), findsOneWidget);
+
       await tester.tap(find.text('Nov 2026'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Des 2026'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text('Desember 2026'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Belum ada anggaran'), findsOneWidget);
+
       await tester.tap(find.text('Des 2026'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Nov 2026'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text('November 2026'),
+        ),
+      );
       await tester.pumpAndSettle();
-      container
-          .read(previewScenarioProvider.notifier)
-          .select(PreviewScenario.budgetReached);
+
+      // Reached (100%): add Rp80.000 to reach exact Rp600.000 limit.
+      await txRepo.createExpense(
+        CreateTransactionCommand(
+          operationId: ids.newUuid(),
+          walletId: bca.id,
+          categoryId: food.id,
+          kind: TransactionKindValues.expense,
+          amount: 80000,
+          occurredAt: DateTime.utc(2026, 11, 20, 5, 0).millisecondsSinceEpoch,
+          occurredOn: JakartaDate(2026, 11, 20),
+          note: 'Tambahan makan',
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.text('100%'), findsOneWidget);
-      container
-          .read(previewScenarioProvider.notifier)
-          .select(PreviewScenario.budgetExceeded);
+
+      // Exceeded (130%): update food limit to Rp400.000 against Rp520.000 or
+      // add Rp180.000 against Rp600.000 -> Rp780.000 / Rp600.000 = 130%.
+      await txRepo.createExpense(
+        CreateTransactionCommand(
+          operationId: ids.newUuid(),
+          walletId: bca.id,
+          categoryId: food.id,
+          kind: TransactionKindValues.expense,
+          amount: 180000,
+          occurredAt: DateTime.utc(2026, 11, 21, 5, 0).millisecondsSinceEpoch,
+          occurredOn: JakartaDate(2026, 11, 21),
+          note: 'Makan malam besar',
+        ),
+      );
       await tester.pumpAndSettle();
+      expect(foodBudget.limitAmount, 600000);
       expect(find.text('130%'), findsOneWidget);
-      expect(find.text('Melebihi batas Rp120.000.'), findsOneWidget);
+      expect(find.text('Melebihi batas Rp180.000.'), findsOneWidget);
     },
   );
 
@@ -378,31 +525,19 @@ void main() {
     'loading, retryable error, empty and offline scenarios never fake cloud success',
     (tester) async {
       final container = await pumpCashFlow(tester, clock: fixedClock);
-      // Live Home & Activity start honestly empty on an empty database.
+      // Live Home, Budget & Activity start honestly empty on an empty database.
       expect(find.text('Belum ada dompet'), findsOneWidget);
+      await tab(tester, 1);
+      expect(find.text('Belum ada anggaran'), findsOneWidget);
       await tab(tester, 3);
       expect(find.text('Belum ada transaksi'), findsOneWidget);
-
-      // Budget remains a preview screen until M4B and honors preview states.
-      await tab(tester, 1);
-      container
-          .read(previewScenarioProvider.notifier)
-          .select(PreviewScenario.loading);
-      await tester.pump();
-      expect(find.text('Memuat…'), findsOneWidget);
-      container
-          .read(previewScenarioProvider.notifier)
-          .select(PreviewScenario.error);
-      await tester.pumpAndSettle();
-      expect(find.text('Belum dapat memuat'), findsOneWidget);
-      await tester.tap(find.text('Coba lagi'));
-      await tester.pumpAndSettle();
-      expect(find.text('Rp895.000'), findsOneWidget);
 
       container
           .read(previewScenarioProvider.notifier)
           .select(PreviewScenario.offline);
       await tester.pumpAndSettle();
+      await tab(tester, 1);
+      expect(find.text('Tidak ada koneksi internet.'), findsOneWidget);
       await tab(tester, 3);
       expect(find.text('Tidak ada koneksi internet.'), findsOneWidget);
       await tab(tester, 4);

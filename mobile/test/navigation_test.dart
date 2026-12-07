@@ -4,9 +4,12 @@ import 'dart:ui' show SemanticsAction;
 import 'package:cashflow/app/cashflow_app.dart';
 import 'package:cashflow/app/bootstrap.dart';
 import 'package:cashflow/app/debug_preview.dart';
+import 'package:cashflow/core/database/database_providers.dart';
+import 'package:cashflow/core/database/owner_database_manager.dart';
 import 'package:cashflow/core/routing/app_router.dart';
 import 'package:cashflow/features/settings/application/appearance.dart';
 import 'package:cashflow/shared/widgets/bottom_navigation.dart';
+import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -18,15 +21,28 @@ void main() {
   testWidgets(
     'allowlisted nested destination survives asynchronous bootstrap',
     (tester) async {
+      driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
       final ready = Completer<AppearancePreference>();
       final container = ProviderContainer(
         overrides: [
           appearanceStoreProvider.overrideWithValue(
             DelayedAppearanceStore(ready.future),
           ),
+          ownerDatabaseFactoryProvider.overrideWithValue(
+            InMemoryOwnerDatabaseFactory(),
+          ),
         ],
       );
-      addTearDown(container.dispose);
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(Duration.zero);
+        final db = container.read(ownerDatabaseProvider);
+        container.dispose();
+        if (db != null) {
+          await tester.runAsync(db.close);
+        }
+        await tester.pump(Duration.zero);
+      });
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,

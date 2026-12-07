@@ -7,6 +7,10 @@ import '../../app/foundation_screens.dart';
 import '../../app/navigation_shell.dart';
 import '../../app/preview/development_destination.dart';
 import '../../features/dashboard/presentation/home_screen.dart';
+import '../../features/budgets/application/budget_controllers.dart';
+import '../../features/budgets/presentation/budget_detail_screen.dart';
+import '../../features/budgets/presentation/budget_form_screen.dart';
+import '../../features/budgets/presentation/budget_manage_screen.dart';
 import '../../features/budgets/presentation/budget_screen.dart';
 import '../../features/activity/presentation/activity_screen.dart';
 import '../../features/categories/presentation/category_form_screen.dart';
@@ -32,6 +36,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     '/home',
     '/budget',
     '/budget/manage',
+    '/budget/new',
     '/activity',
     '/account',
     '/account/about',
@@ -61,6 +66,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               ? 'income'
               : 'expense';
           deferredPath = '$path?kind=$kind';
+        } else if (path == '/budget' || path == '/budget/new') {
+          final parsedMonth = tryParseMonthQuery(
+            state.uri.queryParameters['month'],
+          );
+          deferredPath = parsedMonth != null
+              ? '$path?month=${parsedMonth.toYearMonth()}'
+              : path;
         } else {
           deferredPath = path;
         }
@@ -242,14 +254,34 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/budget',
-                builder: (context, state) => const BudgetScreen(),
+                builder: (context, state) => BudgetScreen(
+                  initialMonthParam: state.uri.queryParameters['month'],
+                ),
                 routes: [
                   GoRoute(
                     path: 'manage',
                     pageBuilder: (context, state) => cashFlowPage(
                       context,
                       state,
-                      const DevelopmentDestination(title: 'Kelola anggaran'),
+                      const BudgetManageScreen(),
+                    ),
+                  ),
+                  GoRoute(
+                    path: 'new',
+                    pageBuilder: (context, state) => cashFlowPage(
+                      context,
+                      state,
+                      BudgetFormScreen(
+                        initialMonthParam: state.uri.queryParameters['month'],
+                      ),
+                    ),
+                  ),
+                  GoRoute(
+                    path: ':id/edit',
+                    pageBuilder: (context, state) => cashFlowPage(
+                      context,
+                      state,
+                      BudgetFormScreen(budgetId: state.pathParameters['id']!),
                     ),
                   ),
                   GoRoute(
@@ -257,15 +289,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     pageBuilder: (context, state) => cashFlowPage(
                       context,
                       state,
-                      const [
-                            'food',
-                            'shopping',
-                            'transport',
-                          ].contains(state.pathParameters['id'])
-                          ? const DevelopmentDestination(
-                              title: 'Detail anggaran',
-                            )
-                          : const UnavailableRouteScreen(),
+                      BudgetDetailScreen(budgetId: state.pathParameters['id']!),
                     ),
                   ),
                 ],

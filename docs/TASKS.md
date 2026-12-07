@@ -228,16 +228,16 @@ Verification on 6 December 2026 (Antigravity Linux x86_64 VM — Flutter 3.50.0,
 
 ## M4: Dashboard, budget, activity and Safe-to-Spend
 
-**Status: in progress (M4A complete; M4B and M4C pending). Overall M4 is not yet complete.** **Dependencies:** M3 + M3 Stabilization (`d9cec45`).
+**Status: in progress (M4A and M4B complete; M4C pending). Overall M4 is not yet complete.** **Dependencies:** M3 + M3 Stabilization (`d9cec45`).
 
 M4 is split into three sub-milestones:
-- **M4A — Live Dashboard & Activity** (complete, 7 December 2026)
-- **M4B — Monthly Budget Management** (pending)
+- **M4A — Live Dashboard & Activity** (complete, 7 December 2026; `d5c0b7e`)
+- **M4B — Monthly Budget Management** (complete, 7 December 2026)
 - **M4C — Safe-to-Spend & Final Local Integration** (pending)
 
 ### M4A — Live Dashboard & Activity
 
-**Status: complete, 7 December 2026. Dependencies:** M3 Stabilization (`d9cec45`). [M4A inventory and verification](M4A_DASHBOARD_ACTIVITY.md)
+**Status: complete, 7 December 2026 (`d5c0b7e`). Dependencies:** M3 Stabilization (`d9cec45`). [M4A inventory and verification](M4A_DASHBOARD_ACTIVITY.md)
 
 - [x] Owner-scoped reactive dashboard controllers (`dashboard_controllers.dart`) and live Beranda (`HomeScreen`, `BalanceCard`, `WalletCard`, `SafeToSpendCard`) wired to `FinancialQueryService`, `WalletRepository`, `CategoryRepository`, `SafeToSpendRepository`, and `ProfileRepository`.
 - [x] Total saldo includes all non-deleted wallets (including archived wallets with explicit notice), monthly income/expense respects half-open `Asia/Jakarta` month periods with period selector, opening balances excluded from income, transfer principal excluded from income/expense, and transfer fees counted once.
@@ -261,9 +261,25 @@ Verification on 7 December 2026 (Antigravity Linux x86_64 VM — Flutter 3.50.0,
 
 ### M4B — Monthly Budget Management
 
-**Status: pending. Dependencies:** M4A complete.
+**Status: complete, 7 December 2026. Dependencies:** M4A complete (`d5c0b7e`). [M4B inventory and verification](M4B_BUDGETS.md)
 
-- [ ] Monthly category budgets (`/budget`, `/budget/manage`, `/budget/:id`) wired to `BudgetRepository` with unique constraints, unrounded `80%`/`100%`/`>100%` threshold states, half-up display rounding, and unbudgeted/transfer-fee labeling.
+- [x] Owner-scoped reactive budget controllers (`budget_controllers.dart`) and live Anggaran branch routes (`/budget`, `/budget?month=YYYY-MM`, `/budget/manage`, `/budget/new`, `/budget/:id`, `/budget/:id/edit`) wired to `BudgetRepository`, `CategoryRepository`, `WalletRepository`, `FinancialQueryService`, `MoneyMath`, and `AtomicMutationWriter`.
+- [x] Removed M1 preview fixture dependency and `PRATINJAU` marker from `BudgetScreen`; honest loading, retryable error, empty, offline, and local-save feedback states with zero synthetic `Rp0` or preview fallback.
+- [x] Exact unrounded rational threshold states (`<80%` `Aman`, `80%–99%` `Mendekati batas`, `100%` `Batas tercapai`, `>100%` `Melebihi batas` with signed negative remaining), half-up whole category percents, half-up tenths overview percent with Indonesian comma, and explicit `Pengeluaran belum dianggarkan` separation vs total monthly expenses.
+- [x] Active expense category selection (including `transfer_fee` when present; excluding income and archived categories; empty-category CTA to `/categories/new?kind=expense` preserving draft), duplicate category-month prevention, locked category/period on edit per `UpdateBudgetCommand`, stale-revision reload retaining draft, delete tombstone confirmation preserving transactions & wallet balances, recreatability with new UUID, and archived historical category preservation (`(Diarsipkan)`).
+- [x] Automated M4B tests (21 new tests covering UI CRUD, Section 20 exact reconciliation scenario, exact rational thresholds, cross-feature reactivity, atomic fault rollback, duplicate submit lock, stable `operationId` reuse/regeneration, stale revision, dirty `PopScope`, owner isolation, file-backed SQLite reopen, loading/error honesty, release/profile gating, and 360/390 × 1x/2x × light/dark + keyboard + 48px a11y matrix) passing alongside all 188 prior tests.
+
+Verification on 7 December 2026 (Antigravity Linux x86_64 VM — Flutter 3.50.0, Dart 3.14.0, SQLite 3.50.6; baseline commit `d5c0b7e`):
+
+| Check | Actual result |
+|---|---|
+| `flutter pub get --enforce-lockfile` | Exit 0; zero dependency or lockfile changes |
+| `dart format --output=none --set-exit-if-changed lib test` | Exit 0; zero pending changes |
+| `flutter analyze --no-pub` | Exit 0; zero issues |
+| `flutter test --no-pub test/features/budgets/` | Exit 0; 21 passed, 0 failed |
+| `flutter test --no-pub` | Exit 0; 209 passed (188 M1–M4A baseline + 21 M4B), 0 failed |
+| Frozen design & schema v1 | Unchanged (`design/CashFlow.figcraft` SHA-256 `2ed6c73c6e38c0543cdecae954c6bc9dc91b6db62afe67a53d74bc131b0d91a6`) |
+| Android debug APK & emulator launch (M4B) | Deferred to local workstation (prior M3 Android runtime verification does not cover M4B UI) |
 
 ### M4C — Safe-to-Spend & Final Local Integration
 

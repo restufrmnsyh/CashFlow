@@ -157,6 +157,7 @@ class CanonicalActivityRow extends StatelessWidget {
     required this.categoriesById,
     required this.onPressed,
     this.divider = false,
+    this.showFeeAsAmount = false,
   });
 
   final ActivityEvent event;
@@ -164,6 +165,7 @@ class CanonicalActivityRow extends StatelessWidget {
   final Map<String, CategoryRecord> categoriesById;
   final VoidCallback onPressed;
   final bool divider;
+  final bool showFeeAsAmount;
 
   @override
   Widget build(BuildContext context) {
@@ -191,12 +193,18 @@ class CanonicalActivityRow extends StatelessWidget {
         fallback: 'Dompet tujuan',
       );
       title = trimmedNote.isNotEmpty ? trimmedNote : 'Transfer';
-      final feeSuffix = event.feeAmount > 0
-          ? ' · Biaya ${rupiah(event.feeAmount)}'
-          : '';
-      subtitle = '$srcName → $dstName$feeSuffix';
-      amountText = rupiah(event.amount);
-      amountColor = c.brand;
+      if (showFeeAsAmount && event.feeAmount > 0) {
+        subtitle = '$srcName → $dstName · Transfer ${rupiah(event.amount)}';
+        amountText = rupiahExpense(event.feeAmount);
+        amountColor = c.negativeInk;
+      } else {
+        final feeSuffix = event.feeAmount > 0
+            ? ' · Biaya ${rupiah(event.feeAmount)}'
+            : '';
+        subtitle = '$srcName → $dstName$feeSuffix';
+        amountText = rupiah(event.amount);
+        amountColor = c.brand;
+      }
       glyph = CashFlowGlyph.transfer;
       colorKey = ColorKeyValues.indigo;
     } else {
