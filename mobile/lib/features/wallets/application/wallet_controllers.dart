@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/errors/negative_balance_consent.dart';
 import '../../../core/constants/cashflow_constants.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/database_providers.dart';
@@ -216,7 +217,7 @@ class WalletMutationController extends Notifier<bool> {
     required String iconKey,
     required String colorKey,
     bool initialBalanceChangeConfirmed = false,
-    bool negativeBalanceConfirmed = false,
+    NegativeBalanceConsent? negativeBalanceConsent,
   }) => _runGuarded(() {
     final repo = ref.read(walletRepositoryProvider);
     return repo.updateWallet(
@@ -231,7 +232,7 @@ class WalletMutationController extends Notifier<bool> {
         iconKey: iconKey,
         colorKey: colorKey,
         initialBalanceChangeConfirmed: initialBalanceChangeConfirmed,
-        negativeBalanceConfirmed: negativeBalanceConfirmed,
+        negativeBalanceConsent: negativeBalanceConsent,
       ),
     );
   });

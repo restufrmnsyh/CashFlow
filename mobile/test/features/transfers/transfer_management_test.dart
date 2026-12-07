@@ -668,7 +668,7 @@ void main() {
         100000,
       );
 
-      // Confirm again and explicitly approve negative balance
+      // A wallet correction while the sheet is open invalidates the first tap.
       await tester.ensureVisible(
         find.widgetWithText(FilledButton, 'Konfirmasi transfer'),
       );
@@ -677,6 +677,33 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Saldo akan menjadi negatif'), findsOneWidget);
+      await container
+          .read(walletRepositoryProvider)
+          .updateWallet(
+            UpdateWalletCommand(
+              operationId: ids.newUuid(),
+              walletId: bca.id,
+              expectedLocalRevision: bca.localRevision,
+              name: bca.name,
+              type: bca.type,
+              initialBalance: 90000,
+              openedOn: bca.openedOn,
+              iconKey: bca.iconKey,
+              colorKey: bca.colorKey,
+              initialBalanceChangeConfirmed: true,
+            ),
+          );
+      final beforeStaleTap = await db.select(db.syncOutbox).get();
+      await tester.tap(find.text('Setujui saldo negatif'));
+      await tester.pumpAndSettle();
+      final sheet = find.byType(BottomSheet);
+      expect(
+        find.descendant(of: sheet, matching: find.text('−Rp11.500')),
+        findsOneWidget,
+      );
+      expect(await db.select(db.syncOutbox).get(), beforeStaleTap);
+      expect(await db.select(db.transfers).get(), isEmpty);
+      expect(await db.select(db.categories).get(), isEmpty);
       await tester.tap(find.text('Setujui saldo negatif'));
       await tester.pumpAndSettle();
 
@@ -684,7 +711,7 @@ void main() {
       expect(find.text('Transfer tersimpan di perangkat.'), findsOneWidget);
       expect(
         await container.read(walletRepositoryProvider).getWalletBalance(bca.id),
-        -1500,
+        -11500,
       );
       expect(
         await container
@@ -694,7 +721,7 @@ void main() {
       );
       expect(
         await container.read(financialQueryServiceProvider).getTotalBalance(),
-        97500,
+        87500,
       );
       expect(
         await container

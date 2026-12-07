@@ -1,3 +1,7 @@
+import 'negative_balance_consent.dart';
+
+export 'negative_balance_consent.dart';
+
 /// Typed financial, validation, concurrency, ownership, and storage failures.
 ///
 /// Messages are Indonesian, user-safe, and intentionally omit raw payloads,
@@ -86,16 +90,15 @@ final class StaleRevisionFailure extends CashFlowFailure {
 
 /// Projected wallet balance would become negative and requires fresh consent.
 final class NegativeBalanceConfirmationRequiredFailure extends CashFlowFailure {
-  const NegativeBalanceConfirmationRequiredFailure({
-    required this.walletId,
-    required this.projectedBalance,
-  }) : super(
-         'Saldo dompet akan menjadi negatif. Konfirmasi ulang diperlukan sebelum menyimpan.',
-         code: 'negative_balance_confirmation_required',
-       );
+  const NegativeBalanceConfirmationRequiredFailure(this.consent)
+    : super(
+        'Saldo dompet akan menjadi negatif. Konfirmasi ulang diperlukan sebelum menyimpan.',
+        code: 'negative_balance_confirmation_required',
+      );
 
-  final String walletId;
-  final int projectedBalance;
+  final NegativeBalanceConsent consent;
+  String get walletId => consent.projections.first.walletId;
+  int get projectedBalance => consent.projections.first.projectedBalance;
 }
 
 /// Checked integer addition, subtraction, or aggregation exceeded bounds.

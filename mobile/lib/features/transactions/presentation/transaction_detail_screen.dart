@@ -2,8 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/database/database_providers.dart';
 import '../../../core/errors/failure_message.dart';
-import '../../../core/errors/financial_failure.dart';
 import '../../../core/theme/cashflow_colors.dart';
 import '../../../core/utils/jakarta_date_format.dart';
 import '../../../core/utils/rupiah.dart';
@@ -15,6 +15,7 @@ import '../../../shared/widgets/entity_pickers.dart';
 import '../../../shared/widgets/feedback.dart';
 import '../../../shared/widgets/screen_layout.dart';
 import '../application/transaction_controllers.dart';
+import '../domain/transaction_models.dart';
 
 class TransactionDetailScreen extends ConsumerStatefulWidget {
   const TransactionDetailScreen({super.key, required this.transactionId});
@@ -29,6 +30,7 @@ class TransactionDetailScreen extends ConsumerStatefulWidget {
 class _TransactionDetailScreenState
     extends ConsumerState<TransactionDetailScreen> {
   bool _deleting = false;
+  bool _awaitingConsent = false;
   String? _deleteOperationId;
 
   void _goBack() {
@@ -46,74 +48,54 @@ class _TransactionDetailScreenState
         ? rupiahIncome(tx.amount)
         : rupiahExpense(tx.amount);
 
-    final confirmed = await showDeleteTransactionConfirmationSheet(
-      context: context,
-      amountFormatted: amountText,
-      isIncome: tx.isIncome,
-    );
-    if (!confirmed || !mounted) return;
-
-    final opId = _deleteOperationId ??= ref.read(idGeneratorProvider).newUuid();
-    await _executeDelete(
-      detail: detail,
-      operationId: opId,
-      negativeBalanceConfirmed: false,
-    );
-  }
-
-  Future<void> _executeDelete({
-    required TransactionDetailState detail,
-    required String operationId,
-    required bool negativeBalanceConfirmed,
-  }) async {
-    final tx = detail.transaction;
-    setState(() => _deleting = true);
+    final database = ref.read(ownerDatabaseProvider);
+    setState(() {
+      _deleting = true;
+      _awaitingConsent = true;
+    });
     try {
-      await ref
-          .read(transactionMutationControllerProvider.notifier)
-          .deleteTransaction(
-            operationId: operationId,
-            transactionId: tx.id,
-            expectedLocalRevision: tx.localRevision,
-            negativeBalanceConfirmed: negativeBalanceConfirmed,
-          );
+      final confirmed = await showDeleteTransactionConfirmationSheet(
+        context: context,
+        amountFormatted: amountText,
+        isIncome: tx.isIncome,
+      );
       if (!mounted) return;
-      _deleteOperationId = null;
+      setState(() => _awaitingConsent = false);
+      if (!confirmed) {
+        setState(() => _deleting = false);
+        return;
+      }
+      final opId = _deleteOperationId ??= ref
+          .read(idGeneratorProvider)
+          .newUuid();
+      final deleted = await saveWithNegativeBalanceConsent<TransactionRecord>(
+        context: context,
+        onAwaitingConsent: (value) => setState(() => _awaitingConsent = value),
+        isOwnerActive: () =>
+            database != null &&
+            !database.isClosed &&
+            identical(database, ref.read(ownerDatabaseProvider)),
+        message: 'Menghapus pemasukan ini akan membuat saldo dompet negatif.',
+        cancelLabel: 'Batal',
+        confirmLabel: 'Tetap hapus',
+        submit: (consent) => ref
+            .read(transactionMutationControllerProvider.notifier)
+            .deleteTransaction(
+              operationId: opId,
+              transactionId: tx.id,
+              expectedLocalRevision: tx.localRevision,
+              negativeBalanceConsent: consent,
+            ),
+      );
+      if (!mounted) return;
       setState(() => _deleting = false);
+      if (deleted == null) return;
+      _deleteOperationId = null;
       showCashFlowSnackbar(
         context,
         'Transaksi dihapus di perangkat. Saldo dompet telah diperbarui.',
       );
       _goBack();
-    } on NegativeBalanceConfirmationRequiredFailure catch (failure) {
-      if (!mounted) return;
-      setState(() => _deleting = false);
-      if (negativeBalanceConfirmed) {
-        showCashFlowSnackbar(context, userSafeFailureMessage(failure));
-        return;
-      }
-
-      final walletName = detail.wallet?.name ?? 'dompet asal';
-      final confirmedNegative = await showNegativeBalanceConfirmationSheet(
-        context: context,
-        walletName: detail.wallet?.name,
-        message:
-            'Menghapus pemasukan ini akan membuat saldo $walletName menjadi negatif.',
-        projectedBalanceFormatted: rupiah(failure.projectedBalance),
-        currentBalanceFormatted: detail.currentWalletBalance == null
-            ? null
-            : rupiah(detail.currentWalletBalance!),
-        transactionAmountFormatted: rupiah(tx.amount),
-        cancelLabel: 'Batal',
-        confirmLabel: 'Tetap hapus',
-      );
-      if (!confirmedNegative || !mounted) return;
-
-      await _executeDelete(
-        detail: detail,
-        operationId: operationId,
-        negativeBalanceConfirmed: true,
-      );
     } catch (error) {
       if (!mounted) return;
       setState(() => _deleting = false);
@@ -255,7 +237,7 @@ class _TransactionDetailScreenState
                 CashFlowButton(
                   label: 'Hapus transaksi',
                   kind: CashFlowButtonKind.text,
-                  loading: _deleting,
+                  loading: _deleting && !_awaitingConsent,
                   onPressed: () => _confirmDelete(detail),
                 ),
               ],

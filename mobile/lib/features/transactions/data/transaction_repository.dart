@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../../../core/database/canonical_json.dart';
 import '../../../core/constants/cashflow_constants.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/atomic_mutation_writer.dart';
@@ -173,7 +174,7 @@ class DriftTransactionRepository implements TransactionRepository {
         occurredAt: command.occurredAt,
         occurredOn: occurredOn.toIsoDate(),
         note: command.note,
-        negativeBalanceConfirmed: command.negativeBalanceConfirmed,
+        negativeBalanceConfirmed: false,
         deletedAt: null,
       );
 
@@ -183,6 +184,7 @@ class DriftTransactionRepository implements TransactionRepository {
         entityId: txId,
         action: OutboxActionValues.create,
         canonicalPayload: payload,
+        compareWithoutConsentMetadata: true,
       );
       if (idempotency == IdempotencyCheckResult.alreadyApplied) {
         final existing = await getTransaction(txId);
@@ -221,12 +223,22 @@ class DriftTransactionRepository implements TransactionRepository {
       final currentTotal = await _queries.getTotalBalance();
       MoneyMath.checkedAdd(currentTotal, delta);
 
-      if (projectedWalletBalance < 0 && !command.negativeBalanceConfirmed) {
-        throw NegativeBalanceConfirmationRequiredFailure(
-          walletId: wallet.id,
-          projectedBalance: projectedWalletBalance,
-        );
-      }
+      final confirmedNegative = await _writer.requireNegativeBalanceConsent(
+        operationId: command.operationId,
+        commandFingerprint: encodeCanonicalJson([
+          'transactions/create',
+          {...payload, 'id': command.transactionId},
+        ]),
+        impacts: [
+          (
+            walletId: wallet.id,
+            current: currentWalletBalance,
+            projected: projectedWalletBalance,
+          ),
+        ],
+        consent: command.negativeBalanceConsent,
+      );
+      payload['negative_balance_confirmed'] = confirmedNegative;
 
       final nowMs = _clock.nowEpochMs();
       await _db
@@ -242,7 +254,7 @@ class DriftTransactionRepository implements TransactionRepository {
               occurredAt: command.occurredAt,
               occurredOn: occurredOn.toIsoDate(),
               note: Value(command.note),
-              negativeBalanceConfirmed: Value(command.negativeBalanceConfirmed),
+              negativeBalanceConfirmed: Value(confirmedNegative),
               createdAt: nowMs,
               updatedAt: nowMs,
             ),
@@ -313,7 +325,7 @@ class DriftTransactionRepository implements TransactionRepository {
         occurredAt: command.occurredAt,
         occurredOn: occurredOn.toIsoDate(),
         note: command.note,
-        negativeBalanceConfirmed: command.negativeBalanceConfirmed,
+        negativeBalanceConfirmed: false,
         deletedAt: null,
       );
 
@@ -323,6 +335,8 @@ class DriftTransactionRepository implements TransactionRepository {
         entityId: existing.id,
         action: OutboxActionValues.update,
         canonicalPayload: payload,
+        compareWithoutConsentMetadata: true,
+        expectedLocalRevision: command.expectedLocalRevision,
       );
       if (idempotency == IdempotencyCheckResult.alreadyApplied) {
         final current = await getTransaction(existing.id);
@@ -367,36 +381,46 @@ class DriftTransactionRepository implements TransactionRepository {
         newDelta,
       );
 
+      await _writer.requireLocalRevision(
+        entityType: SyncEntityTypeValues.transactions,
+        entityId: existing.id,
+        expected: command.expectedLocalRevision,
+      );
+      final impacts = <({String walletId, int current, int projected})>[];
+      final targetBalance = await _queries.getWalletBalance(targetWallet.id);
       if (retainWallet) {
-        final currentBal = await _queries.getWalletBalance(targetWallet.id);
-        final projected = MoneyMath.checkedAdd(
-          MoneyMath.checkedSubtract(currentBal, oldDelta),
-          newDelta,
-        );
-        if (projected < 0 && !command.negativeBalanceConfirmed) {
-          throw NegativeBalanceConfirmationRequiredFailure(
-            walletId: targetWallet.id,
-            projectedBalance: projected,
-          );
-        }
+        impacts.add((
+          walletId: targetWallet.id,
+          current: targetBalance,
+          projected: MoneyMath.checkedAdd(
+            MoneyMath.checkedSubtract(targetBalance, oldDelta),
+            newDelta,
+          ),
+        ));
       } else {
-        final oldWalletBal = await _queries.getWalletBalance(existing.walletId);
-        final projectedOld = MoneyMath.checkedSubtract(oldWalletBal, oldDelta);
-        if (projectedOld < 0 && !command.negativeBalanceConfirmed) {
-          throw NegativeBalanceConfirmationRequiredFailure(
-            walletId: existing.walletId,
-            projectedBalance: projectedOld,
-          );
-        }
-        final newWalletBal = await _queries.getWalletBalance(targetWallet.id);
-        final projectedNew = MoneyMath.checkedAdd(newWalletBal, newDelta);
-        if (projectedNew < 0 && !command.negativeBalanceConfirmed) {
-          throw NegativeBalanceConfirmationRequiredFailure(
-            walletId: targetWallet.id,
-            projectedBalance: projectedNew,
-          );
-        }
+        final oldBalance = await _queries.getWalletBalance(existing.walletId);
+        impacts.add((
+          walletId: existing.walletId,
+          current: oldBalance,
+          projected: MoneyMath.checkedSubtract(oldBalance, oldDelta),
+        ));
+        impacts.add((
+          walletId: targetWallet.id,
+          current: targetBalance,
+          projected: MoneyMath.checkedAdd(targetBalance, newDelta),
+        ));
       }
+      final confirmedNegative = await _writer.requireNegativeBalanceConsent(
+        operationId: command.operationId,
+        commandFingerprint: encodeCanonicalJson([
+          'transactions/update',
+          payload,
+          command.expectedLocalRevision,
+        ]),
+        impacts: impacts,
+        consent: command.negativeBalanceConsent,
+      );
+      payload['negative_balance_confirmed'] = confirmedNegative;
 
       final nowMs = _clock.nowEpochMs();
       await (_db.update(
@@ -411,7 +435,7 @@ class DriftTransactionRepository implements TransactionRepository {
               occurredAt: Value(command.occurredAt),
               occurredOn: Value(occurredOn.toIsoDate()),
               note: Value(command.note),
-              negativeBalanceConfirmed: Value(command.negativeBalanceConfirmed),
+              negativeBalanceConfirmed: Value(confirmedNegative),
               updatedAt: Value(nowMs),
             ),
           );
@@ -488,6 +512,7 @@ class DriftTransactionRepository implements TransactionRepository {
           entityId: existing.id,
           action: OutboxActionValues.delete,
           canonicalPayload: expectedPayload,
+          expectedLocalRevision: command.expectedLocalRevision,
         );
         if (status == IdempotencyCheckResult.alreadyApplied) {
           final rev =
@@ -504,16 +529,30 @@ class DriftTransactionRepository implements TransactionRepository {
         throw const EntityNotFoundFailure('Transaksi sudah dihapus.');
       }
 
-      // Reversing an income may push the wallet negative; enforce confirmation.
+      await _writer.requireLocalRevision(
+        entityType: SyncEntityTypeValues.transactions,
+        entityId: existing.id,
+        expected: command.expectedLocalRevision,
+      );
+      // Reversing an income may push the wallet below zero.
       if (existing.kind == TransactionKindValues.income) {
         final walletBal = await _queries.getWalletBalance(existing.walletId);
-        final projected = MoneyMath.checkedSubtract(walletBal, existing.amount);
-        if (projected < 0 && !command.negativeBalanceConfirmed) {
-          throw NegativeBalanceConfirmationRequiredFailure(
-            walletId: existing.walletId,
-            projectedBalance: projected,
-          );
-        }
+        await _writer.requireNegativeBalanceConsent(
+          operationId: command.operationId,
+          commandFingerprint: encodeCanonicalJson([
+            'transactions/delete',
+            existing.id,
+            command.expectedLocalRevision,
+          ]),
+          impacts: [
+            (
+              walletId: existing.walletId,
+              current: walletBal,
+              projected: MoneyMath.checkedSubtract(walletBal, existing.amount),
+            ),
+          ],
+          consent: command.negativeBalanceConsent,
+        );
       }
 
       final nowMs = _clock.nowEpochMs();

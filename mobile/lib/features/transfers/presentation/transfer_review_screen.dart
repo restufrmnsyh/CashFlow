@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/database/database_providers.dart';
 import '../../../core/errors/failure_message.dart';
 import '../../../core/errors/financial_failure.dart';
 import '../../../core/theme/cashflow_colors.dart';
@@ -14,6 +15,7 @@ import '../../../shared/widgets/entity_pickers.dart';
 import '../../../shared/widgets/screen_layout.dart';
 import '../../wallets/application/wallet_controllers.dart';
 import '../application/transfer_controllers.dart';
+import '../domain/transfer_models.dart';
 
 class TransferReviewScreen extends ConsumerStatefulWidget {
   const TransferReviewScreen({super.key, this.draft});
@@ -27,6 +29,7 @@ class TransferReviewScreen extends ConsumerStatefulWidget {
 
 class _TransferReviewScreenState extends ConsumerState<TransferReviewScreen> {
   bool _submitting = false;
+  bool _awaitingConsent = false;
   String? _submitError;
 
   void _goBack() {
@@ -38,78 +41,48 @@ class _TransferReviewScreenState extends ConsumerState<TransferReviewScreen> {
     }
   }
 
-  Future<void> _confirmTransfer({
-    required TransferDraft draft,
-    required WalletWithBalance? sourceWallet,
-  }) async {
+  Future<void> _confirmTransfer(TransferDraft draft) async {
     if (_submitting) return;
-    await _executeCreate(
-      draft: draft,
-      sourceWallet: sourceWallet,
-      negativeBalanceConfirmed: false,
-    );
-  }
-
-  Future<void> _executeCreate({
-    required TransferDraft draft,
-    required WalletWithBalance? sourceWallet,
-    required bool negativeBalanceConfirmed,
-  }) async {
+    final database = ref.read(ownerDatabaseProvider);
     setState(() {
       _submitting = true;
       _submitError = null;
     });
     try {
-      final created = await ref
-          .read(transferMutationControllerProvider.notifier)
-          .createTransfer(
-            operationId: draft.operationId,
-            feeCategoryProvisionOperationId:
-                draft.feeCategoryProvisionOperationId,
-            sourceWalletId: draft.sourceWalletId,
-            destinationWalletId: draft.destinationWalletId,
-            amount: draft.amount,
-            feeAmount: draft.feeAmount,
-            occurredAt: draft.occurredAt,
-            occurredOn: draft.occurredOn,
-            note: draft.note,
-            negativeBalanceConfirmed: negativeBalanceConfirmed,
-          );
+      final created = await saveWithNegativeBalanceConsent<TransferRecord>(
+        context: context,
+        onAwaitingConsent: (value) => setState(() => _awaitingConsent = value),
+        isOwnerActive: () =>
+            database != null &&
+            !database.isClosed &&
+            identical(database, ref.read(ownerDatabaseProvider)),
+        message: draft.feeAmount > 0
+            ? 'Nominal transfer dan biaya administrasi melebihi saldo tersedia.'
+            : 'Nominal transfer melebihi saldo tersedia.',
+        submit: (consent) => ref
+            .read(transferMutationControllerProvider.notifier)
+            .createTransfer(
+              operationId: draft.operationId,
+              feeCategoryProvisionOperationId:
+                  draft.feeCategoryProvisionOperationId,
+              sourceWalletId: draft.sourceWalletId,
+              destinationWalletId: draft.destinationWalletId,
+              amount: draft.amount,
+              feeAmount: draft.feeAmount,
+              occurredAt: draft.occurredAt,
+              occurredOn: draft.occurredOn,
+              note: draft.note,
+              negativeBalanceConsent: consent,
+            ),
+      );
       if (!mounted) return;
       setState(() => _submitting = false);
+      if (created == null) return;
       if (context.canPop()) {
         context.pop(created);
       } else {
         context.go('/transfers/${created.id}', extra: true);
       }
-    } on NegativeBalanceConfirmationRequiredFailure catch (failure) {
-      if (!mounted) return;
-      setState(() => _submitting = false);
-      if (negativeBalanceConfirmed) {
-        setState(() => _submitError = userSafeFailureMessage(failure));
-        return;
-      }
-
-      final sourceName = sourceWallet?.wallet.name ?? 'dompet asal';
-      final confirmed = await showNegativeBalanceConfirmationSheet(
-        context: context,
-        walletName: sourceWallet?.wallet.name,
-        message: draft.feeAmount > 0
-            ? 'Nominal transfer dan biaya administrasi melebihi saldo tersedia pada $sourceName.'
-            : 'Nominal transfer melebihi saldo tersedia pada $sourceName.',
-        projectedBalanceFormatted: rupiah(failure.projectedBalance),
-        currentBalanceFormatted: sourceWallet == null
-            ? null
-            : rupiah(sourceWallet.balance),
-        transactionAmountFormatted: rupiah(draft.totalOutflow),
-      );
-      if (!confirmed || !mounted) return;
-
-      await _executeCreate(
-        draft: draft,
-        sourceWallet: sourceWallet,
-        negativeBalanceConfirmed: true,
-      );
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -255,11 +228,8 @@ class _TransferReviewScreenState extends ConsumerState<TransferReviewScreen> {
                 const SizedBox(height: 28),
                 CashFlowButton(
                   label: 'Konfirmasi transfer',
-                  loading: _submitting,
-                  onPressed: () => _confirmTransfer(
-                    draft: draft,
-                    sourceWallet: sourceWallet,
-                  ),
+                  loading: _submitting && !_awaitingConsent,
+                  onPressed: () => _confirmTransfer(draft),
                 ),
                 const SizedBox(height: 8),
                 CashFlowButton(

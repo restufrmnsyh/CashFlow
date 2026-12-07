@@ -553,7 +553,7 @@ class _ControllableTransactionRepository implements TransactionRepository {
       occurredOn:
           command.occurredOn ?? JakartaDate.fromUtcEpochMs(command.occurredAt),
       note: command.note,
-      negativeBalanceConfirmed: command.negativeBalanceConfirmed,
+      negativeBalanceConfirmed: command.negativeBalanceConsent != null,
       createdAt: 1,
       updatedAt: 1,
       deletedAt: null,

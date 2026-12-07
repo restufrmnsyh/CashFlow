@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/database/database_providers.dart';
 import '../../../core/constants/cashflow_constants.dart';
 import '../../../core/errors/failure_message.dart';
 import '../../../core/errors/financial_failure.dart';
@@ -49,6 +50,7 @@ class _WalletFormScreenState extends ConsumerState<WalletFormScreen> {
   bool _initialized = false;
   bool _iconCustomized = false;
   bool _submitting = false;
+  bool _awaitingConsent = false;
   bool _allowPop = false;
   bool _confirmingLeave = false;
   String? _pendingOperationId;
@@ -351,87 +353,65 @@ class _WalletFormScreenState extends ConsumerState<WalletFormScreen> {
     if (loaded == null || expectedRevision == null) return;
 
     final balanceChanged = openingBalance != loaded.initialBalance;
-    if (balanceChanged) {
-      final confirmedCorrection = await showCashFlowConfirmation(
-        context: context,
-        title: 'Ubah saldo awal?',
-        message:
-            'Mengubah saldo awal dari ${rupiah(loaded.initialBalance)} menjadi '
-            '${rupiah(openingBalance)} adalah koreksi finansial dan akan '
-            'memengaruhi saldo dompet saat ini.',
-        confirmLabel: 'Lanjutkan koreksi',
-      );
-      if (!confirmedCorrection || !mounted) return;
-    }
-
+    final database = ref.read(ownerDatabaseProvider);
+    final type = _type;
+    final openedOn = _openedOn;
+    final iconKey = _iconKey;
+    final colorKey = _colorKey;
     setState(() {
       _submitting = true;
       _submitError = null;
       _isStaleRevision = false;
     });
-
     try {
-      final updated = await ref
-          .read(walletMutationControllerProvider.notifier)
-          .updateWallet(
-            operationId: opId,
-            walletId: loaded.id,
-            expectedLocalRevision: expectedRevision,
-            name: name,
-            type: _type,
-            initialBalance: openingBalance,
-            openedOn: _openedOn,
-            iconKey: _iconKey,
-            colorKey: _colorKey,
-            initialBalanceChangeConfirmed: balanceChanged,
-            negativeBalanceConfirmed: false,
-          );
-      if (!mounted) return;
-      _onEditSaved(updated);
-    } on NegativeBalanceConfirmationRequiredFailure catch (failure) {
-      if (!mounted) return;
-      setState(() => _submitting = false);
-      final confirmedNegative = await showCashFlowConfirmation(
+      if (balanceChanged) {
+        setState(() => _awaitingConsent = true);
+        final confirmed = await showCashFlowConfirmation(
+          context: context,
+          title: 'Ubah saldo awal?',
+          message:
+              'Mengubah saldo awal dari ${rupiah(loaded.initialBalance)} menjadi '
+              '${rupiah(openingBalance)} akan memengaruhi saldo dompet saat ini.',
+          confirmLabel: 'Lanjutkan koreksi',
+        );
+        if (!mounted) return;
+        setState(() => _awaitingConsent = false);
+        if (!confirmed) {
+          setState(() => _submitting = false);
+          return;
+        }
+      }
+      final updated = await saveWithNegativeBalanceConsent<WalletRecord>(
         context: context,
-        title: 'Saldo akan menjadi negatif',
-        message:
-            'Perubahan saldo awal ini membuat saldo dompet menjadi '
-            '${rupiah(failure.projectedBalance)}. Tetap simpan perubahan?',
+        onAwaitingConsent: (value) => setState(() => _awaitingConsent = value),
+        isOwnerActive: () =>
+            database != null &&
+            !database.isClosed &&
+            identical(database, ref.read(ownerDatabaseProvider)),
+        message: 'Koreksi saldo awal ini membuat saldo dompet negatif.',
         confirmLabel: 'Tetap simpan',
-      );
-      if (!confirmedNegative || !mounted) return;
-
-      setState(() {
-        _submitting = true;
-        _submitError = null;
-        _isStaleRevision = false;
-      });
-      try {
-        final updated = await ref
+        submit: (consent) => ref
             .read(walletMutationControllerProvider.notifier)
             .updateWallet(
               operationId: opId,
               walletId: loaded.id,
               expectedLocalRevision: expectedRevision,
               name: name,
-              type: _type,
+              type: type,
               initialBalance: openingBalance,
-              openedOn: _openedOn,
-              iconKey: _iconKey,
-              colorKey: _colorKey,
+              openedOn: openedOn,
+              iconKey: iconKey,
+              colorKey: colorKey,
               initialBalanceChangeConfirmed: balanceChanged,
-              negativeBalanceConfirmed: true,
-            );
-        if (!mounted) return;
-        _onEditSaved(updated);
-      } catch (error) {
-        if (!mounted) return;
-        setState(() {
-          _submitting = false;
-          _submitError = userSafeFailureMessage(error);
-          _isStaleRevision = error is StaleRevisionFailure;
-        });
+              negativeBalanceConsent: consent,
+            ),
+      );
+      if (!mounted) return;
+      if (updated == null) {
+        setState(() => _submitting = false);
+        return;
       }
+      _onEditSaved(updated);
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -616,7 +596,7 @@ class _WalletFormScreenState extends ConsumerState<WalletFormScreen> {
                   const SizedBox(height: 28),
                   CashFlowButton(
                     label: 'Simpan dompet',
-                    loading: _submitting,
+                    loading: _submitting && !_awaitingConsent,
                     onPressed: _submit,
                   ),
                   const SizedBox(height: 8),

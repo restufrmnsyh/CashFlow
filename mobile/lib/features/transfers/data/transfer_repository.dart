@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../../../core/database/canonical_json.dart';
 import '../../../core/constants/cashflow_constants.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/atomic_mutation_writer.dart';
@@ -173,36 +174,18 @@ class DriftTransferRepository implements TransferRepository {
         );
       }
 
-      // Resolve or atomically provision reserved `transfer_fee` system category.
-      String? resolvedFeeCategoryId;
-      if (command.feeAmount > 0) {
-        final existingFeeCat = await _categoryRepository
-            .getTransferFeeCategory();
-        if (existingFeeCat != null) {
-          if (command.feeCategoryId != null &&
-              command.feeCategoryId != existingFeeCat.id) {
-            throw const ConstraintViolationFailure(
-              'Kategori biaya transfer harus menggunakan kategori sistem biaya transfer.',
-            );
-          }
-          resolvedFeeCategoryId = existingFeeCat.id;
-        } else {
-          if (command.feeCategoryId != null &&
-              !isValidCanonicalUuid(command.feeCategoryId!)) {
-            throw const InvalidInputFailure(
-              'ID kategori biaya transfer tidak valid.',
-            );
-          }
-          final provisioned = await _categoryRepository
-              .ensureTransferFeeCategoryInTransaction(
-                operationId:
-                    command.feeCategoryProvisionOperationId ??
-                    _idGenerator.newUuid(),
-                categoryId: command.feeCategoryId,
-              );
-          resolvedFeeCategoryId = provisioned.id;
-        }
+      final existingFeeCategory = command.feeAmount > 0
+          ? await _categoryRepository.getTransferFeeCategory()
+          : null;
+      if (command.feeCategoryId != null &&
+          (existingFeeCategory == null
+              ? !isValidCanonicalUuid(command.feeCategoryId!)
+              : existingFeeCategory.id != command.feeCategoryId)) {
+        throw const ConstraintViolationFailure(
+          'Kategori biaya transfer harus menggunakan kategori sistem biaya transfer.',
+        );
       }
+      var resolvedFeeCategoryId = existingFeeCategory?.id;
 
       final transferId =
           command.transferId ??
@@ -224,7 +207,7 @@ class DriftTransferRepository implements TransferRepository {
         occurredAt: command.occurredAt,
         occurredOn: occurredOn.toIsoDate(),
         note: command.note,
-        negativeBalanceConfirmed: command.negativeBalanceConfirmed,
+        negativeBalanceConfirmed: false,
         deletedAt: null,
       );
 
@@ -234,6 +217,7 @@ class DriftTransferRepository implements TransferRepository {
         entityId: transferId,
         action: OutboxActionValues.create,
         canonicalPayload: payload,
+        compareWithoutConsentMetadata: true,
       );
       if (idempotency == IdempotencyCheckResult.alreadyApplied) {
         final existing = await getTransfer(transferId);
@@ -257,11 +241,37 @@ class DriftTransferRepository implements TransferRepository {
       final totalBal = await _queries.getTotalBalance();
       MoneyMath.checkedSubtract(totalBal, command.feeAmount);
 
-      if (projectedSource < 0 && !command.negativeBalanceConfirmed) {
-        throw NegativeBalanceConfirmationRequiredFailure(
-          walletId: sourceWallet.id,
-          projectedBalance: projectedSource,
-        );
+      final confirmedNegative = await _writer.requireNegativeBalanceConsent(
+        operationId: command.operationId,
+        commandFingerprint: encodeCanonicalJson([
+          'transfers/create',
+          {
+            ...payload,
+            'id': command.transferId,
+            'fee_category_id': command.feeCategoryId,
+          },
+          command.feeCategoryProvisionOperationId,
+        ]),
+        impacts: [
+          (
+            walletId: sourceWallet.id,
+            current: sourceBal,
+            projected: projectedSource,
+          ),
+        ],
+        consent: command.negativeBalanceConsent,
+      );
+      payload['negative_balance_confirmed'] = confirmedNegative;
+      if (command.feeAmount > 0 && resolvedFeeCategoryId == null) {
+        final provisioned = await _categoryRepository
+            .ensureTransferFeeCategoryInTransaction(
+              operationId:
+                  command.feeCategoryProvisionOperationId ??
+                  _idGenerator.newUuid(),
+              categoryId: command.feeCategoryId,
+            );
+        resolvedFeeCategoryId = provisioned.id;
+        payload['fee_category_id'] = resolvedFeeCategoryId;
       }
 
       final nowMs = _clock.nowEpochMs();
@@ -279,7 +289,7 @@ class DriftTransferRepository implements TransferRepository {
               occurredAt: command.occurredAt,
               occurredOn: occurredOn.toIsoDate(),
               note: Value(command.note),
-              negativeBalanceConfirmed: Value(command.negativeBalanceConfirmed),
+              negativeBalanceConfirmed: Value(confirmedNegative),
               createdAt: nowMs,
               updatedAt: nowMs,
             ),
@@ -363,6 +373,7 @@ class DriftTransferRepository implements TransferRepository {
           entityId: existing.id,
           action: OutboxActionValues.delete,
           canonicalPayload: expectedPayload,
+          expectedLocalRevision: command.expectedLocalRevision,
         );
         if (status == IdempotencyCheckResult.alreadyApplied) {
           final rev =
@@ -379,17 +390,43 @@ class DriftTransferRepository implements TransferRepository {
         throw const EntityNotFoundFailure('Transfer sudah dihapus.');
       }
 
-      // Reversing destination principal credit may make destination negative.
+      await _writer.requireLocalRevision(
+        entityType: SyncEntityTypeValues.transfers,
+        entityId: existing.id,
+        expected: command.expectedLocalRevision,
+      );
+      // Reversing the credit can make the destination balance negative.
       final destBal = await _queries.getWalletBalance(
         existing.destinationWalletId,
       );
       final projectedDest = MoneyMath.checkedSubtract(destBal, existing.amount);
-      if (projectedDest < 0 && !command.negativeBalanceConfirmed) {
-        throw NegativeBalanceConfirmationRequiredFailure(
-          walletId: existing.destinationWalletId,
-          projectedBalance: projectedDest,
-        );
-      }
+      final sourceBal = await _queries.getWalletBalance(
+        existing.sourceWalletId,
+      );
+      MoneyMath.checkedAdd(
+        sourceBal,
+        MoneyMath.checkedAdd(existing.amount, existing.feeAmount),
+      );
+      MoneyMath.checkedAdd(
+        await _queries.getTotalBalance(),
+        existing.feeAmount,
+      );
+      await _writer.requireNegativeBalanceConsent(
+        operationId: command.operationId,
+        commandFingerprint: encodeCanonicalJson([
+          'transfers/delete',
+          existing.id,
+          command.expectedLocalRevision,
+        ]),
+        impacts: [
+          (
+            walletId: existing.destinationWalletId,
+            current: destBal,
+            projected: projectedDest,
+          ),
+        ],
+        consent: command.negativeBalanceConsent,
+      );
 
       final nowMs = _clock.nowEpochMs();
       final payload = _canonicalTransferPayload(

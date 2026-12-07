@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:sqlite3/sqlite3.dart' show SqliteException;
 
@@ -120,6 +122,8 @@ class AtomicMutationWriter {
     required String entityId,
     required String action,
     required Map<String, Object?> canonicalPayload,
+    bool compareWithoutConsentMetadata = false,
+    int? expectedLocalRevision,
   }) async {
     assertActiveOwner();
     _validateUuid(operationId, 'ID operasi');
@@ -136,17 +140,92 @@ class AtomicMutationWriter {
       return IdempotencyCheckResult.proceed;
     }
 
-    final encoded = encodeCanonicalJson(canonicalPayload);
+    final persistedPayload = compareWithoutConsentMetadata
+        ? (jsonDecode(existing.payload) as Map<String, Object?>)
+        : null;
+    final encoded = encodeCanonicalJson(
+      compareWithoutConsentMetadata
+          ? ({...canonicalPayload}..remove('negative_balance_confirmed'))
+          : canonicalPayload,
+    );
     final matches =
         existing.entityType == entityType &&
         existing.entityId == entityId &&
         existing.action == action &&
-        existing.payload == encoded;
+        (expectedLocalRevision == null ||
+            existing.localRevision == expectedLocalRevision + 1) &&
+        (persistedPayload == null
+                ? existing.payload
+                : encodeCanonicalJson(
+                    persistedPayload..remove('negative_balance_confirmed'),
+                  )) ==
+            encoded;
 
     if (!matches) {
       throw const DuplicateCommandConflictFailure();
     }
     return IdempotencyCheckResult.alreadyApplied;
+  }
+
+  /// Checks every negative projection before any write or fee provisioning.
+  /// The wallet and movement revisions catch edits even if the net balance
+  /// returns to its prior value while the sheet is open.
+  Future<bool> requireNegativeBalanceConsent({
+    required String operationId,
+    required String commandFingerprint,
+    required Iterable<({String walletId, int current, int projected})> impacts,
+    required NegativeBalanceConsent? consent,
+  }) async {
+    final projections = <NegativeBalanceProjection>[];
+    for (final impact in impacts) {
+      if (impact.projected >= 0) continue;
+      final wallet =
+          await (db.select(db.wallets)..where(
+                (row) =>
+                    row.userId.equals(ownerId) & row.id.equals(impact.walletId),
+              ))
+              .getSingle();
+      final ledger = await db
+          .customSelect(
+            'SELECT m.source_kind, m.source_id, m.signed_amount, m.occurred_at, '
+            'm.occurred_on, e.local_revision FROM wallet_movements m '
+            'LEFT JOIN entity_sync_state e ON e.user_id = m.user_id '
+            "AND e.entity_type = CASE m.source_kind WHEN 'transfer' THEN 'transfers' ELSE 'transactions' END "
+            'AND e.entity_id = m.source_id WHERE m.user_id = ? AND m.wallet_id = ? '
+            'ORDER BY m.source_kind, m.source_id',
+            variables: [
+              Variable.withString(ownerId),
+              Variable.withString(wallet.id),
+            ],
+          )
+          .get();
+      final revision = await getLocalRevision(
+        entityType: SyncEntityTypeValues.wallets,
+        entityId: wallet.id,
+      );
+      projections.add((
+        walletId: wallet.id,
+        walletName: wallet.name,
+        currentBalance: impact.current,
+        projectedBalance: impact.projected,
+        ledgerSnapshot: encodeCanonicalJson([
+          revision,
+          wallet.initialBalance,
+          for (final row in ledger) row.data,
+        ]),
+      ));
+    }
+    if (projections.isEmpty) return false;
+    final requiredConsent = NegativeBalanceConsent(
+      ownerId: ownerId,
+      operationId: operationId,
+      commandFingerprint: commandFingerprint,
+      projections: projections,
+    );
+    if (consent == null || !consent.matches(requiredConsent)) {
+      throw NegativeBalanceConfirmationRequiredFailure(requiredConsent);
+    }
+    return true;
   }
 
   /// Reads the current `local_revision` for an entity, or `null` if none exists.
@@ -164,6 +243,24 @@ class AtomicMutationWriter {
             ))
             .getSingleOrNull();
     return row?.localRevision;
+  }
+
+  Future<void> requireLocalRevision({
+    required String entityType,
+    required String entityId,
+    required int expected,
+  }) async {
+    final current = await getLocalRevision(
+      entityType: entityType,
+      entityId: entityId,
+    );
+    if (current == null) throw const EntityNotFoundFailure();
+    if (current != expected) {
+      throw StaleRevisionFailure(
+        expectedRevision: expected,
+        actualRevision: current,
+      );
+    }
   }
 
   /// Records `entity_sync_state`, appends an unsealed `sync_outbox` operation,

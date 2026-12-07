@@ -647,7 +647,7 @@ class _ControllableTransferRepository implements TransferRepository {
       occurredOn:
           command.occurredOn ?? JakartaDate.fromUtcEpochMs(command.occurredAt),
       note: command.note,
-      negativeBalanceConfirmed: command.negativeBalanceConfirmed,
+      negativeBalanceConfirmed: command.negativeBalanceConsent != null,
       createdAt: command.occurredAt,
       updatedAt: command.occurredAt,
       deletedAt: null,

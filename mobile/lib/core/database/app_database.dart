@@ -90,10 +90,10 @@ class AppDatabase extends _$AppDatabase {
   /// Immutably bound owner scope for this database handle.
   final OwnerIdentity owner;
 
-  bool _isClosed = false;
+  Future<void>? _closeCompletion;
 
   /// Whether [close] has been invoked on this database handle.
-  bool get isClosed => _isClosed;
+  bool get isClosed => _closeCompletion != null;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -176,7 +176,7 @@ class AppDatabase extends _$AppDatabase {
   /// Verifies that this handle is open and that [candidateUserId] matches the
   /// bound [owner].
   void assertOwnerScope(String candidateUserId) {
-    if (_isClosed) {
+    if (isClosed) {
       throw const DatabaseLifecycleException(
         'Database pemilik sudah ditutup dan tidak dapat digunakan lagi.',
       );
@@ -240,9 +240,5 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  Future<void> close() async {
-    if (_isClosed) return;
-    _isClosed = true;
-    await super.close();
-  }
+  Future<void> close() => _closeCompletion ??= super.close();
 }

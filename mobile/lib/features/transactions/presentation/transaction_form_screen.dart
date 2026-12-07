@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/database/database_providers.dart';
 import '../../../core/constants/cashflow_constants.dart';
 import '../../../core/errors/failure_message.dart';
 import '../../../core/errors/financial_failure.dart';
@@ -9,7 +10,6 @@ import '../../../core/theme/cashflow_colors.dart';
 import '../../../core/utils/jakarta_date.dart';
 import '../../../core/utils/jakarta_date_format.dart';
 import '../../../core/utils/money_math.dart';
-import '../../../core/utils/rupiah.dart';
 import '../../../shared/models/visual_catalog.dart';
 import '../../../shared/providers/repository_providers.dart';
 import '../../../shared/widgets/app_bar.dart';
@@ -68,6 +68,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   int? _loadedRevision;
   bool _initialized = false;
   bool _submitting = false;
+  bool _awaitingConsent = false;
   bool _allowPop = false;
   bool _confirmingLeave = false;
   String? _pendingOperationId;
@@ -507,8 +508,6 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       occurredAt: occurredAt,
       occurredOn: _occurredOn,
       note: note,
-      allWallets: allWallets,
-      negativeBalanceConfirmed: false,
     );
   }
 
@@ -520,8 +519,6 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     required int occurredAt,
     required JakartaDate occurredOn,
     required String note,
-    required List<WalletWithBalance> allWallets,
-    required bool negativeBalanceConfirmed,
   }) async {
     setState(() {
       _submitting = true;
@@ -529,87 +526,62 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       _isStaleRevision = false;
     });
 
+    final database = ref.read(ownerDatabaseProvider);
+    final loaded = _loadedRecord;
+    final expectedRevision = _loadedRevision;
+    final kind = _kind;
     try {
-      final TransactionRecord saved;
-      if (!widget.isEdit) {
-        saved = await ref
-            .read(transactionMutationControllerProvider.notifier)
-            .createTransaction(
+      final saved = await saveWithNegativeBalanceConsent<TransactionRecord>(
+        context: context,
+        onAwaitingConsent: (value) => setState(() => _awaitingConsent = value),
+        isOwnerActive: () =>
+            database != null &&
+            !database.isClosed &&
+            identical(database, ref.read(ownerDatabaseProvider)),
+        message: widget.isEdit
+            ? 'Perubahan transaksi ini membuat saldo dompet negatif.'
+            : 'Nominal transaksi melebihi saldo tersedia.',
+        submit: (consent) {
+          final controller = ref.read(
+            transactionMutationControllerProvider.notifier,
+          );
+          if (!widget.isEdit) {
+            return controller.createTransaction(
               operationId: operationId,
               walletId: walletId,
               categoryId: categoryId,
-              kind: _kind,
+              kind: kind,
               amount: amount,
               occurredAt: occurredAt,
               occurredOn: occurredOn,
               note: note,
-              negativeBalanceConfirmed: negativeBalanceConfirmed,
+              negativeBalanceConsent: consent,
             );
-      } else {
-        final loaded = _loadedRecord;
-        final expectedRevision = _loadedRevision;
-        if (loaded == null || expectedRevision == null) {
-          setState(() => _submitting = false);
-          return;
-        }
-        saved = await ref
-            .read(transactionMutationControllerProvider.notifier)
-            .updateTransaction(
-              operationId: operationId,
-              transactionId: loaded.id,
-              expectedLocalRevision: expectedRevision,
-              walletId: walletId,
-              categoryId: categoryId,
-              kind: _kind,
-              amount: amount,
-              occurredAt: occurredAt,
-              occurredOn: occurredOn,
-              note: note,
-              negativeBalanceConfirmed: negativeBalanceConfirmed,
-            );
-      }
+          }
+          if (loaded == null || expectedRevision == null) {
+            throw const EntityNotFoundFailure();
+          }
+          return controller.updateTransaction(
+            operationId: operationId,
+            transactionId: loaded.id,
+            expectedLocalRevision: expectedRevision,
+            walletId: walletId,
+            categoryId: categoryId,
+            kind: kind,
+            amount: amount,
+            occurredAt: occurredAt,
+            occurredOn: occurredOn,
+            note: note,
+            negativeBalanceConsent: consent,
+          );
+        },
+      );
       if (!mounted) return;
-      _onSaved(saved);
-    } on NegativeBalanceConfirmationRequiredFailure catch (failure) {
-      if (!mounted) return;
-      setState(() => _submitting = false);
-      if (negativeBalanceConfirmed) {
-        setState(() {
-          _submitError = userSafeFailureMessage(failure);
-          _isStaleRevision = false;
-        });
+      if (saved == null) {
+        setState(() => _submitting = false);
         return;
       }
-
-      final affectedWallet = allWallets
-          .where((item) => item.wallet.id == failure.walletId)
-          .firstOrNull;
-      final affectedName = affectedWallet?.wallet.name ?? 'dompet terpilih';
-      final confirmed = await showNegativeBalanceConfirmationSheet(
-        context: context,
-        walletName: affectedWallet?.wallet.name,
-        message: widget.isEdit
-            ? 'Perubahan transaksi ini menyebabkan saldo $affectedName menjadi negatif.'
-            : 'Nominal transaksi ini melebihi saldo tersedia pada $affectedName.',
-        projectedBalanceFormatted: rupiah(failure.projectedBalance),
-        currentBalanceFormatted: affectedWallet == null
-            ? null
-            : rupiah(affectedWallet.balance),
-        transactionAmountFormatted: rupiah(amount),
-      );
-      if (!confirmed || !mounted) return;
-
-      await _executeSave(
-        operationId: operationId,
-        walletId: walletId,
-        categoryId: categoryId,
-        amount: amount,
-        occurredAt: occurredAt,
-        occurredOn: occurredOn,
-        note: note,
-        allWallets: allWallets,
-        negativeBalanceConfirmed: true,
-      );
+      _onSaved(saved);
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -865,7 +837,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                   const SizedBox(height: 28),
                   CashFlowButton(
                     label: 'Simpan transaksi',
-                    loading: _submitting,
+                    loading: _submitting && !_awaitingConsent,
                     onPressed: () => _submit(walletState),
                   ),
                   const SizedBox(height: 8),

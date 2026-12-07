@@ -500,6 +500,28 @@ void main() {
       await tester.ensureVisible(find.text('Simpan transaksi'));
       await tester.tap(find.text('Simpan transaksi'));
       await tester.pumpAndSettle();
+      // Another posting changes the balance while the first sheet is open.
+      await container
+          .read(transactionRepositoryProvider)
+          .createExpense(
+            CreateTransactionCommand(
+              operationId: ids.newUuid(),
+              walletId: wallet.id,
+              categoryId: expenseCat.id,
+              kind: TransactionKindValues.expense,
+              amount: 10000,
+              occurredAt: fixedClock.nowEpochMs(),
+            ),
+          );
+      final consentDb = container.read(requiredOwnerDatabaseProvider);
+      final beforeStaleTap = await consentDb.select(consentDb.syncOutbox).get();
+      await tester.tap(find.text('Setujui saldo negatif'));
+      await tester.pumpAndSettle();
+      expect(find.text('−Rp90.000'), findsOneWidget);
+      expect(
+        await consentDb.select(consentDb.syncOutbox).get(),
+        beforeStaleTap,
+      );
       await tester.tap(find.text('Setujui saldo negatif'));
       await tester.pumpAndSettle();
 
@@ -508,11 +530,10 @@ void main() {
         await container
             .read(walletRepositoryProvider)
             .getWalletBalance(wallet.id),
-        -80000,
+        -90000,
       );
 
-      // Now add Rp200.000 income (balance = +120.000), then delete it via UI
-      // Reversing +200.000 returns balance to -80.000 -> requires negative confirmation!
+      // Add Rp200.000 income, then test reversal at the new balance.
       final income = await container
           .read(transactionRepositoryProvider)
           .createIncome(
@@ -531,7 +552,7 @@ void main() {
         await container
             .read(walletRepositoryProvider)
             .getWalletBalance(wallet.id),
-        120000,
+        110000,
       );
 
       container.read(appRouterProvider).push('/transactions/${income.id}');
@@ -551,7 +572,7 @@ void main() {
 
       // Second modal: negative balance confirmation for income reversal
       expect(find.text('Saldo akan menjadi negatif'), findsOneWidget);
-      expect(find.text('−Rp80.000'), findsOneWidget);
+      expect(find.text('−Rp90.000'), findsOneWidget);
       await tester.tap(find.text('Tetap hapus'));
       await tester.pumpAndSettle();
 
@@ -559,7 +580,7 @@ void main() {
         await container
             .read(walletRepositoryProvider)
             .getWalletBalance(wallet.id),
-        -80000,
+        -90000,
       );
       // Verify tombstone in DB (never hard deleted)
       final db = container.read(requiredOwnerDatabaseProvider);

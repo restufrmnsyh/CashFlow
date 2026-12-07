@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/errors/financial_failure.dart';
+import '../../core/utils/rupiah.dart';
 import '../../core/theme/cashflow_colors.dart';
 import '../../core/theme/foundations.dart';
 import '../models/visual_catalog.dart';
@@ -424,17 +426,51 @@ Future<bool> showArchiveConfirmationSheet({
 
 /// Confirmation sheet matching `2147-konfirmasi-saldo-negatif.png`.
 ///
-/// Always displays the authoritative [projectedBalanceFormatted] supplied by
-/// the repository's `NegativeBalanceConfirmationRequiredFailure`.
+/// Runs one financial command, asking again only when the repository returns
+/// a new snapshot. Each attempt requires a new explicit tap and the same owner.
+Future<T?> saveWithNegativeBalanceConsent<T>({
+  required BuildContext context,
+  required bool Function() isOwnerActive,
+  required Future<T> Function(NegativeBalanceConsent?) submit,
+  required ValueChanged<bool> onAwaitingConsent,
+  required String message,
+  String cancelLabel = 'Kembali mengedit',
+  String confirmLabel = 'Setujui saldo negatif',
+}) async {
+  NegativeBalanceConsent? consent;
+  while (context.mounted && isOwnerActive()) {
+    try {
+      final result = await submit(consent);
+      return context.mounted && isOwnerActive() ? result : null;
+    } on NegativeBalanceConfirmationRequiredFailure catch (failure) {
+      if (!context.mounted || !isOwnerActive()) return null;
+      onAwaitingConsent(true);
+      try {
+        final confirmed = await showNegativeBalanceConfirmationSheet(
+          context: context,
+          message: consent == null
+              ? message
+              : 'Kondisi saldo berubah. Periksa dan setujui proyeksi terbaru.',
+          projections: failure.consent.projections,
+          cancelLabel: cancelLabel,
+          confirmLabel: confirmLabel,
+        );
+        if (!confirmed) return null;
+        consent = failure.consent;
+      } finally {
+        if (context.mounted) onAwaitingConsent(false);
+      }
+    }
+  }
+  return null;
+}
+
 Future<bool> showNegativeBalanceConfirmationSheet({
   required BuildContext context,
   required String message,
-  required String projectedBalanceFormatted,
-  String? walletName,
-  String? currentBalanceFormatted,
-  String? transactionAmountFormatted,
-  String cancelLabel = 'Kembali mengedit',
-  String confirmLabel = 'Setujui saldo negatif',
+  required List<NegativeBalanceProjection> projections,
+  required String cancelLabel,
+  required String confirmLabel,
 }) async =>
     await showCashFlowSheet<bool>(
       context: context,
@@ -451,50 +487,34 @@ Future<bool> showNegativeBalanceConfirmationSheet({
               style: Theme.of(sheetContext).textTheme.bodyMedium
                   ?.copyWith(color: c.mutedInk),
             ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: c.expenseTint,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    walletName == null
-                        ? 'Proyeksi saldo dompet'
-                        : 'Proyeksi saldo $walletName',
-                    style: Theme.of(sheetContext).textTheme.labelMedium
-                        ?.copyWith(color: c.negativeInk),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    projectedBalanceFormatted,
-                    style: Theme.of(sheetContext).textTheme.displayLarge
-                        ?.copyWith(color: c.negativeInk),
-                  ),
-                ],
-              ),
-            ),
-            if (currentBalanceFormatted != null ||
-                transactionAmountFormatted != null) ...[
+            for (final projection in projections) ...[
               const SizedBox(height: 16),
-              SurfaceGroup(
-                children: [
-                  if (currentBalanceFormatted != null)
-                    CashFlowDetailInfoRow(
-                      label: 'Saldo tersedia',
-                      value: currentBalanceFormatted,
-                      divider: transactionAmountFormatted != null,
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: c.expenseTint,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Proyeksi saldo ${projection.walletName}',
+                      style: Theme.of(sheetContext).textTheme.labelMedium
+                          ?.copyWith(color: c.negativeInk),
                     ),
-                  if (transactionAmountFormatted != null)
-                    CashFlowDetailInfoRow(
-                      label: 'Nominal berdampak',
-                      value: transactionAmountFormatted,
-                      divider: false,
+                    const SizedBox(height: 8),
+                    Text(
+                      rupiah(projection.projectedBalance),
+                      style: Theme.of(sheetContext).textTheme.displayLarge
+                          ?.copyWith(color: c.negativeInk),
                     ),
-                ],
+                    const SizedBox(height: 8),
+                    Text(
+                      'Saldo tersedia: ${rupiah(projection.currentBalance)}',
+                    ),
+                  ],
+                ),
               ),
             ],
             const SizedBox(height: 24),

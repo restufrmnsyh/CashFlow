@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/errors/negative_balance_consent.dart';
 import '../../../core/constants/cashflow_constants.dart';
 import '../../../core/database/database_providers.dart';
 import '../../../core/utils/jakarta_date.dart';
@@ -155,7 +156,7 @@ class TransactionMutationController extends Notifier<bool> {
     required int occurredAt,
     required JakartaDate occurredOn,
     required String note,
-    bool negativeBalanceConfirmed = false,
+    NegativeBalanceConsent? negativeBalanceConsent,
   }) => _runGuarded(() {
     final repo = ref.read(transactionRepositoryProvider);
     final command = CreateTransactionCommand(
@@ -167,7 +168,7 @@ class TransactionMutationController extends Notifier<bool> {
       occurredAt: occurredAt,
       occurredOn: occurredOn,
       note: note,
-      negativeBalanceConfirmed: negativeBalanceConfirmed,
+      negativeBalanceConsent: negativeBalanceConsent,
     );
     return kind == TransactionKindValues.income
         ? repo.createIncome(command)
@@ -185,7 +186,7 @@ class TransactionMutationController extends Notifier<bool> {
     required int occurredAt,
     required JakartaDate occurredOn,
     required String note,
-    bool negativeBalanceConfirmed = false,
+    NegativeBalanceConsent? negativeBalanceConsent,
   }) => _runGuarded(() {
     final repo = ref.read(transactionRepositoryProvider);
     return repo.updateTransaction(
@@ -200,7 +201,7 @@ class TransactionMutationController extends Notifier<bool> {
         occurredAt: occurredAt,
         occurredOn: occurredOn,
         note: note,
-        negativeBalanceConfirmed: negativeBalanceConfirmed,
+        negativeBalanceConsent: negativeBalanceConsent,
       ),
     );
   });
@@ -209,7 +210,7 @@ class TransactionMutationController extends Notifier<bool> {
     required String operationId,
     required String transactionId,
     required int expectedLocalRevision,
-    bool negativeBalanceConfirmed = false,
+    NegativeBalanceConsent? negativeBalanceConsent,
   }) => _runGuarded(() {
     final repo = ref.read(transactionRepositoryProvider);
     return repo.deleteTransaction(
@@ -217,7 +218,7 @@ class TransactionMutationController extends Notifier<bool> {
         operationId: operationId,
         transactionId: transactionId,
         expectedLocalRevision: expectedLocalRevision,
-        negativeBalanceConfirmed: negativeBalanceConfirmed,
+        negativeBalanceConsent: negativeBalanceConsent,
       ),
     );
   });

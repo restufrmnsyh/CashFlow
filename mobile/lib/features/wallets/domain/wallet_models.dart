@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/errors/negative_balance_consent.dart';
 import '../../../core/utils/jakarta_date.dart';
 
 /// Immutable domain representation of a wallet row with its local revision.
@@ -78,7 +79,7 @@ final class UpdateWalletCommand {
     required this.iconKey,
     required this.colorKey,
     this.initialBalanceChangeConfirmed = false,
-    this.negativeBalanceConfirmed = false,
+    this.negativeBalanceConsent,
   });
 
   final String operationId;
@@ -95,7 +96,7 @@ final class UpdateWalletCommand {
   final bool initialBalanceChangeConfirmed;
 
   /// Must be `true` when lowering [initialBalance] produces a negative balance.
-  final bool negativeBalanceConfirmed;
+  final NegativeBalanceConsent? negativeBalanceConsent;
 }
 
 @immutable

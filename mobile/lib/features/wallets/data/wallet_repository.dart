@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../../../core/database/canonical_json.dart';
 import '../../../core/constants/cashflow_constants.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/atomic_mutation_writer.dart';
@@ -240,6 +241,7 @@ class DriftWalletRepository implements WalletRepository {
         entityId: existing.id,
         action: OutboxActionValues.update,
         canonicalPayload: payload,
+        expectedLocalRevision: command.expectedLocalRevision,
       );
       if (idempotency == IdempotencyCheckResult.alreadyApplied) {
         final current = await getWallet(existing.id);
@@ -267,6 +269,12 @@ class DriftWalletRepository implements WalletRepository {
         }
       }
 
+      await _writer.requireLocalRevision(
+        entityType: SyncEntityTypeValues.wallets,
+        entityId: existing.id,
+        expected: command.expectedLocalRevision,
+      );
+
       // Opening-balance edits are financial corrections requiring confirmation.
       final delta = MoneyMath.checkedSubtract(
         command.initialBalance,
@@ -283,12 +291,23 @@ class DriftWalletRepository implements WalletRepository {
         final currentTotal = await _queries.getTotalBalance();
         MoneyMath.checkedAdd(currentTotal, delta);
 
-        if (projectedBalance < 0 && !command.negativeBalanceConfirmed) {
-          throw NegativeBalanceConfirmationRequiredFailure(
-            walletId: existing.id,
-            projectedBalance: projectedBalance,
-          );
-        }
+        await _writer.requireNegativeBalanceConsent(
+          operationId: command.operationId,
+          commandFingerprint: encodeCanonicalJson([
+            'wallets/update',
+            payload,
+            command.expectedLocalRevision,
+            command.initialBalanceChangeConfirmed,
+          ]),
+          impacts: [
+            (
+              walletId: existing.id,
+              current: currentBalance,
+              projected: projectedBalance,
+            ),
+          ],
+          consent: command.negativeBalanceConsent,
+        );
       }
 
       final nowMs = _clock.nowEpochMs();

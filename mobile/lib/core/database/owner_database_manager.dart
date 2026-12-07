@@ -116,7 +116,7 @@ final class OwnerDatabaseManager {
   Future<void> _closeCurrentInternal() async {
     final existing = _current;
     _current = null;
-    if (existing != null && !existing.isClosed) {
+    if (existing != null) {
       await existing.close();
     }
   }

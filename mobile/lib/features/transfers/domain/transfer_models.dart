@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/errors/negative_balance_consent.dart';
 import '../../../core/utils/jakarta_date.dart';
 
 /// Immutable domain representation of a single canonical transfer record
@@ -60,7 +61,7 @@ final class CreateTransferCommand {
     required this.occurredAt,
     this.occurredOn,
     this.note = '',
-    this.negativeBalanceConfirmed = false,
+    this.negativeBalanceConsent,
   });
 
   final String operationId;
@@ -80,7 +81,7 @@ final class CreateTransferCommand {
   final int occurredAt;
   final JakartaDate? occurredOn;
   final String note;
-  final bool negativeBalanceConfirmed;
+  final NegativeBalanceConsent? negativeBalanceConsent;
 }
 
 /// Internal/replication tombstone command for reversing a canonical transfer
@@ -91,11 +92,11 @@ final class TombstoneTransferCommand {
     required this.operationId,
     required this.transferId,
     required this.expectedLocalRevision,
-    this.negativeBalanceConfirmed = false,
+    this.negativeBalanceConsent,
   });
 
   final String operationId;
   final String transferId;
   final int expectedLocalRevision;
-  final bool negativeBalanceConfirmed;
+  final NegativeBalanceConsent? negativeBalanceConsent;
 }

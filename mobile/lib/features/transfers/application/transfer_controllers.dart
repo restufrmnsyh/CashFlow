@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/errors/negative_balance_consent.dart';
 import '../../../core/constants/cashflow_constants.dart';
 import '../../../core/database/database_providers.dart';
 import '../../../core/utils/jakarta_date.dart';
@@ -142,7 +143,7 @@ class TransferMutationController extends Notifier<bool> {
     required int occurredAt,
     required JakartaDate occurredOn,
     required String note,
-    bool negativeBalanceConfirmed = false,
+    NegativeBalanceConsent? negativeBalanceConsent,
   }) => _runGuarded(() {
     final repo = ref.read(transferRepositoryProvider);
     return repo.createTransfer(
@@ -156,7 +157,7 @@ class TransferMutationController extends Notifier<bool> {
         occurredAt: occurredAt,
         occurredOn: occurredOn,
         note: note,
-        negativeBalanceConfirmed: negativeBalanceConfirmed,
+        negativeBalanceConsent: negativeBalanceConsent,
       ),
     );
   });

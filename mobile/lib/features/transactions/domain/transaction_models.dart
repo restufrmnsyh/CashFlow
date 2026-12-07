@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/errors/negative_balance_consent.dart';
 import '../../../core/constants/cashflow_constants.dart';
 import '../../../core/utils/jakarta_date.dart';
 
@@ -58,7 +59,7 @@ final class CreateTransactionCommand {
     required this.occurredAt,
     this.occurredOn,
     this.note = '',
-    this.negativeBalanceConfirmed = false,
+    this.negativeBalanceConsent,
   });
 
   final String operationId;
@@ -73,7 +74,7 @@ final class CreateTransactionCommand {
   /// equal `JakartaDate.fromUtcEpochMs(occurredAt)`.
   final JakartaDate? occurredOn;
   final String note;
-  final bool negativeBalanceConfirmed;
+  final NegativeBalanceConsent? negativeBalanceConsent;
 }
 
 @immutable
@@ -89,7 +90,7 @@ final class UpdateTransactionCommand {
     required this.occurredAt,
     this.occurredOn,
     this.note = '',
-    this.negativeBalanceConfirmed = false,
+    this.negativeBalanceConsent,
   });
 
   final String operationId;
@@ -102,7 +103,7 @@ final class UpdateTransactionCommand {
   final int occurredAt;
   final JakartaDate? occurredOn;
   final String note;
-  final bool negativeBalanceConfirmed;
+  final NegativeBalanceConsent? negativeBalanceConsent;
 }
 
 @immutable
@@ -111,11 +112,11 @@ final class DeleteTransactionCommand {
     required this.operationId,
     required this.transactionId,
     required this.expectedLocalRevision,
-    this.negativeBalanceConfirmed = false,
+    this.negativeBalanceConsent,
   });
 
   final String operationId;
   final String transactionId;
   final int expectedLocalRevision;
-  final bool negativeBalanceConfirmed;
+  final NegativeBalanceConsent? negativeBalanceConsent;
 }

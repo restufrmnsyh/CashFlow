@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-M0 was completed on 2 December 2026; M1A and M1B (overall M1) on 3 December 2026; M2A and M2B (overall M2) on 5 December 2026; M3A (Wallet & Category Management, `11c9d73`) and M3B (Income & Expense Transactions) on 6 December 2026. **M3 is in progress (M3A and M3B complete; M3C and M4–M7 remain pending).** The Phase 5 specifications describe the design-freeze baseline. This roadmap records subsequent implementation and verification.
+M0–M3C implementation is complete. M3 Stabilization passed the Windows automated gate, the Android reconciliation and restart checks, and the separate Android safety checks. M4 is ready to start. M4–M7 remain pending. [Initial Android verification](M3_ANDROID_VERIFICATION.md) · [M3 Stabilization](M3_STABILIZATION.md)
 
 ## M0: Flutter environment and project setup
 
@@ -217,6 +217,14 @@ Verification on 6 December 2026 (Antigravity Linux x86_64 VM — Flutter 3.50.0,
 | `flutter test --no-pub` | Exit 0; 156 passed (51 M1 + 18 M2A + 25 M2B + 24 M3A + 19 M3B + 19 M3C), 0 failed |
 | Frozen design & schema v1 | Unchanged (`design/CashFlow.figcraft` SHA-256 `2ed6c73c6e38c0543cdecae954c6bc9dc91b6db62afe67a53d74bc131b0d91a6`) |
 | Android debug APK & emulator launch | Deferred to local workstation (no Android emulator or NDK/build-tools 36.0.0 in Linux VM) |
+
+### M3S — Stabilization and Android quality gate
+
+- [x] Negative balance consent bound to owner, wallet ledger and operation inside the atomic mutation.
+- [x] Concurrent SQLite close calls share completion, including provider disposal and owner switch.
+- [x] 167 Windows tests pass and the focused file-backed E2E passed three consecutive runs.
+- [x] API 30 debug APK built and launched. Isolated native reconciliation and restart persistence passed.
+- [x] Separate API 30 safety checks passed for main financial flows. Repository and widget tests cover the stale consent race. [Verification record](M3_STABILIZATION.md)
 
 ## M4: Dashboard, budget, activity and Safe-to-Spend
 
