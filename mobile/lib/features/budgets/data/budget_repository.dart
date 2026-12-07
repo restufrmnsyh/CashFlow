@@ -105,7 +105,7 @@ class DriftBudgetRepository implements BudgetRepository {
   Stream<List<BudgetProgressRecord>> watchMonthlyBudgets(MonthPeriod period) {
     _writer.assertActiveOwner();
     final trigger = _db.customSelect(
-      'SELECT 1',
+      'SELECT 1 AS monthly_budgets_trigger',
       readsFrom: {_db.budgets, _db.transactions, _db.transfers},
     );
     return trigger.watch().asyncMap((_) => getMonthlyBudgets(period));
@@ -115,7 +115,7 @@ class DriftBudgetRepository implements BudgetRepository {
   Stream<MonthlyBudgetOverview> watchMonthlyBudgetOverview(MonthPeriod period) {
     _writer.assertActiveOwner();
     final trigger = _db.customSelect(
-      'SELECT 1',
+      'SELECT 1 AS budget_overview_trigger',
       readsFrom: {_db.budgets, _db.transactions, _db.transfers},
     );
     return trigger.watch().asyncMap((_) async {

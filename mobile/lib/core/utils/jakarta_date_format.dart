@@ -74,6 +74,70 @@ String formatIndonesianDateTime(int utcEpochMs) {
       '${formatIndonesianTime(time.hour, time.minute)}';
 }
 
+const List<String> _indonesianWeekdays = [
+  'Senin',
+  'Selasa',
+  'Rabu',
+  'Kamis',
+  'Jumat',
+  'Sabtu',
+  'Minggu',
+];
+
+/// Returns the Indonesian weekday name for [date] (`Senin`..`Minggu`).
+String formatIndonesianWeekday(JakartaDate date) {
+  final weekday = DateTime.utc(date.year, date.month, date.day).weekday;
+  return _indonesianWeekdays[weekday - 1];
+}
+
+/// Formats a [JakartaDate] as uppercase Indonesian header eyebrow,
+/// e.g. `SELASA, 24 NOVEMBER`.
+String formatIndonesianWeekdayAndDateUpper(JakartaDate date) {
+  final weekday = formatIndonesianWeekday(date).toUpperCase();
+  final month = _indonesianMonthsLong[date.month - 1].toUpperCase();
+  return '$weekday, ${date.day} $month';
+}
+
+/// Formats a [MonthPeriod] in full Indonesian style, e.g. `November 2026`.
+String formatIndonesianMonthYear(MonthPeriod period) =>
+    '${_indonesianMonthsLong[period.month - 1]} ${period.year}';
+
+/// Formats a [MonthPeriod] in compact Indonesian style, e.g. `Nov 2026`.
+String formatIndonesianShortMonthYear(MonthPeriod period) =>
+    '${_indonesianMonthsShort[period.month - 1]} ${period.year}';
+
+/// Formats a [JakartaDate] as uppercase short day+month label for Activity
+/// headers, e.g. `24 NOV` (or `24 NOV 2025` if year differs from [referenceYear]).
+String formatIndonesianDayMonthUpper(JakartaDate date, {int? referenceYear}) {
+  final month = _indonesianMonthsShort[date.month - 1].toUpperCase();
+  if (referenceYear != null && date.year != referenceYear) {
+    return '${date.day} $month ${date.year}';
+  }
+  return '${date.day} $month';
+}
+
+/// Returns relative Indonesian group title (`Hari ini`, `Kemarin`, or weekday)
+/// using Jakarta calendar date difference.
+String formatIndonesianActivityDateGroupHeader(
+  JakartaDate date, {
+  required JakartaDate today,
+}) {
+  final diff = date.daysUntil(today);
+  if (diff == 0) return 'Hari ini';
+  if (diff == 1) return 'Kemarin';
+  return formatIndonesianWeekday(date);
+}
+
+/// Returns the previous calendar [MonthPeriod] safely across year boundaries.
+MonthPeriod previousMonthPeriod(MonthPeriod period) => period.month == 1
+    ? MonthPeriod(period.year - 1, 12)
+    : MonthPeriod(period.year, period.month - 1);
+
+/// Returns the next calendar [MonthPeriod] safely across year boundaries.
+MonthPeriod nextMonthPeriod(MonthPeriod period) => period.month == 12
+    ? MonthPeriod(period.year + 1, 1)
+    : MonthPeriod(period.year, period.month + 1);
+
 /// Converts a calendar [JakartaDate] into a wall-clock [DateTime] suitable for
 /// Flutter's `showDatePicker` without timezone day drift.
 DateTime jakartaDateToPickerDate(JakartaDate date) =>

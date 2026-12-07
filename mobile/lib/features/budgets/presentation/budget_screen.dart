@@ -65,7 +65,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
       storageKey: '/budget',
       children: [
         ScreenHeading(
-          eyebrow: 'RENCANA BULANAN',
+          eyebrow: 'PRATINJAU · RENCANA BULANAN',
           title: 'Anggaran',
           trailing: CashFlowFilterChip(
             label: _months[_month]!,

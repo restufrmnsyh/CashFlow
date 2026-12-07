@@ -838,33 +838,31 @@ void main() {
         databaseFactory: factory,
         clock: fixedClock,
       );
-      final seeded = await tester.runAsync(() async {
-        final w = await container1
-            .read(walletRepositoryProvider)
-            .createWallet(
-              CreateWalletCommand(
-                operationId: ids.newUuid(),
-                name: 'Dompet Persisten',
-                type: WalletTypeValues.bank,
-                initialBalance: 1000000,
-                openedOn: JakartaDate(2026, 11, 1),
-                iconKey: WalletIconKeyValues.bank,
-                colorKey: ColorKeyValues.indigo,
-              ),
-            );
-        final c = await container1
-            .read(categoryRepositoryProvider)
-            .createCategory(
-              CreateCategoryCommand(
-                operationId: ids.newUuid(),
-                name: 'Konsumsi',
-                kind: CategoryKindValues.expense,
-                iconKey: CategoryIconKeyValues.food,
-                colorKey: ColorKeyValues.amber,
-              ),
-            );
-        return (wallet: w, category: c);
-      });
+      final seededWallet = await container1
+          .read(walletRepositoryProvider)
+          .createWallet(
+            CreateWalletCommand(
+              operationId: ids.newUuid(),
+              name: 'Dompet Persisten',
+              type: WalletTypeValues.bank,
+              initialBalance: 1000000,
+              openedOn: JakartaDate(2026, 11, 1),
+              iconKey: WalletIconKeyValues.bank,
+              colorKey: ColorKeyValues.indigo,
+            ),
+          );
+      final seededCategory = await container1
+          .read(categoryRepositoryProvider)
+          .createCategory(
+            CreateCategoryCommand(
+              operationId: ids.newUuid(),
+              name: 'Konsumsi',
+              kind: CategoryKindValues.expense,
+              iconKey: CategoryIconKeyValues.food,
+              colorKey: ColorKeyValues.amber,
+            ),
+          );
+      await tester.pumpAndSettle();
 
       container1.read(appRouterProvider).push('/transactions/new?kind=expense');
       await tester.pumpAndSettle();
@@ -875,7 +873,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byType(BottomSheet),
-          matching: find.text(seeded!.wallet.name),
+          matching: find.text(seededWallet.name),
         ),
       );
       await tester.pumpAndSettle();
@@ -884,7 +882,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byType(BottomSheet),
-          matching: find.text(seeded.category.name),
+          matching: find.text(seededCategory.name),
         ),
       );
       await tester.pumpAndSettle();
@@ -892,22 +890,12 @@ void main() {
 
       await tester.ensureVisible(find.text('Simpan transaksi'));
       await tester.tap(find.text('Simpan transaksi'));
-      await tester.pump();
-
-      String? createdId;
-      await tester.runAsync(() async {
-        final db = container1.read(requiredOwnerDatabaseProvider);
-        for (var i = 0; i < 40; i++) {
-          final rows = await db.select(db.transactions).get();
-          if (rows.isNotEmpty) {
-            createdId = rows.single.id;
-            break;
-          }
-          await Future<void>.delayed(const Duration(milliseconds: 25));
-        }
-      });
-      expect(createdId, isNotNull);
       await tester.pumpAndSettle();
+
+      final db1 = container1.read(requiredOwnerDatabaseProvider);
+      final createdRows = await db1.select(db1.transactions).get();
+      expect(createdRows, hasLength(1));
+      final createdId = createdRows.single.id;
 
       // Close Session 1 cleanly
       await tester.pumpWidget(const SizedBox.shrink());
@@ -922,21 +910,18 @@ void main() {
         databaseFactory: factory,
         clock: fixedClock,
       );
-      final persistedState = await tester.runAsync(() async {
-        final balance = await container2
-            .read(walletRepositoryProvider)
-            .getWalletBalance(seeded.wallet.id);
-        final tx = await container2
-            .read(transactionRepositoryProvider)
-            .getTransaction(createdId!);
-        final pending = await container2
-            .read(financialQueryServiceProvider)
-            .getPendingSyncCount();
-        return (balance: balance, tx: tx, pending: pending);
-      });
-      expect(persistedState!.balance, 775000);
-      expect(persistedState.tx!.note, 'Makan tim');
-      expect(persistedState.pending, 3); // wallet + category + transaction
+      final balance = await container2
+          .read(walletRepositoryProvider)
+          .getWalletBalance(seededWallet.id);
+      final tx = await container2
+          .read(transactionRepositoryProvider)
+          .getTransaction(createdId);
+      final pending = await container2
+          .read(financialQueryServiceProvider)
+          .getPendingSyncCount();
+      expect(balance, 775000);
+      expect(tx!.note, 'Makan tim');
+      expect(pending, 3); // wallet + category + transaction
 
       container2.read(appRouterProvider).push('/transactions/$createdId');
       await tester.pumpAndSettle();

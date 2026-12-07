@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/cashflow_colors.dart';
 import '../../../core/utils/rupiah.dart';
+import '../../../shared/models/visual_catalog.dart';
 import '../../../shared/widgets/cashflow_icon.dart';
+import '../../safe_to_spend/domain/safe_to_spend_models.dart';
 
 class BalanceCard extends StatelessWidget {
   const BalanceCard({
@@ -12,12 +14,20 @@ class BalanceCard extends StatelessWidget {
     required this.expense,
     required this.visible,
     required this.onToggle,
+    this.periodLabel,
+    this.onSelectPeriod,
+    this.archivedNote,
   });
+
   final int balance;
   final int income;
   final int expense;
   final bool visible;
   final VoidCallback onToggle;
+  final String? periodLabel;
+  final VoidCallback? onSelectPeriod;
+  final String? archivedNote;
+
   @override
   Widget build(BuildContext context) {
     final c = CashFlowColors.of(context);
@@ -47,11 +57,20 @@ class BalanceCard extends StatelessWidget {
                       style: Theme.of(context).textTheme.displaySmall
                           ?.copyWith(color: c.onHero),
                     ),
+                    if (archivedNote != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        archivedNote!,
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: c.heroSoft),
+                      ),
+                    ],
                   ],
                 ),
               ),
               SizedBox(
                 width: 48,
+                height: 48,
                 child: IconButton(
                   tooltip: visible ? 'Sembunyikan saldo' : 'Tampilkan saldo',
                   onPressed: onToggle,
@@ -68,7 +87,53 @@ class BalanceCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Divider(color: c.heroLine),
-          const SizedBox(height: 12),
+          if (periodLabel != null) ...[
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Ringkasan bulan',
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: c.heroSoft),
+                  ),
+                ),
+                if (onSelectPeriod != null)
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      foregroundColor: c.onHero,
+                      minimumSize: const Size(48, 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
+                    onPressed: onSelectPeriod,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          periodLabel!,
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(color: c.onHero),
+                        ),
+                        const SizedBox(width: 4),
+                        CashFlowIcon(
+                          CashFlowGlyph.dropdown,
+                          color: c.heroSoft,
+                          size: 16,
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Text(
+                    periodLabel!,
+                    style: Theme.of(context).textTheme.labelMedium
+                        ?.copyWith(color: c.heroSoft),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+          ] else
+            const SizedBox(height: 12),
           IncomeExpenseSummary(
             income: income,
             expense: expense,
@@ -90,45 +155,56 @@ class IncomeExpenseSummary extends StatelessWidget {
   final int income;
   final int expense;
   final bool visible;
+
   @override
   Widget build(BuildContext context) {
     final c = CashFlowColors.of(context);
-    Widget item(String label, int amount, CashFlowGlyph glyph, Color color) =>
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    Widget item(
+      String label,
+      int amount,
+      CashFlowGlyph glyph,
+      Color color,
+      String hiddenSemantics,
+    ) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
           children: [
-            Row(
-              children: [
-                CashFlowIcon(glyph, color: color, size: 20),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(
-                    label,
-                    style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: c.heroSoft),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              visible ? rupiah(amount) : '••••••',
-              style: Theme.of(context).textTheme.titleMedium
-                  ?.copyWith(color: c.onHero),
+            CashFlowIcon(glyph, color: color, size: 20),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: c.heroSoft),
+              ),
             ),
           ],
-        );
+        ),
+        const SizedBox(height: 4),
+        Text(
+          visible ? rupiah(amount) : '••••••',
+          semanticsLabel: visible
+              ? '$label ${rupiah(amount)}'
+              : hiddenSemantics,
+          style: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(color: c.onHero),
+        ),
+      ],
+    );
     final left = item(
       'Pemasukan',
       income,
       CashFlowGlyph.income,
       CashFlowColors.dark.positiveInk,
+      'Pemasukan disembunyikan',
     );
     final right = item(
       'Pengeluaran',
       expense,
       CashFlowGlyph.expense,
       CashFlowColors.dark.negativeInk,
+      'Pengeluaran disembunyikan',
     );
     if (MediaQuery.textScalerOf(context).scale(14) > 20) {
       return Column(
@@ -157,8 +233,9 @@ class WalletCard extends StatelessWidget {
     BuildContext context,
     double width,
     String name,
-    String amount,
-  ) {
+    String amount, {
+    String? typeLabel,
+  }) {
     double measure(String text, TextStyle style, double available) {
       final painter = TextPainter(
         text: TextSpan(text: text, style: style),
@@ -175,12 +252,25 @@ class WalletCard extends StatelessWidget {
       Theme.of(context).textTheme.labelMedium!,
       width - 50,
     );
+    final typeHeight = typeLabel == null
+        ? 0.0
+        : 2 +
+              measure(
+                typeLabel,
+                Theme.of(context).textTheme.bodySmall!,
+                width - 20,
+              );
     final amountHeight = measure(
       amount,
       Theme.of(context).textTheme.titleSmall!,
       width - 20,
     );
-    final height = 20 + (nameHeight > 24 ? nameHeight : 24) + 12 + amountHeight;
+    final height =
+        20 +
+        (nameHeight > 24 ? nameHeight : 24) +
+        typeHeight +
+        12 +
+        amountHeight;
     return height < 80 ? 80 : height;
   }
 
@@ -192,16 +282,26 @@ class WalletCard extends StatelessWidget {
     required this.onPressed,
     this.cash = false,
     this.visible = true,
+    this.colorKey,
+    this.typeLabel,
   });
+
   final String name;
   final int amount;
   final CashFlowGlyph glyph;
   final VoidCallback onPressed;
   final bool cash;
   final bool visible;
+  final String? colorKey;
+  final String? typeLabel;
+
   @override
   Widget build(BuildContext context) {
     final c = CashFlowColors.of(context);
+    final (ink, tint) = colorKey != null
+        ? resolveSemanticColorPair(c, colorKey!)
+        : (cash ? c.positiveInk : c.brand, cash ? c.incomeTint : c.brandTint);
+
     return Material(
       color: c.surface,
       shape: RoundedRectangleBorder(
@@ -223,14 +323,10 @@ class WalletCard extends StatelessWidget {
                     width: 24,
                     height: 24,
                     decoration: BoxDecoration(
-                      color: cash ? c.incomeTint : c.brandTint,
+                      color: tint,
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: CashFlowIcon(
-                      glyph,
-                      color: cash ? c.positiveInk : c.brand,
-                      size: 24,
-                    ),
+                    child: CashFlowIcon(glyph, color: ink, size: 16),
                   ),
                   const SizedBox(width: 6),
                   Flexible(
@@ -242,9 +338,20 @@ class WalletCard extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              if (typeLabel != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  typeLabel!,
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: c.mutedInk),
+                ),
+              ],
+              const SizedBox(height: 10),
               Text(
                 visible ? rupiah(amount) : '••••••',
+                semanticsLabel: visible
+                    ? 'Saldo $name ${rupiah(amount)}'
+                    : 'Saldo $name disembunyikan',
                 style: Theme.of(context).textTheme.titleSmall,
               ),
             ],
@@ -258,22 +365,93 @@ class WalletCard extends StatelessWidget {
 class SafeToSpendCard extends StatelessWidget {
   const SafeToSpendCard({
     super.key,
-    required this.dailyAmount,
     required this.onPressed,
+    this.dailyAmount,
+    this.calculation,
+    this.visible = true,
   });
-  final int dailyAmount;
+
+  final int? dailyAmount;
+  final SafeToSpendCalculation? calculation;
+  final bool visible;
   final VoidCallback onPressed;
+
   @override
   Widget build(BuildContext context) {
     final c = CashFlowColors.of(context);
     final large = MediaQuery.textScalerOf(context).scale(14) > 20;
-    final amount = Text(
-      rupiah(dailyAmount),
-      style: Theme.of(context).textTheme.titleMedium
-          ?.copyWith(color: c.positiveInk),
+
+    final Color bg;
+    final Color accent;
+    final String subtitle;
+    final String trailingText;
+    final String? trailingSemantics;
+    final IconData icon;
+
+    final calc = calculation;
+    if (calc != null) {
+      switch (calc.status) {
+        case SafeToSpendStatus.unconfigured:
+          bg = c.brandTint;
+          accent = c.brand;
+          subtitle = 'Belum diatur · Lihat penjelasan';
+          trailingText = 'Belum diatur';
+          trailingSemantics = 'Aman dibelanjakan belum diatur';
+          icon = Icons.verified_user_outlined;
+        case SafeToSpendStatus.expiredDate:
+          bg = c.warningTint;
+          accent = c.warningInk;
+          subtitle = 'Tanggal pemasukan tiba';
+          trailingText = visible ? rupiah(0) : '••••••';
+          trailingSemantics = visible
+              ? 'Batas harian ${rupiah(0)}'
+              : 'Batas harian disembunyikan';
+          icon = Icons.schedule_outlined;
+        case SafeToSpendStatus.deficit:
+          bg = c.expenseTint;
+          accent = c.negativeInk;
+          subtitle = 'Dana tersedia minus';
+          trailingText = visible ? rupiah(0) : '••••••';
+          trailingSemantics = visible
+              ? 'Batas harian ${rupiah(0)}'
+              : 'Batas harian disembunyikan';
+          icon = Icons.warning_amber_rounded;
+        case SafeToSpendStatus.ok:
+          bg = c.incomeTint;
+          accent = c.positiveInk;
+          subtitle = 'Sisa ${calc.remainingDays} hari · Lihat batas harian';
+          trailingText = visible ? rupiah(calc.dailyAllowance) : '••••••';
+          trailingSemantics = visible
+              ? 'Batas harian ${rupiah(calc.dailyAllowance)}'
+              : 'Batas harian disembunyikan';
+          icon = Icons.verified_user_outlined;
+      }
+    } else if (dailyAmount != null) {
+      bg = c.incomeTint;
+      accent = c.positiveInk;
+      subtitle = 'Lihat batas harian';
+      trailingText = visible ? rupiah(dailyAmount!) : '••••••';
+      trailingSemantics = visible
+          ? 'Batas harian ${rupiah(dailyAmount!)}'
+          : 'Batas harian disembunyikan';
+      icon = Icons.verified_user_outlined;
+    } else {
+      bg = c.brandTint;
+      accent = c.brand;
+      subtitle = 'Belum diatur · Lihat penjelasan';
+      trailingText = 'Belum diatur';
+      trailingSemantics = 'Aman dibelanjakan belum diatur';
+      icon = Icons.verified_user_outlined;
+    }
+
+    final amountWidget = Text(
+      trailingText,
+      semanticsLabel: trailingSemantics,
+      style: Theme.of(context).textTheme.titleMedium?.copyWith(color: accent),
     );
+
     return Material(
-      color: c.incomeTint,
+      color: bg,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: onPressed,
@@ -289,11 +467,7 @@ class SafeToSpendCard extends StatelessWidget {
                   color: c.surface,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(
-                  Icons.verified_user_outlined,
-                  color: c.positiveInk,
-                  size: 20,
-                ),
+                child: Icon(icon, color: accent, size: 20),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -306,21 +480,17 @@ class SafeToSpendCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Lihat batas harian',
+                      subtitle,
                       style: Theme.of(context).textTheme.bodySmall
                           ?.copyWith(color: c.mutedInk),
                     ),
-                    if (large) ...[const SizedBox(height: 8), amount],
+                    if (large) ...[const SizedBox(height: 8), amountWidget],
                   ],
                 ),
               ),
-              if (!large) ...[const SizedBox(width: 8), amount],
+              if (!large) ...[const SizedBox(width: 8), amountWidget],
               const SizedBox(width: 8),
-              CashFlowIcon(
-                CashFlowGlyph.chevron,
-                color: c.positiveInk,
-                size: 16,
-              ),
+              CashFlowIcon(CashFlowGlyph.chevron, color: accent, size: 16),
             ],
           ),
         ),

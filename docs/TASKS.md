@@ -228,15 +228,48 @@ Verification on 6 December 2026 (Antigravity Linux x86_64 VM — Flutter 3.50.0,
 
 ## M4: Dashboard, budget, activity and Safe-to-Spend
 
-**Objective:** derive trustworthy financial summaries. **Dependencies:** M3.
+**Status: in progress (M4A complete; M4B and M4C pending). Overall M4 is not yet complete.** **Dependencies:** M3 + M3 Stabilization (`d9cec45`).
 
-Tasks: dashboard totals and horizontal wallets; balance masking; monthly category budgets and unique constraints; threshold states; searchable/filterable grouped activity with stable IDs; Safe-to-Spend config/calculation/expired/deficit states; selected wallet archive handling; local-midnight refresh and empty views.
+M4 is split into three sub-milestones:
+- **M4A — Live Dashboard & Activity** (complete, 7 December 2026)
+- **M4B — Monthly Budget Management** (pending)
+- **M4C — Safe-to-Spend & Final Local Integration** (pending)
 
-**Expected output:** complete local-first MVP behind debug identity. **Acceptance:** reference fixture reconciles; no floating point; months and integer rounding correct; archived balances do not vanish. **Tests:** date boundaries, unbudgeted expenses and fee categories, 80/100/over-limit budgets, query filters, safe-day zero/negative/remainder, both themes.
+### M4A — Live Dashboard & Activity
 
-- [ ] Dashboard/history/budget queries agree with ledger.
-- [ ] Safe-to-Spend edge cases and midnight refresh tested.
-- [ ] End-to-end offline recording/review journey works.
+**Status: complete, 7 December 2026. Dependencies:** M3 Stabilization (`d9cec45`). [M4A inventory and verification](M4A_DASHBOARD_ACTIVITY.md)
+
+- [x] Owner-scoped reactive dashboard controllers (`dashboard_controllers.dart`) and live Beranda (`HomeScreen`, `BalanceCard`, `WalletCard`, `SafeToSpendCard`) wired to `FinancialQueryService`, `WalletRepository`, `CategoryRepository`, `SafeToSpendRepository`, and `ProfileRepository`.
+- [x] Total saldo includes all non-deleted wallets (including archived wallets with explicit notice), monthly income/expense respects half-open `Asia/Jakarta` month periods with period selector, opening balances excluded from income, transfer principal excluded from income/expense, and transfer fees counted once.
+- [x] Balance visibility toggle masks total, monthly income/expense, wallet balances, and Safe-to-Spend without leaking monetary values into accessibility labels; active wallet carousel links to real `/wallets/:id` UUIDs; recent activity links to real `/transactions/:id` and `/transfers/:id` UUIDs.
+- [x] Owner-scoped reactive activity controllers (`activity_controllers.dart`) and live Aktivitas (`ActivityScreen`, `CanonicalActivityRow`) backed by canonical `activity_events` with Jakarta date grouping, search (note/category/source & destination wallet), period/wallet/type/category combined filters, filter & scroll persistence, archived reference preservation, tombstone exclusion, and empty vs filtered-empty distinction.
+- [x] Removed financial preview fixture dependency from live Beranda & Aktivitas; marked `BudgetScreen` explicitly as `PRATINJAU` until M4B; read-only Safe-to-Spend summary on Beranda without configuration UI (M4C).
+- [x] Disambiguated Drift `StreamQueryStore` trigger SQL keys (`SELECT 1 AS ...`) and synchronous subscription cancellation on `onCancel` so concurrent dashboard/activity/Safe-to-Spend streams update reactively and dispose cleanly alongside M3 Stabilization's `AppDatabase.close()`.
+- [x] Automated M4A tests (21 new tests covering empty DB, Section 13 reconciliation scenario, archived wallets, Jakarta month boundaries, cross-month edit/delete/transfer reactivity, hidden-balance semantics, Safe-to-Spend read-only states, activity search/combined filters/scroll preservation, owner isolation, loading/error honesty, file-backed close lifecycle, release/profile gating, and 360/390 × 1x/2x × light/dark + keyboard + 48px a11y matrix) passing alongside all 167 M1–M3S tests.
+
+Verification on 7 December 2026 (Antigravity Linux x86_64 VM — Flutter 3.50.0, Dart 3.14.0, SQLite 3.50.6; baseline commit `d9cec45`):
+
+| Check | Actual result |
+|---|---|
+| `flutter pub get --enforce-lockfile` | Exit 0; zero dependency or lockfile changes |
+| `dart format --output=none --set-exit-if-changed lib test` | Exit 0; zero pending changes |
+| `flutter analyze --no-pub` | Exit 0; zero issues |
+| `flutter test --no-pub test/features/dashboard/ test/features/activity/` | Exit 0; 21 passed, 0 failed |
+| `flutter test --no-pub` | Exit 0; 188 passed (167 M1–M3S baseline + 21 M4A), 0 failed |
+| Frozen design & schema v1 | Unchanged (`design/CashFlow.figcraft` SHA-256 `2ed6c73c6e38c0543cdecae954c6bc9dc91b6db62afe67a53d74bc131b0d91a6`) |
+| Android debug APK & emulator launch (M4A) | Deferred to local workstation (prior M3 Android runtime verification does not cover M4A UI) |
+
+### M4B — Monthly Budget Management
+
+**Status: pending. Dependencies:** M4A complete.
+
+- [ ] Monthly category budgets (`/budget`, `/budget/manage`, `/budget/:id`) wired to `BudgetRepository` with unique constraints, unrounded `80%`/`100%`/`>100%` threshold states, half-up display rounding, and unbudgeted/transfer-fee labeling.
+
+### M4C — Safe-to-Spend & Final Local Integration
+
+**Status: pending. Dependencies:** M4B complete.
+
+- [ ] Safe-to-Spend configuration & calculation UI (`/safe-to-spend`) wired to `SafeToSpendRepository` (expired/deficit/remainder states, archived selected wallet warning, local-midnight refresh, and final end-to-end local verification).
 
 ## M5: Authentication and Supabase integration
 

@@ -59,7 +59,7 @@ class DriftSafeToSpendRepository implements SafeToSpendRepository {
   Stream<SafeToSpendConfigRecord?> watchConfiguration() {
     _writer.assertActiveOwner();
     final trigger = _db.customSelect(
-      'SELECT 1',
+      'SELECT 1 AS sts_config_trigger',
       readsFrom: {_db.safeToSpendConfigs, _db.safeToSpendWallets},
     );
     return trigger.watch().asyncMap((_) => getConfiguration());
@@ -542,7 +542,7 @@ class DriftSafeToSpendRepository implements SafeToSpendRepository {
   }) {
     _writer.assertActiveOwner();
     final trigger = _db.customSelect(
-      'SELECT 1',
+      'SELECT 1 AS sts_calc_trigger',
       readsFrom: {
         _db.safeToSpendConfigs,
         _db.safeToSpendWallets,

@@ -56,9 +56,22 @@ Future<ProviderContainer> pumpCashFlow(
     // Let unmounted Drift StreamProvider subscriptions complete StreamQueryStore
     // cleanup before AppDatabase.close() iterates active streams.
     await tester.pump(Duration.zero);
+    final db = container.read(ownerDatabaseProvider);
     container.dispose();
+    if (db != null) {
+      await tester.runAsync(db.close);
+    }
     await tester.pump(Duration.zero);
   });
+  if (databaseFactory is FileOwnerDatabaseFactory &&
+      container.read(ownerDatabaseProvider) != null) {
+    await tester.runAsync(() async {
+      await container
+          .read(requiredOwnerDatabaseProvider)
+          .customSelect('SELECT 1 AS warmup_trigger')
+          .get();
+    });
+  }
   await tester.pumpWidget(
     UncontrolledProviderScope(container: container, child: const CashFlowApp()),
   );

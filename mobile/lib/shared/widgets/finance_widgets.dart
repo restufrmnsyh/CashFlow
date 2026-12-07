@@ -1,8 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../models/finance_view_data.dart';
+import '../../core/constants/cashflow_constants.dart';
+import '../../core/database/app_database.dart';
 import '../../core/theme/cashflow_colors.dart';
 import '../../core/utils/rupiah.dart';
+import '../../features/categories/domain/category_models.dart';
+import '../../features/wallets/domain/wallet_models.dart';
+import '../models/finance_view_data.dart';
+import '../models/visual_catalog.dart';
 import 'cashflow_icon.dart';
 
 class CategoryIcon extends StatelessWidget {
@@ -105,6 +110,152 @@ class TransactionRow extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       walletLabel,
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: c.mutedInk),
+                    ),
+                    if (large) ...[const SizedBox(height: 8), money],
+                  ],
+                ),
+              ),
+              if (!large) ...[const SizedBox(width: 8), money],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Formats a wallet display label while preserving archived status for history.
+String formatHistoricalWalletName(
+  WalletRecord? wallet, {
+  String fallback = 'Dompet',
+}) {
+  if (wallet == null) return fallback;
+  return wallet.isArchived ? '${wallet.name} (Diarsipkan)' : wallet.name;
+}
+
+/// Formats a category display label while preserving archived status for history.
+String formatHistoricalCategoryName(
+  CategoryRecord? category, {
+  String fallback = 'Kategori',
+}) {
+  if (category == null) return fallback;
+  return category.isArchived ? '${category.name} (Diarsipkan)' : category.name;
+}
+
+/// Reusable canonical activity row backed directly by Drift `activity_events`.
+///
+/// Renders income (`+`), expense (`−`), and single canonical transfer rows
+/// (neutral amount with explicit fee suffix when `feeAmount > 0`), preserving
+/// historical names of archived wallets and categories.
+class CanonicalActivityRow extends StatelessWidget {
+  const CanonicalActivityRow({
+    super.key,
+    required this.event,
+    required this.walletsById,
+    required this.categoriesById,
+    required this.onPressed,
+    this.divider = false,
+  });
+
+  final ActivityEvent event;
+  final Map<String, WalletRecord> walletsById;
+  final Map<String, CategoryRecord> categoriesById;
+  final VoidCallback onPressed;
+  final bool divider;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = CashFlowColors.of(context);
+    final large = MediaQuery.textScalerOf(context).scale(14) > 20;
+
+    final isTransfer = event.eventKind == 'transfer';
+    final isIncome = event.eventKind == TransactionKindValues.income;
+    final trimmedNote = event.note.trim();
+
+    final String title;
+    final String subtitle;
+    final String amountText;
+    final Color amountColor;
+    final CashFlowGlyph glyph;
+    final String colorKey;
+
+    if (isTransfer) {
+      final srcName = formatHistoricalWalletName(
+        walletsById[event.walletId],
+        fallback: 'Dompet asal',
+      );
+      final dstName = formatHistoricalWalletName(
+        walletsById[event.destinationWalletId],
+        fallback: 'Dompet tujuan',
+      );
+      title = trimmedNote.isNotEmpty ? trimmedNote : 'Transfer';
+      final feeSuffix = event.feeAmount > 0
+          ? ' · Biaya ${rupiah(event.feeAmount)}'
+          : '';
+      subtitle = '$srcName → $dstName$feeSuffix';
+      amountText = rupiah(event.amount);
+      amountColor = c.brand;
+      glyph = CashFlowGlyph.transfer;
+      colorKey = ColorKeyValues.indigo;
+    } else {
+      final walletName = formatHistoricalWalletName(
+        walletsById[event.walletId],
+      );
+      final category = event.categoryId == null
+          ? null
+          : categoriesById[event.categoryId!];
+      final categoryLabel = formatHistoricalCategoryName(
+        category,
+        fallback: isIncome ? 'Pemasukan' : 'Pengeluaran',
+      );
+      title = trimmedNote.isNotEmpty
+          ? trimmedNote
+          : (category?.name ?? categoryLabel);
+      subtitle = '$walletName · $categoryLabel';
+      amountText = isIncome
+          ? rupiahIncome(event.amount)
+          : rupiahExpense(event.amount);
+      amountColor = isIncome ? c.positiveInk : c.negativeInk;
+      glyph = category != null
+          ? categoryIconGlyph(category.iconKey)
+          : (isIncome ? CashFlowGlyph.income : CashFlowGlyph.expense);
+      colorKey =
+          category?.colorKey ??
+          (isIncome ? ColorKeyValues.green : ColorKeyValues.red);
+    }
+
+    final money = Text(
+      amountText,
+      style: Theme.of(context).textTheme.titleSmall
+          ?.copyWith(color: amountColor),
+    );
+
+    return InkWell(
+      onTap: onPressed,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            border: divider
+                ? Border(bottom: BorderSide(color: c.border))
+                : null,
+          ),
+          child: Row(
+            children: [
+              CashFlowBadgeIcon(glyph: glyph, colorKey: colorKey),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: Theme.of(context).textTheme.titleSmall),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
                       style: Theme.of(context).textTheme.bodySmall
                           ?.copyWith(color: c.mutedInk),
                     ),

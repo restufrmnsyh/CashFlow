@@ -158,7 +158,7 @@ class FinancialQueryService {
   }) {
     _assertOpen();
     final trigger = db.customSelect(
-      'SELECT 1',
+      'SELECT 1 AS wallet_balances_trigger',
       readsFrom: {db.wallets, db.transactions, db.transfers},
     );
     return trigger.watch().asyncMap(

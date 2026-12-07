@@ -1,16 +1,23 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../app/preview/financial_fixture.dart';
-import '../../../app/preview/preview_states.dart';
+import '../../../app/preview/financial_fixture.dart'
+    show PreviewScenario, previewScenarioProvider;
+import '../../../core/constants/cashflow_constants.dart';
+import '../../../core/errors/failure_message.dart';
 import '../../../core/theme/cashflow_colors.dart';
+import '../../../core/utils/jakarta_date_format.dart';
+import '../../../shared/models/finance_view_data.dart';
 import '../../../shared/widgets/buttons.dart';
 import '../../../shared/widgets/feedback.dart';
 import '../../../shared/widgets/finance_widgets.dart';
 import '../../../shared/widgets/inputs.dart';
 import '../../../shared/widgets/overlays.dart';
 import '../../../shared/widgets/screen_layout.dart';
+import '../application/activity_controllers.dart';
 
+/// Pure helper retained for M1 financial fixture unit tests.
 List<PreviewEntry> filterPreviewEntries(
   List<PreviewEntry> entries, {
   String query = '',
@@ -39,243 +46,375 @@ class ActivityScreen extends ConsumerStatefulWidget {
 }
 
 class _ActivityScreenState extends ConsumerState<ActivityScreen> {
-  final _search = TextEditingController();
-  EntryKind? _kind;
-  String? _wallet;
-  FinanceCategory? _category;
-  int? _day;
+  late final TextEditingController _search;
+
+  @override
+  void initState() {
+    super.initState();
+    _search = TextEditingController(
+      text: ref.read(activityFilterProvider).query,
+    );
+  }
+
   @override
   void dispose() {
     _search.dispose();
     super.dispose();
   }
 
-  Future<void> _dateFilter() => showCashFlowSheet<void>(
-    context: context,
-    title: 'Filter tanggal',
-    builder: (context) => Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final item in <int?, String>{
-          null: 'Semua tanggal',
-          24: '24 November 2026',
-          23: '23 November 2026',
-        }.entries)
-          ListTile(
-            title: Text(item.value),
-            selected: _day == item.key,
-            onTap: () {
-              setState(() => _day = item.key);
-              Navigator.of(context).pop();
-            },
-          ),
-      ],
-    ),
-  );
+  Future<void> _dateFilter(ActivityScreenData data) async {
+    final current = ref.read(activityFilterProvider).dateFilter;
+    final currentMonth = data.today.toMonthPeriod();
+    final prevMonth = previousMonthPeriod(currentMonth);
 
-  Future<void> _walletFilter(FinancialFixture data) => showCashFlowSheet<void>(
-    context: context,
-    title: 'Filter dompet',
-    builder: (context) => Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final item in <String?, String>{
-          null: 'Semua dompet',
-          for (final wallet in data.wallets) wallet.id: wallet.name,
-        }.entries)
-          ListTile(
-            title: Text(item.value),
-            selected: _wallet == item.key,
-            onTap: () {
-              setState(() => _wallet = item.key);
-              Navigator.of(context).pop();
-            },
-          ),
-      ],
-    ),
-  );
-
-  Future<void> _categoryFilter() => showCashFlowSheet<void>(
-    context: context,
-    title: 'Filter transaksi',
-    builder: (context) => StatefulBuilder(
-      builder: (context, updateSheet) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    await showCashFlowSheet<void>(
+      context: context,
+      title: 'Filter tanggal',
+      builder: (sheetContext) => Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            'Jenis transaksi',
-            style: Theme.of(context).textTheme.titleSmall,
+          ListTile(
+            title: const Text('Semua tanggal'),
+            selected: current is ActivityDateAll,
+            trailing: current is ActivityDateAll
+                ? const Icon(Icons.check, semanticLabel: 'Dipilih')
+                : null,
+            onTap: () {
+              ref
+                  .read(activityFilterProvider.notifier)
+                  .setDateFilter(const ActivityDateAll());
+              Navigator.of(sheetContext).pop();
+            },
           ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final item in <EntryKind?, String>{
-                null: 'Semua jenis',
-                EntryKind.expense: 'Pengeluaran',
-                EntryKind.income: 'Pemasukan',
-                EntryKind.transfer: 'Transfer',
-              }.entries)
-                CashFlowFilterChip(
-                  label: item.value,
-                  selected: _kind == item.key,
-                  onPressed: () {
-                    setState(() => _kind = item.key);
-                    updateSheet(() {});
-                  },
-                ),
-            ],
+          ListTile(
+            title: const Text('Hari ini'),
+            selected: current is ActivityDateToday,
+            trailing: current is ActivityDateToday
+                ? const Icon(Icons.check, semanticLabel: 'Dipilih')
+                : null,
+            onTap: () {
+              ref
+                  .read(activityFilterProvider.notifier)
+                  .setDateFilter(const ActivityDateToday());
+              Navigator.of(sheetContext).pop();
+            },
           ),
-          const SizedBox(height: 24),
-          Text('Kategori', style: Theme.of(context).textTheme.titleSmall),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final item in <FinanceCategory?, String>{
-                null: 'Semua kategori',
-                for (final category in FinanceCategory.values)
-                  category: categoryName(category),
-              }.entries)
-                CashFlowFilterChip(
-                  label: item.value,
-                  selected: _category == item.key,
-                  onPressed: () {
-                    setState(() => _category = item.key);
-                    updateSheet(() {});
-                  },
-                ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          CashFlowButton(
-            label: 'Terapkan',
-            onPressed: () => Navigator.of(context).pop(),
-          ),
+          for (final period in data.availablePeriods)
+            ListTile(
+              title: Text(
+                period == currentMonth
+                    ? 'Bulan ini (${formatIndonesianShortMonthYear(period)})'
+                    : period == prevMonth
+                    ? 'Bulan lalu (${formatIndonesianShortMonthYear(period)})'
+                    : formatIndonesianMonthYear(period),
+              ),
+              selected:
+                  current is ActivityDateMonth && current.period == period,
+              trailing: current is ActivityDateMonth && current.period == period
+                  ? const Icon(Icons.check, semanticLabel: 'Dipilih')
+                  : null,
+              onTap: () {
+                ref
+                    .read(activityFilterProvider.notifier)
+                    .setDateFilter(ActivityDateMonth(period));
+                Navigator.of(sheetContext).pop();
+              },
+            ),
         ],
       ),
-    ),
-  );
+    );
+  }
 
-  void _reset() => setState(() {
+  Future<void> _walletFilter(ActivityScreenData data) async {
+    final selectedWalletId = ref.read(activityFilterProvider).walletId;
+    await showCashFlowSheet<void>(
+      context: context,
+      title: 'Filter dompet',
+      builder: (sheetContext) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            title: const Text('Semua dompet'),
+            selected: selectedWalletId == null,
+            trailing: selectedWalletId == null
+                ? const Icon(Icons.check, semanticLabel: 'Dipilih')
+                : null,
+            onTap: () {
+              ref.read(activityFilterProvider.notifier).setWalletId(null);
+              Navigator.of(sheetContext).pop();
+            },
+          ),
+          for (final wallet in data.wallets)
+            ListTile(
+              title: Text(formatHistoricalWalletName(wallet)),
+              selected: selectedWalletId == wallet.id,
+              trailing: selectedWalletId == wallet.id
+                  ? const Icon(Icons.check, semanticLabel: 'Dipilih')
+                  : null,
+              onTap: () {
+                ref
+                    .read(activityFilterProvider.notifier)
+                    .setWalletId(wallet.id);
+                Navigator.of(sheetContext).pop();
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _categoryAndTypeFilter(ActivityScreenData data) async {
+    await showCashFlowSheet<void>(
+      context: context,
+      title: 'Filter transaksi',
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, updateSheet) {
+          final filter = ref.read(activityFilterProvider);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Jenis transaksi',
+                style: Theme.of(sheetContext).textTheme.titleSmall,
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final item in const <String?, String>{
+                    null: 'Semua jenis',
+                    TransactionKindValues.expense: 'Pengeluaran',
+                    TransactionKindValues.income: 'Pemasukan',
+                    'transfer': 'Transfer',
+                  }.entries)
+                    CashFlowFilterChip(
+                      label: item.value,
+                      selected: filter.eventKind == item.key,
+                      onPressed: () {
+                        ref
+                            .read(activityFilterProvider.notifier)
+                            .setEventKind(item.key);
+                        updateSheet(() {});
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              Text(
+                'Kategori',
+                style: Theme.of(sheetContext).textTheme.titleSmall,
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  CashFlowFilterChip(
+                    label: 'Semua kategori',
+                    selected: filter.categoryId == null,
+                    onPressed: () {
+                      ref
+                          .read(activityFilterProvider.notifier)
+                          .setCategoryId(null);
+                      updateSheet(() {});
+                    },
+                  ),
+                  for (final category in data.categories)
+                    CashFlowFilterChip(
+                      label: formatHistoricalCategoryName(category),
+                      selected: filter.categoryId == category.id,
+                      onPressed: () {
+                        ref
+                            .read(activityFilterProvider.notifier)
+                            .setCategoryId(category.id);
+                        updateSheet(() {});
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              CashFlowButton(
+                label: 'Terapkan',
+                onPressed: () => Navigator.of(sheetContext).pop(),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  void _resetFilters() {
     _search.clear();
-    _kind = null;
-    _wallet = null;
-    _category = null;
-    _day = null;
-  });
+    ref.read(activityFilterProvider.notifier).reset();
+  }
+
+  String _dateChipLabel(ActivityDateFilter filter) => switch (filter) {
+    ActivityDateAll() => 'Tanggal',
+    ActivityDateToday() => 'Hari ini',
+    ActivityDateMonth(:final period) => formatIndonesianShortMonthYear(period),
+  };
 
   @override
   Widget build(BuildContext context) {
-    final data = ref.watch(financialFixtureProvider);
-    if (data == null) return const SizedBox.shrink();
+    ref.listen<ActivityFilterState>(activityFilterProvider, (previous, next) {
+      if (_search.text != next.query) {
+        _search.value = TextEditingValue(
+          text: next.query,
+          selection: TextSelection.collapsed(offset: next.query.length),
+        );
+      }
+    });
+
+    final filter = ref.watch(activityFilterProvider);
+    final asyncActivity = ref.watch(activityHistoryProvider);
     final c = CashFlowColors.of(context);
-    final entries = filterPreviewEntries(
-      data.visibleEntries,
-      query: _search.text,
-      kind: _kind,
-      walletId: _wallet,
-      category: _category,
-      day: _day,
-    );
-    final state = previewStatePanel(
-      ref,
-      emptyTitle: 'Belum ada transaksi',
-      emptyMessage: 'Riwayat transaksi Anda akan muncul di sini.',
-    );
-    final groups = <int, List<PreviewEntry>>{};
-    for (final entry in entries) {
-      groups.putIfAbsent(entry.day, () => []).add(entry);
-    }
-    return MainScreenBody(
-      storageKey: '/activity',
-      children: [
-        const ScreenHeading(eyebrow: 'CATATAN KEUANGAN', title: 'Aktivitas'),
-        const SizedBox(height: 16),
-        CashFlowSearchInput(
-          controller: _search,
-          showLabel: false,
-          onChanged: (_) => setState(() {}),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 12,
-          runSpacing: 8,
-          children: [
-            CashFlowFilterChip(
-              label: _day == null ? 'Tanggal' : '$_day Nov',
-              selected: _day != null,
-              dropdown: true,
-              onPressed: _dateFilter,
-            ),
-            CashFlowFilterChip(
-              label: _wallet == null ? 'Dompet' : data.walletName(_wallet!),
-              selected: _wallet != null,
-              dropdown: true,
-              onPressed: () => _walletFilter(data),
-            ),
-            CashFlowFilterChip(
-              label: 'Kategori',
-              selected: _kind != null || _category != null,
-              dropdown: true,
-              onPressed: _categoryFilter,
-            ),
-          ],
-        ),
-        if (ref.watch(previewScenarioProvider) == PreviewScenario.offline) ...[
-          const SizedBox(height: 16),
-          const CashFlowOfflineBanner(),
+    final offline =
+        ref.watch(previewScenarioProvider) == PreviewScenario.offline;
+
+    return asyncActivity.when(
+      loading: () => MainScreenBody(
+        storageKey: '/activity',
+        children: [
+          const ScreenHeading(eyebrow: 'CATATAN KEUANGAN', title: 'Aktivitas'),
+          const SizedBox(height: 24),
+          const Center(child: CashFlowLoadingState(label: 'Memuat aktivitas…')),
         ],
-        if (state != null)
-          state
-        else if (entries.isEmpty)
-          CashFlowEmptyState(
-            title: 'Transaksi tidak ditemukan',
-            message: 'Coba kata kunci atau filter lain.',
-            actionLabel: 'Hapus filter',
-            onAction: _reset,
-          )
-        else
-          for (final group in groups.entries) ...[
-            const SizedBox(height: 24),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(switch (group.key) {
-                    24 => 'Hari ini',
-                    23 => 'Kemarin',
-                    _ => 'Minggu',
-                  }, style: Theme.of(context).textTheme.titleMedium),
-                ),
-                Text(
-                  '${group.key} NOV',
-                  style: Theme.of(context).textTheme.labelMedium
-                      ?.copyWith(color: c.brand),
-                ),
-              ],
+      ),
+      error: (error, _) => MainScreenBody(
+        storageKey: '/activity',
+        children: [
+          const ScreenHeading(eyebrow: 'CATATAN KEUANGAN', title: 'Aktivitas'),
+          const SizedBox(height: 24),
+          CashFlowErrorState(
+            message: userSafeFailureMessage(error),
+            onRetry: () => ref.invalidate(activityHistoryProvider),
+          ),
+        ],
+      ),
+      data: (data) {
+        if (data == null) return const SizedBox.shrink();
+
+        final selectedWallet = filter.walletId == null
+            ? null
+            : data.walletsById[filter.walletId!];
+
+        return MainScreenBody(
+          storageKey: '/activity',
+          children: [
+            const ScreenHeading(
+              eyebrow: 'CATATAN KEUANGAN',
+              title: 'Aktivitas',
             ),
-            const SizedBox(height: 12),
-            SurfaceGroup(
+            const SizedBox(height: 16),
+            CashFlowSearchInput(
+              controller: _search,
+              showLabel: false,
+              onChanged: (value) =>
+                  ref.read(activityFilterProvider.notifier).setQuery(value),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
               children: [
-                for (final entry in group.value)
-                  TransactionRow(
-                    entry: entry,
-                    divider: entry != group.value.last,
-                    walletLabel: entry.kind == EntryKind.transfer
-                        ? '${data.walletName(entry.walletId)} → ${data.walletName(entry.destinationId!)}'
-                        : '${data.walletName(entry.walletId)} · ${categoryName(entry.category)}',
-                    onPressed: () => showCashFlowSnackbar(
-                      context,
-                      'Data contoh pratinjau — catat transaksi atau transfer nyata melalui tombol Tambah.',
-                    ),
+                CashFlowFilterChip(
+                  label: _dateChipLabel(filter.dateFilter),
+                  selected: filter.dateFilter is! ActivityDateAll,
+                  dropdown: true,
+                  onPressed: () => _dateFilter(data),
+                ),
+                CashFlowFilterChip(
+                  label: selectedWallet == null
+                      ? 'Dompet'
+                      : selectedWallet.name,
+                  selected: filter.walletId != null,
+                  dropdown: true,
+                  onPressed: () => _walletFilter(data),
+                ),
+                CashFlowFilterChip(
+                  label: 'Kategori',
+                  selected:
+                      filter.eventKind != null || filter.categoryId != null,
+                  dropdown: true,
+                  onPressed: () => _categoryAndTypeFilter(data),
+                ),
+                if (filter.hasActiveFilters)
+                  CashFlowFilterChip(
+                    label: 'Hapus filter',
+                    onPressed: _resetFilters,
                   ),
               ],
             ),
+            if (offline) ...[
+              const SizedBox(height: 16),
+              const CashFlowOfflineBanner(),
+            ],
+            if (!data.hasAnyLedgerActivity && !filter.hasActiveFilters) ...[
+              const SizedBox(height: 16),
+              const CashFlowEmptyState(
+                title: 'Belum ada transaksi',
+                message:
+                    'Riwayat transaksi dan transfer Anda akan muncul di sini.',
+              ),
+            ] else if (data.groups.isEmpty) ...[
+              const SizedBox(height: 16),
+              CashFlowEmptyState(
+                title: 'Transaksi tidak ditemukan',
+                message: 'Coba kata kunci atau filter lain.',
+                actionLabel: 'Hapus filter',
+                onAction: _resetFilters,
+              ),
+            ] else
+              for (final group in data.groups) ...[
+                const SizedBox(height: 24),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        formatIndonesianActivityDateGroupHeader(
+                          group.date,
+                          today: data.today,
+                        ),
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    Text(
+                      formatIndonesianDayMonthUpper(
+                        group.date,
+                        referenceYear: data.today.year,
+                      ),
+                      style: Theme.of(context).textTheme.labelMedium
+                          ?.copyWith(color: c.brand),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                SurfaceGroup(
+                  children: [
+                    for (var i = 0; i < group.events.length; i++)
+                      CanonicalActivityRow(
+                        event: group.events[i],
+                        walletsById: data.walletsById,
+                        categoriesById: data.categoriesById,
+                        divider: i < group.events.length - 1,
+                        onPressed: () {
+                          final event = group.events[i];
+                          context.push(
+                            event.eventKind == 'transfer'
+                                ? '/transfers/${event.sourceId}'
+                                : '/transactions/${event.sourceId}',
+                          );
+                        },
+                      ),
+                  ],
+                ),
+              ],
           ],
-      ],
+        );
+      },
     );
   }
 }
