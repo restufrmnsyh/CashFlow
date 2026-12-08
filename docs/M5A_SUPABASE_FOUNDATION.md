@@ -1,11 +1,11 @@
 # M5A — Supabase Database Foundation & Row-Level Security
 
-**Status:** Local backend foundation complete and verified on disposable local Supabase PostgreSQL 17 stack (8 December 2026). **Hosted staging setup & hosted staging verification remain pending** (no remote Supabase project was created, linked, or pushed during M5A). Overall **M5 (Authentication & Supabase Integration)** is **in progress** (M5A local foundation complete; M5B and M5C pending).
+**Status:** **Complete (8 December 2026)** — Both local disposable PostgreSQL 17 verification and hosted `cashflow-staging` (`ccbskebmstxblwzcgaua`) deployment, security regression (256 HTTP checks + 25 rolled-back SQL constraint assertions), and exact-ID cleanup have passed. See [M5A Hosted Verification](M5A_HOSTED_VERIFICATION.md). Overall **M5 (Authentication & Supabase Integration)** remains **in progress** (M5B and M5C pending).
 
-**Baseline Git commit:** `a2c090e30daa31dd6dac8a09f8ba5a6d575ed2bd` (`a2c090e` — M4 Stabilization & Android Quality Gate)
+**Baseline Git commit:** `a2c090e30daa31dd6dac8a09f8ba5a6d575ed2bd` (`a2c090e` — M4 Stabilization) · **M5A foundation checkpoint:** `9264bceae7342426b543ab9dd96728818b6917d9` (`9264bce`)
 
 **Milestone split:**
-- **M5A — Supabase Database Foundation & Row-Level Security** (local foundation complete, hosted staging verification pending)
+- **M5A — Supabase Database Foundation & Row-Level Security** (complete — local & hosted `cashflow-staging` verified)
 - **M5B — Flutter Email Authentication, Session Lifecycle & Onboarding Ownership** (pending)
 - **M5C — Staging Auth Verification, Security Hardening & Google Sign-In Scope Decision** (pending)
 
@@ -152,8 +152,8 @@ When M6A introduces cloud sync RPCs (push mutation & pull changes):
 
 ### Local vs Hosted Staging Status
 - **Local backend foundation:** **COMPLETE & VERIFIED** (217 pgTAP assertions + 46 real PostgREST/GoTrue HTTP security assertions passing on disposable PostgreSQL 17.12).
-- **Hosted staging setup:** **PENDING** (requires user to create a free Supabase staging project).
-- **Actual hosted staging verification:** **PENDING** (must run migrations + pgTAP/REST security verification against the hosted staging project before M5B is marked provider-integrated).
+- **Hosted staging setup:** **COMPLETE** (`cashflow-staging` / `ccbskebmstxblwzcgaua`, `ap-southeast-1`, PostgreSQL `17.12.0.002`, both M5A migrations deployed cleanly).
+- **Actual hosted staging verification:** **COMPLETE & VERIFIED** (**256/256** hosted HTTPS PostgREST/GoTrue security checks + **25/25** rolled-back SQL constraint assertions + verified zero-row/zero-QA-user cleanup). See [M5A Hosted Verification](M5A_HOSTED_VERIFICATION.md).
 
 ---
 

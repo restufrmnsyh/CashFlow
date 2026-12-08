@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-M0–M4 (including M3 Stabilization and M4 Stabilization) are complete and verified on Android API 30. M5 (Authentication & Supabase Integration) is in progress: **M5A (Supabase Database Foundation & RLS)** local foundation is complete and verified on disposable local PostgreSQL 17, while hosted staging setup/verification, **M5B**, and **M5C** remain pending. [M3 Stabilization](M3_STABILIZATION.md) · [M4 Stabilization](M4_STABILIZATION.md) · [M5A Supabase Foundation](M5A_SUPABASE_FOUNDATION.md)
+M0–M4 (including M3 Stabilization and M4 Stabilization) are complete and verified on Android API 30. M5 (Authentication & Supabase Integration) is in progress: **M5A (Supabase Database Foundation & RLS)** is fully complete and verified on both local PostgreSQL 17 and hosted `cashflow-staging`, while **M5B** and **M5C** remain pending. [M3 Stabilization](M3_STABILIZATION.md) · [M4 Stabilization](M4_STABILIZATION.md) · [M5A Supabase Foundation](M5A_SUPABASE_FOUNDATION.md) · [M5A Hosted Verification](M5A_HOSTED_VERIFICATION.md)
 
 ## M0: Flutter environment and project setup
 
@@ -317,21 +317,21 @@ M5 is pending and ready to start as a separate milestone. Physical TalkBack and 
 
 ## M5: Authentication and Supabase integration
 
-**Status: in progress (M5A local backend foundation complete; hosted staging verification, M5B, and M5C pending).** **Objective:** replace debug identity with real owner-scoped accounts. **Dependencies:** stable M0–M4 (`a2c090e`).
+**Status: in progress (M5A complete — local & hosted `cashflow-staging` verified; M5B and M5C pending).** **Objective:** replace debug identity with real owner-scoped accounts. **Dependencies:** stable M0–M4 (`a2c090e`).
 
 M5 is split into three sub-milestones:
-- **M5A — Supabase Database Foundation & Row-Level Security** (local foundation complete, 8 December 2026; hosted staging push/verification pending)
+- **M5A — Supabase Database Foundation & Row-Level Security** (complete, 8 December 2026 — local & hosted `cashflow-staging` verified)
 - **M5B — Flutter Email Authentication, Session Lifecycle & Onboarding Ownership** (pending)
 - **M5C — Staging Auth Verification, Security Hardening & Google Sign-In Scope Decision** (pending)
 
 ### M5A — Supabase Database Foundation & Row-Level Security
 
-**Status: local foundation complete, 8 December 2026 (hosted staging setup & verification pending). Dependencies:** M4 Stabilization complete (`a2c090e`). [M5A inventory, verification & staging guide](M5A_SUPABASE_FOUNDATION.md)
+**Status: complete, 8 December 2026 (`9264bce` + hosted staging verified). Dependencies:** M4 Stabilization complete (`a2c090e`). [M5A inventory & staging guide](M5A_SUPABASE_FOUNDATION.md) · [M5A hosted verification](M5A_HOSTED_VERIFICATION.md)
 
 - [x] Standard Supabase CLI configuration (`supabase/config.toml`, CLI `3.5.0`, PostgreSQL `17`), `.env.example` public placeholders, and `.gitignore` updates (`supabase/.temp/`, `supabase/.branches/`).
 - [x] Reviewed PostgreSQL migrations (`20261208000001_m5a_cloud_schema.sql`, `20261208000002_m5a_rls_and_grants.sql`) creating the 8 cloud domain tables + 3 cloud-only sync metadata tables (`sync_counters`, `sync_changes`, `sync_operation_receipts`) with `bigint` IDR bounds, `timestamptz(3)`, fixed UTC+7 Jakarta `occurred_on` checks, composite same-owner `RESTRICT` FKs, partial unique indexes, forced RLS, `REVOKE ALL` from `PUBLIC`/`anon`/`authenticated`, and `SELECT`-only owner-scoped policies for `authenticated`.
 - [x] Local disposable PostgreSQL 17 + GoTrue + PostgREST + Kong verification: reproducible `db reset`, 217/217 pgTAP assertions (`01_schema_structure_test.sql`, `02_schema_integrity_test.sql`, `03_rls_security_test.sql`), and 46/46 real HTTP REST API security assertions (`rest_api_security_test.mjs`) passing; Flutter 230/230 regression suite untouched and passing.
-- [ ] Hosted Supabase staging project creation, migration push (`supabase db push`), and staging RLS/REST security verification (requires user-provisioned free staging project before M5B provider sign-off).
+- [x] Hosted Supabase staging (`cashflow-staging` / `ccbskebmstxblwzcgaua`, `ap-southeast-1`, PostgreSQL `17.12.0.002`) migration deployment (`Remote database is up to date`), **256/256** hosted HTTPS PostgREST/GoTrue security checks (`supabase/tests/hosted_security_test.mjs`), **25/25** rolled-back SQL constraint assertions (`supabase/tests/hosted_constraints_check.sql`), and verified exact-ID cleanup (`0` `auth.users`, `0` rows across all 11 `public` tables, `11` forced-RLS tables, `11` `SELECT` policies, `0` grant violations).
 
 ### M5B — Flutter Email Authentication, Session Lifecycle & Onboarding Ownership (Pending)
 
