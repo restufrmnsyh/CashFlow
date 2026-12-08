@@ -1,17 +1,42 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/routing/app_router.dart';
-import '../core/theme/cashflow_theme.dart';
 import '../core/theme/cashflow_colors.dart';
+import '../core/theme/cashflow_theme.dart';
+import '../features/safe_to_spend/application/safe_to_spend_controllers.dart';
 import '../features/settings/application/appearance.dart';
 
-class CashFlowApp extends ConsumerWidget {
+class CashFlowApp extends ConsumerStatefulWidget {
   const CashFlowApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<CashFlowApp> createState() => _CashFlowAppState();
+}
+
+class _CashFlowAppState extends ConsumerState<CashFlowApp> {
+  late final AppLifecycleListener _lifecycleListener;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycleListener = AppLifecycleListener(onResume: _handleAppResumed);
+  }
+
+  void _handleAppResumed() {
+    if (!mounted) return;
+    ref.read(jakartaTodayProvider.notifier).refresh();
+  }
+
+  @override
+  void dispose() {
+    _lifecycleListener.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return MaterialApp.router(
       title: 'CashFlow',
       debugShowCheckedModeBanner: false,

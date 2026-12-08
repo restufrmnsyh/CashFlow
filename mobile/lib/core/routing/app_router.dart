@@ -15,6 +15,8 @@ import '../../features/budgets/presentation/budget_screen.dart';
 import '../../features/activity/presentation/activity_screen.dart';
 import '../../features/categories/presentation/category_form_screen.dart';
 import '../../features/categories/presentation/category_list_screen.dart';
+import '../../features/safe_to_spend/presentation/safe_to_spend_detail_screen.dart';
+import '../../features/safe_to_spend/presentation/safe_to_spend_form_screen.dart';
 import '../../features/settings/presentation/account_screen.dart';
 import '../../features/transactions/presentation/transaction_detail_screen.dart';
 import '../../features/transactions/presentation/transaction_form_screen.dart';
@@ -45,6 +47,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     '/categories',
     '/categories/new',
     '/safe-to-spend',
+    '/safe-to-spend/edit',
     '/account/profile',
     '/account/security',
     '/account/sync',
@@ -222,8 +225,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           CategoryFormScreen(categoryId: state.pathParameters['id']!),
         ),
       ),
+      GoRoute(
+        path: '/safe-to-spend',
+        pageBuilder: (context, state) =>
+            cashFlowPage(context, state, const SafeToSpendDetailScreen()),
+      ),
+      GoRoute(
+        path: '/safe-to-spend/edit',
+        pageBuilder: (context, state) =>
+            cashFlowPage(context, state, const SafeToSpendFormScreen()),
+      ),
       for (final item in const {
-        '/safe-to-spend': 'Aman dibelanjakan',
         '/account/profile': 'Edit profil',
         '/account/security': 'Keamanan dan privasi',
         '/account/sync': 'Pusat sinkronisasi',

@@ -10,6 +10,7 @@ import '../../../core/utils/jakarta_date_format.dart';
 import '../../../core/utils/money_math.dart';
 import '../../../shared/providers/repository_providers.dart';
 import '../../categories/domain/category_models.dart';
+import '../../safe_to_spend/application/safe_to_spend_controllers.dart';
 import '../../safe_to_spend/domain/safe_to_spend_models.dart';
 import '../../settings/domain/profile_models.dart';
 import '../../wallets/application/wallet_controllers.dart';
@@ -116,7 +117,7 @@ final dashboardStateProvider = StreamProvider.autoDispose<DashboardState?>((
   }
 
   final period = ref.watch(dashboardSelectedPeriodProvider);
-  final today = ref.watch(cashFlowClockProvider).todayJakarta();
+  final today = ref.watch(jakartaTodayProvider);
   final walletRepo = ref.watch(walletRepositoryProvider);
   final categoryRepo = ref.watch(categoryRepositoryProvider);
   final queryService = ref.watch(financialQueryServiceProvider);

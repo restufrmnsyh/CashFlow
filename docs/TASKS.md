@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-M0–M3C implementation is complete. M3 Stabilization passed the Windows automated gate, the Android reconciliation and restart checks, and the separate Android safety checks. M4 is ready to start. M4–M7 remain pending. [Initial Android verification](M3_ANDROID_VERIFICATION.md) · [M3 Stabilization](M3_STABILIZATION.md)
+M0–M4 local implementation (including M3 Stabilization and M4A–M4C) is complete. Post-M4 Android Quality Gate (native Android debug APK build, emulator/device runtime verification, and visual checks across all M4 screens) is next before M5–M7. [Initial Android verification](M3_ANDROID_VERIFICATION.md) · [M3 Stabilization](M3_STABILIZATION.md) · [M4A](M4A_DASHBOARD_ACTIVITY.md) · [M4B](M4B_BUDGETS.md) · [M4C](M4C_SAFE_TO_SPEND.md)
 
 ## M0: Flutter environment and project setup
 
@@ -228,12 +228,13 @@ Verification on 6 December 2026 (Antigravity Linux x86_64 VM — Flutter 3.50.0,
 
 ## M4: Dashboard, budget, activity and Safe-to-Spend
 
-**Status: in progress (M4A and M4B complete; M4C pending). Overall M4 is not yet complete.** **Dependencies:** M3 + M3 Stabilization (`d9cec45`).
+**Status: implementation complete (M4A, M4B, and M4C complete; Post-M4 Android Quality Gate pending on local Android workstation).** **Dependencies:** M3 + M3 Stabilization (`d9cec45`).
 
-M4 is split into three sub-milestones:
+M4 was split into three sub-milestones:
 - **M4A — Live Dashboard & Activity** (complete, 7 December 2026; `d5c0b7e`)
-- **M4B — Monthly Budget Management** (complete, 7 December 2026)
-- **M4C — Safe-to-Spend & Final Local Integration** (pending)
+- **M4B — Monthly Budget Management** (complete, 7 December 2026; `8190aa2`)
+- **M4C — Safe-to-Spend & Final Local Integration** (complete, 8 December 2026)
+- **Post-M4 Android Quality Gate** (pending — native Android debug APK build, emulator/device runtime verification, and visual checks via Codex on local workstation before M5)
 
 ### M4A — Live Dashboard & Activity
 
@@ -261,7 +262,7 @@ Verification on 7 December 2026 (Antigravity Linux x86_64 VM — Flutter 3.50.0,
 
 ### M4B — Monthly Budget Management
 
-**Status: complete, 7 December 2026. Dependencies:** M4A complete (`d5c0b7e`). [M4B inventory and verification](M4B_BUDGETS.md)
+**Status: complete, 7 December 2026 (`8190aa2`). Dependencies:** M4A complete (`d5c0b7e`). [M4B inventory and verification](M4B_BUDGETS.md)
 
 - [x] Owner-scoped reactive budget controllers (`budget_controllers.dart`) and live Anggaran branch routes (`/budget`, `/budget?month=YYYY-MM`, `/budget/manage`, `/budget/new`, `/budget/:id`, `/budget/:id/edit`) wired to `BudgetRepository`, `CategoryRepository`, `WalletRepository`, `FinancialQueryService`, `MoneyMath`, and `AtomicMutationWriter`.
 - [x] Removed M1 preview fixture dependency and `PRATINJAU` marker from `BudgetScreen`; honest loading, retryable error, empty, offline, and local-save feedback states with zero synthetic `Rp0` or preview fallback.
@@ -283,9 +284,27 @@ Verification on 7 December 2026 (Antigravity Linux x86_64 VM — Flutter 3.50.0,
 
 ### M4C — Safe-to-Spend & Final Local Integration
 
-**Status: pending. Dependencies:** M4B complete.
+**Status: complete, 8 December 2026 (Post-M4 Android Quality Gate pending). Dependencies:** M4B complete (`8190aa2`). [M4C inventory and verification](M4C_SAFE_TO_SPEND.md)
 
-- [ ] Safe-to-Spend configuration & calculation UI (`/safe-to-spend`) wired to `SafeToSpendRepository` (expired/deficit/remainder states, archived selected wallet warning, local-midnight refresh, and final end-to-end local verification).
+- [x] Owner-scoped reactive Safe-to-Spend controllers (`safe_to_spend_controllers.dart`) and live routes (`/safe-to-spend`, `/safe-to-spend/edit`) wired to `SafeToSpendRepository`, `WalletRepository`, `FinancialQueryService`, and `MoneyMath` (replacing the final financial `DevelopmentDestination` placeholder).
+- [x] Deterministic `Asia/Jakarta` midnight rollover (`jakartaTodayProvider` + `durationUntilNextJakartaMidnight`) and `AppLifecycleListener.onResume` refresh in `CashFlowApp` wired into both Beranda (`SafeToSpendCard`) and `/safe-to-spend`.
+- [x] `all_active` and explicit active-only `selected` wallet picker (`showSafeToSpendWalletPicker`) with empty-wallet CTA retaining draft, archived-wallet exclusion warning (including transition to `unconfigured` without silently deleting historical config), integer IDR obligations/reserve validation, Jakarta date picker, exact integer-floor daily allowance & remainder visibility, deficit, and expired-date states (preserving deficit visibility even when expired).
+- [x] Atomic aggregate root + selected-wallet membership + outbox mutations, stable root identity reuse across reset/recreate, `expectedLocalRevision` / `StaleRevisionFailure` reload retaining draft, duplicate submit guard, stable `operationId` reuse/regeneration, dirty-draft `PopScope`, and zero ledger mutation when saving planning configs.
+- [x] Final local integration audit and end-to-end file-backed SQLite journey (`e2e_m4_final_local_integration_test.dart`) reconciling empty DB -> wallets/categories -> income/expense/transfer+fee -> Dashboard -> Activity -> Budgets -> Safe-to-Spend -> reactive edit -> durable outbox -> close/reopen.
+- [x] Automated M4C tests (16 new tests covering Section 15 deterministic vectors A–G, midnight timer & app resume rollover, reactive updates, atomic fault rollback, stale revision, dirty `PopScope`, owner isolation, loading/error honesty, release/profile gating, responsive 360/390 × 1x/2x × light/dark + keyboard + 48px a11y matrix, and Section 17 full E2E file-backed journey) passing alongside all 209 prior tests.
+- [ ] Post-M4 Android Quality Gate (native Android debug APK build, emulator/device runtime verification across all M4 screens, TalkBack, and predictive Back via Codex on local workstation).
+
+Verification on 8 December 2026 (Antigravity Linux x86_64 VM — Flutter 3.50.0, Dart 3.14.0, SQLite 3.50.6; baseline commit `8190aa2`):
+
+| Check | Actual result |
+|---|---|
+| `flutter pub get --enforce-lockfile` | Exit 0; zero dependency or lockfile changes |
+| `dart format --output=none --set-exit-if-changed lib test` | Exit 0; zero pending changes |
+| `flutter analyze --no-pub` | Exit 0; zero issues |
+| `flutter test --no-pub test/features/safe_to_spend/` | Exit 0; 16 passed, 0 failed |
+| `flutter test --no-pub` | Exit 0; 225 passed (209 M1–M4B baseline + 16 M4C), 0 failed |
+| Frozen design & schema v1 | Unchanged (`design/CashFlow.figcraft` SHA-256 `2ed6c73c6e38c0543cdecae954c6bc9dc91b6db62afe67a53d74bc131b0d91a6`) |
+| Post-M4 Android Quality Gate | Deferred to local Android workstation (Codex) after M4C checkpoint |
 
 ## M5: Authentication and Supabase integration
 

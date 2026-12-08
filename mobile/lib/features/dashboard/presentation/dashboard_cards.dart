@@ -390,18 +390,21 @@ class SafeToSpendCard extends StatelessWidget {
 
     final calc = calculation;
     if (calc != null) {
+      final archivedSuffix = calc.hasArchivedSelectionWarning
+          ? ' · Dompet terarsip dikecualikan'
+          : '';
       switch (calc.status) {
         case SafeToSpendStatus.unconfigured:
           bg = c.brandTint;
           accent = c.brand;
-          subtitle = 'Belum diatur · Lihat penjelasan';
+          subtitle = 'Belum diatur · Lihat penjelasan$archivedSuffix';
           trailingText = 'Belum diatur';
           trailingSemantics = 'Aman dibelanjakan belum diatur';
           icon = Icons.verified_user_outlined;
         case SafeToSpendStatus.expiredDate:
           bg = c.warningTint;
           accent = c.warningInk;
-          subtitle = 'Tanggal pemasukan tiba';
+          subtitle = 'Tanggal pemasukan tiba$archivedSuffix';
           trailingText = visible ? rupiah(0) : '••••••';
           trailingSemantics = visible
               ? 'Batas harian ${rupiah(0)}'
@@ -410,7 +413,7 @@ class SafeToSpendCard extends StatelessWidget {
         case SafeToSpendStatus.deficit:
           bg = c.expenseTint;
           accent = c.negativeInk;
-          subtitle = 'Dana tersedia minus';
+          subtitle = 'Dana tersedia minus$archivedSuffix';
           trailingText = visible ? rupiah(0) : '••••••';
           trailingSemantics = visible
               ? 'Batas harian ${rupiah(0)}'
@@ -419,7 +422,8 @@ class SafeToSpendCard extends StatelessWidget {
         case SafeToSpendStatus.ok:
           bg = c.incomeTint;
           accent = c.positiveInk;
-          subtitle = 'Sisa ${calc.remainingDays} hari · Lihat batas harian';
+          subtitle =
+              'Sisa ${calc.remainingDays} hari · Lihat batas harian$archivedSuffix';
           trailingText = visible ? rupiah(calc.dailyAllowance) : '••••••';
           trailingSemantics = visible
               ? 'Batas harian ${rupiah(calc.dailyAllowance)}'
