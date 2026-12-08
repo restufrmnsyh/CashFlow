@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-M0–M4 local implementation (including M3 Stabilization and M4A–M4C) is complete. Post-M4 Android Quality Gate (native Android debug APK build, emulator/device runtime verification, and visual checks across all M4 screens) is next before M5–M7. [Initial Android verification](M3_ANDROID_VERIFICATION.md) · [M3 Stabilization](M3_STABILIZATION.md) · [M4A](M4A_DASHBOARD_ACTIVITY.md) · [M4B](M4B_BUDGETS.md) · [M4C](M4C_SAFE_TO_SPEND.md)
+M0–M4 (including M3 Stabilization and M4 Stabilization) are complete and verified on Android API 30. M5 (Authentication & Supabase Integration) is in progress: **M5A (Supabase Database Foundation & RLS)** local foundation is complete and verified on disposable local PostgreSQL 17, while hosted staging setup/verification, **M5B**, and **M5C** remain pending. [M3 Stabilization](M3_STABILIZATION.md) · [M4 Stabilization](M4_STABILIZATION.md) · [M5A Supabase Foundation](M5A_SUPABASE_FOUNDATION.md)
 
 ## M0: Flutter environment and project setup
 
@@ -317,20 +317,35 @@ M5 is pending and ready to start as a separate milestone. Physical TalkBack and 
 
 ## M5: Authentication and Supabase integration
 
-**Objective:** replace debug identity with real owner-scoped accounts. **Dependencies:** stable M0–M4.
+**Status: in progress (M5A local backend foundation complete; hosted staging verification, M5B, and M5C pending).** **Objective:** replace debug identity with real owner-scoped accounts. **Dependencies:** stable M0–M4 (`a2c090e`).
 
-Tasks: configure a disposable Supabase environment; implement email/password, verification/recovery, profile and onboarding guards; secure supported session persistence; account database isolation; password-change reauthentication; staging migration/RLS tests; provider callback setup. Verify actual email-code templates or supported recovery link flow before freezing integration details. Ensure onboarding cannot overwrite existing cloud data. Do not enable cloud financial writes until M6.
+M5 is split into three sub-milestones:
+- **M5A — Supabase Database Foundation & Row-Level Security** (local foundation complete, 8 December 2026; hosted staging push/verification pending)
+- **M5B — Flutter Email Authentication, Session Lifecycle & Onboarding Ownership** (pending)
+- **M5C — Staging Auth Verification, Security Hardening & Google Sign-In Scope Decision** (pending)
 
-**Expected output:** real authentication and tested ownership boundary. **Acceptance:** no service-role key in mobile; debug identity impossible in release; different UID sees no old data; existing offline owner retains local access appropriately; fresh login requires network. **Tests:** validation, expiration/revocation, recovery replay/expiry, logout/back reset, account switch during requests and malicious direct/RPC ownership access.
+### M5A — Supabase Database Foundation & Row-Level Security
+
+**Status: local foundation complete, 8 December 2026 (hosted staging setup & verification pending). Dependencies:** M4 Stabilization complete (`a2c090e`). [M5A inventory, verification & staging guide](M5A_SUPABASE_FOUNDATION.md)
+
+- [x] Standard Supabase CLI configuration (`supabase/config.toml`, CLI `3.5.0`, PostgreSQL `17`), `.env.example` public placeholders, and `.gitignore` updates (`supabase/.temp/`, `supabase/.branches/`).
+- [x] Reviewed PostgreSQL migrations (`20261208000001_m5a_cloud_schema.sql`, `20261208000002_m5a_rls_and_grants.sql`) creating the 8 cloud domain tables + 3 cloud-only sync metadata tables (`sync_counters`, `sync_changes`, `sync_operation_receipts`) with `bigint` IDR bounds, `timestamptz(3)`, fixed UTC+7 Jakarta `occurred_on` checks, composite same-owner `RESTRICT` FKs, partial unique indexes, forced RLS, `REVOKE ALL` from `PUBLIC`/`anon`/`authenticated`, and `SELECT`-only owner-scoped policies for `authenticated`.
+- [x] Local disposable PostgreSQL 17 + GoTrue + PostgREST + Kong verification: reproducible `db reset`, 217/217 pgTAP assertions (`01_schema_structure_test.sql`, `02_schema_integrity_test.sql`, `03_rls_security_test.sql`), and 46/46 real HTTP REST API security assertions (`rest_api_security_test.mjs`) passing; Flutter 230/230 regression suite untouched and passing.
+- [ ] Hosted Supabase staging project creation, migration push (`supabase db push`), and staging RLS/REST security verification (requires user-provisioned free staging project before M5B provider sign-off).
+
+### M5B — Flutter Email Authentication, Session Lifecycle & Onboarding Ownership (Pending)
+
+- [ ] Configure public client `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY` injection (no secret/`service_role` key in mobile) and disable debug identity in release/profile builds.
+- [ ] Implement email/password registration, email verification, recovery/password reset, password-change reauthentication, supported session persistence/refresh, owner DB isolation on account switch/logout, and onboarding ownership guards without overwriting existing remote data.
+
+### M5C — Staging Auth Verification, Security Hardening & Google Sign-In Scope Decision (Pending)
+
+- [ ] Email and recovery flows verified end-to-end against hosted staging provider.
+- [ ] Hosted staging RLS/isolation tests pass; secrets scan completed.
+- [ ] Session lifecycle, logout/back reset, account switch during requests, and onboarding ownership verified on Android.
+- [ ] Google Sign-In availability or explicit defer decision recorded truthfully (hide release CTA if deferred).
 
 M5 is an integration milestone, not a claim that M6 bootstrap already works. While cloud financial replication is disabled, test identity against isolated staging fixtures. Before enabling accounts with existing remote financial data, implement and test M6's initial replay gate; do not route such an account into empty-wallet onboarding as a temporary shortcut.
-
-Google Sign-In can be a separate follow-up after email flows pass; when deferred, hide its release CTA and record the scope change. Provider console setup, signing fingerprints and device OAuth tests are real dependencies, not a one-line task.
-
-- [ ] Email and recovery flows verified with staging provider.
-- [ ] RLS/RPC isolation tests pass; secrets scan completed.
-- [ ] Session lifecycle and onboarding ownership tested.
-- [ ] Google availability/defer decision recorded truthfully.
 
 ## M6: Offline-first synchronization
 

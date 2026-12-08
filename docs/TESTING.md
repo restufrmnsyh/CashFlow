@@ -121,3 +121,13 @@ At this initial run, M4-QA-01 and M4-QA-03 kept the Android gate open. The Andro
 ## Executed M4 Stabilization gate
 
 M4S retained all 225 baseline cases and added five, for 230 passing tests. The focused group passed 30 cases, analysis was clean, and the final M4 SQLite E2E passed three sequential Windows runs with cleanup. Android API 30 reproduced and then verified the three M4 defects, selected-wallet membership, reconciled totals, and persistence after relaunch. Physical TalkBack and newer predictive Back remain deferred. [M4 Stabilization](M4_STABILIZATION.md)
+
+## Executed M5A Supabase Database & Security Foundation
+
+On 8 December 2026 (baseline `a2c090e`), M5A verified the cloud PostgreSQL 17 schema, forced RLS, and least-privilege grants against a disposable local Supabase stack (`supabase/postgres:17.12.0.006`, `supabase/gotrue:v2.199.0`, `supabase/postgrest:v16.6`, `supabase/kong:2.8.1`, CLI `3.5.0`):
+
+- Reproducible empty-DB reset (`npx supabase db reset`) applied both M5A migrations cleanly with zero warnings.
+- pgTAP database test suite (`npx supabase test db` under `supabase/tests/`): **3 files, 217/217 tests PASS** (`01_schema_structure_test.sql`: 82 structure/index/RLS/grants checks; `02_schema_integrity_test.sql`: 47 financial bounds/enum/composite-FK/Jakarta-date/tombstone checks; `03_rls_security_test.sql`: 88 `anon`/`authenticated` owner-isolation and direct-DML denial checks).
+- Real HTTP Data API regression (`supabase/tests/rest_api_security_test.mjs`): **46/46 checks PASS** through Kong + PostgREST + GoTrue JWTs confirming `42501` denial for anonymous requests and all direct authenticated `POST`/`PATCH`/`DELETE`/`UPSERT` (including owner spoofing and cloud sync metadata tables), plus strict Owner A / Owner B isolation across all 11 tables.
+- Flutter regression protection retained all **230/230 automated tests**, zero static analysis issues, unchanged Drift schema v1, unchanged `pubspec.lock`, and unchanged frozen design.
+- Hosted Supabase staging setup and staging security verification remain pending until the user provisions a free staging project. [M5A Supabase foundation](M5A_SUPABASE_FOUNDATION.md)

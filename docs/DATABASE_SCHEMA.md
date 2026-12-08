@@ -1,6 +1,6 @@
 # Database specification
 
-Authoritative Drift/SQLite and Supabase PostgreSQL contract. **Local Drift/SQLite schema v1 is implemented under `mobile/lib/core/database/` (M2A); no cloud migrations or production databases were created.** Financial semantics are defined in [BUSINESS_RULES](BUSINESS_RULES.md), replication in [SYNC_SPECIFICATION](SYNC_SPECIFICATION.md), and M2A inventory in [M2A_DATABASE](M2A_DATABASE.md).
+Authoritative Drift/SQLite and Supabase PostgreSQL contract. **Local Drift/SQLite schema v1 is implemented under `mobile/lib/core/database/` (M2A); cloud PostgreSQL foundation migrations, forced RLS, and least-privilege grants are implemented under `supabase/migrations/` and verified on disposable local PostgreSQL 17 (M5A), while hosted staging execution and M6A transactional sync RPCs remain pending (no production database was created).** Financial semantics are defined in [BUSINESS_RULES](BUSINESS_RULES.md), replication in [SYNC_SPECIFICATION](SYNC_SPECIFICATION.md), M2A inventory in [M2A_DATABASE](M2A_DATABASE.md), and M5A cloud foundation in [M5A_SUPABASE_FOUNDATION](M5A_SUPABASE_FOUNDATION.md).
 
 ## Types, keys and common fields
 
