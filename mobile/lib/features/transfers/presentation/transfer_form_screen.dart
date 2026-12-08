@@ -417,7 +417,7 @@ class _TransferFormScreenState extends ConsumerState<TransferFormScreen> {
       _pendingOperationId = null;
       _pendingFeeProvisionOperationId = null;
       setState(() => _allowPop = true);
-      showCashFlowSnackbar(context, 'Transfer tersimpan di perangkat.');
+      showCashFlowFeedback(context, 'Transfer tersimpan di perangkat.');
       context.pushReplacement('/transfers/${created.id}', extra: true);
     }
   }

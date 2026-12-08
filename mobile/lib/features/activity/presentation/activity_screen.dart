@@ -47,6 +47,7 @@ class ActivityScreen extends ConsumerStatefulWidget {
 
 class _ActivityScreenState extends ConsumerState<ActivityScreen> {
   late final TextEditingController _search;
+  final _searchFocus = FocusNode(debugLabel: 'Cari transaksi');
 
   @override
   void initState() {
@@ -58,6 +59,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
 
   @override
   void dispose() {
+    _searchFocus.dispose();
     _search.dispose();
     super.dispose();
   }
@@ -269,152 +271,139 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
     });
 
     final filter = ref.watch(activityFilterProvider);
-    final asyncActivity = ref.watch(activityHistoryProvider);
+    final asyncActivity = ref.watch(activitySearchResultsProvider);
     final c = CashFlowColors.of(context);
     final offline =
         ref.watch(previewScenarioProvider) == PreviewScenario.offline;
 
-    return asyncActivity.when(
-      loading: () => MainScreenBody(
-        storageKey: '/activity',
-        children: [
-          const ScreenHeading(eyebrow: 'CATATAN KEUANGAN', title: 'Aktivitas'),
-          const SizedBox(height: 24),
-          const Center(child: CashFlowLoadingState(label: 'Memuat aktivitas…')),
+    return MainScreenBody(
+      storageKey: '/activity',
+      children: [
+        const ScreenHeading(eyebrow: 'CATATAN KEUANGAN', title: 'Aktivitas'),
+        const SizedBox(height: 16),
+        CashFlowSearchInput(
+          controller: _search,
+          focusNode: _searchFocus,
+          showLabel: false,
+          onChanged: ref.read(activityFilterProvider.notifier).setQuery,
+        ),
+        const SizedBox(height: 8),
+        if (offline) ...[
+          const SizedBox(height: 16),
+          const CashFlowOfflineBanner(),
         ],
-      ),
-      error: (error, _) => MainScreenBody(
-        storageKey: '/activity',
-        children: [
-          const ScreenHeading(eyebrow: 'CATATAN KEUANGAN', title: 'Aktivitas'),
-          const SizedBox(height: 24),
-          CashFlowErrorState(
-            message: userSafeFailureMessage(error),
-            onRetry: () => ref.invalidate(activityHistoryProvider),
-          ),
-        ],
-      ),
-      data: (data) {
-        if (data == null) return const SizedBox.shrink();
-
-        final selectedWallet = filter.walletId == null
-            ? null
-            : data.walletsById[filter.walletId!];
-
-        return MainScreenBody(
-          storageKey: '/activity',
-          children: [
-            const ScreenHeading(
-              eyebrow: 'CATATAN KEUANGAN',
-              title: 'Aktivitas',
-            ),
-            const SizedBox(height: 16),
-            CashFlowSearchInput(
-              controller: _search,
-              showLabel: false,
-              onChanged: (value) =>
-                  ref.read(activityFilterProvider.notifier).setQuery(value),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              children: [
-                CashFlowFilterChip(
-                  label: _dateChipLabel(filter.dateFilter),
-                  selected: filter.dateFilter is! ActivityDateAll,
-                  dropdown: true,
-                  onPressed: () => _dateFilter(data),
-                ),
-                CashFlowFilterChip(
-                  label: selectedWallet == null
-                      ? 'Dompet'
-                      : selectedWallet.name,
-                  selected: filter.walletId != null,
-                  dropdown: true,
-                  onPressed: () => _walletFilter(data),
-                ),
-                CashFlowFilterChip(
-                  label: 'Kategori',
-                  selected:
-                      filter.eventKind != null || filter.categoryId != null,
-                  dropdown: true,
-                  onPressed: () => _categoryAndTypeFilter(data),
-                ),
-                if (filter.hasActiveFilters)
-                  CashFlowFilterChip(
-                    label: 'Hapus filter',
-                    onPressed: _resetFilters,
-                  ),
-              ],
-            ),
-            if (offline) ...[
-              const SizedBox(height: 16),
-              const CashFlowOfflineBanner(),
-            ],
-            if (!data.hasAnyLedgerActivity && !filter.hasActiveFilters) ...[
-              const SizedBox(height: 16),
-              const CashFlowEmptyState(
-                title: 'Belum ada transaksi',
-                message:
-                    'Riwayat transaksi dan transfer Anda akan muncul di sini.',
-              ),
-            ] else if (data.groups.isEmpty) ...[
-              const SizedBox(height: 16),
-              CashFlowEmptyState(
-                title: 'Transaksi tidak ditemukan',
-                message: 'Coba kata kunci atau filter lain.',
-                actionLabel: 'Hapus filter',
-                onAction: _resetFilters,
-              ),
-            ] else
-              for (final group in data.groups) ...[
-                const SizedBox(height: 24),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        formatIndonesianActivityDateGroupHeader(
-                          group.date,
-                          today: data.today,
-                        ),
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ),
-                    Text(
-                      formatIndonesianDayMonthUpper(
-                        group.date,
-                        referenceYear: data.today.year,
-                      ),
-                      style: Theme.of(context).textTheme.labelMedium
-                          ?.copyWith(color: c.brand),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                SurfaceGroup(
-                  children: [
-                    for (var i = 0; i < group.events.length; i++)
-                      CanonicalActivityRow(
-                        event: group.events[i],
-                        walletsById: data.walletsById,
-                        categoriesById: data.categoriesById,
-                        divider: i < group.events.length - 1,
-                        onPressed: () {
-                          final event = group.events[i];
-                          context.push(
-                            event.eventKind == 'transfer'
-                                ? '/transfers/${event.sourceId}'
-                                : '/transactions/${event.sourceId}',
-                          );
-                        },
-                      ),
-                  ],
-                ),
-              ],
+        ...asyncActivity.when<List<Widget>>(
+          skipLoadingOnRefresh: false,
+          loading: () => const [
+            SizedBox(height: 24),
+            Center(child: CashFlowLoadingState(label: 'Memuat aktivitas…')),
           ],
-        );
-      },
+          error: (error, _) => [
+            const SizedBox(height: 24),
+            CashFlowErrorState(
+              message: userSafeFailureMessage(error),
+              onRetry: () => ref.invalidate(activityHistoryProvider),
+            ),
+          ],
+          data: (data) {
+            if (data == null) return const [];
+            final selectedWallet = data.walletsById[filter.walletId];
+            return [
+              Wrap(
+                spacing: 12,
+                runSpacing: 8,
+                children: [
+                  CashFlowFilterChip(
+                    label: _dateChipLabel(filter.dateFilter),
+                    selected: filter.dateFilter is! ActivityDateAll,
+                    dropdown: true,
+                    onPressed: () => _dateFilter(data),
+                  ),
+                  CashFlowFilterChip(
+                    label: selectedWallet == null
+                        ? 'Dompet'
+                        : selectedWallet.name,
+                    selected: filter.walletId != null,
+                    dropdown: true,
+                    onPressed: () => _walletFilter(data),
+                  ),
+                  CashFlowFilterChip(
+                    label: 'Kategori',
+                    selected:
+                        filter.eventKind != null || filter.categoryId != null,
+                    dropdown: true,
+                    onPressed: () => _categoryAndTypeFilter(data),
+                  ),
+                  if (filter.hasActiveFilters)
+                    CashFlowFilterChip(
+                      label: 'Hapus filter',
+                      onPressed: _resetFilters,
+                    ),
+                ],
+              ),
+              if (!data.hasAnyLedgerActivity && !filter.hasActiveFilters) ...[
+                const SizedBox(height: 16),
+                const CashFlowEmptyState(
+                  title: 'Belum ada transaksi',
+                  message: 'Riwayat transaksi dan transfer Anda akan muncul di sini.',
+                ),
+              ] else if (data.groups.isEmpty) ...[
+                const SizedBox(height: 16),
+                CashFlowEmptyState(
+                  title: 'Transaksi tidak ditemukan',
+                  message: 'Coba kata kunci atau filter lain.',
+                  actionLabel: 'Hapus filter',
+                  onAction: _resetFilters,
+                ),
+              ] else
+                for (final group in data.groups) ...[
+                  const SizedBox(height: 24),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          formatIndonesianActivityDateGroupHeader(
+                            group.date,
+                            today: data.today,
+                          ),
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                      Text(
+                        formatIndonesianDayMonthUpper(
+                          group.date,
+                          referenceYear: data.today.year,
+                        ),
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(color: c.brand),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  SurfaceGroup(
+                    children: [
+                      for (var i = 0; i < group.events.length; i++)
+                        CanonicalActivityRow(
+                          event: group.events[i],
+                          walletsById: data.walletsById,
+                          categoriesById: data.categoriesById,
+                          divider: i < group.events.length - 1,
+                          onPressed: () {
+                            final event = group.events[i];
+                            context.push(
+                              event.eventKind == 'transfer'
+                                  ? '/transfers/${event.sourceId}'
+                                  : '/transactions/${event.sourceId}',
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                ],
+            ];
+          },
+        ),
+      ],
     );
   }
 }

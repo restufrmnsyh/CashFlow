@@ -220,7 +220,7 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
         _submitError = null;
         _isStaleRevision = false;
       });
-      showCashFlowSnackbar(
+      showCashFlowFeedback(
         context,
         'Data anggaran diperbarui. Periksa nominal lalu simpan kembali.',
       );
@@ -297,7 +297,7 @@ class _BudgetFormScreenState extends ConsumerState<BudgetFormScreen> {
 
       if (!mounted) return;
       ref.read(budgetSelectedPeriodProvider.notifier).selectPeriod(_period);
-      showCashFlowSnackbar(
+      showCashFlowFeedback(
         context,
         widget.isEdit
             ? 'Perubahan anggaran tersimpan di perangkat.'

@@ -203,7 +203,7 @@ class _CategoryFormScreenState extends ConsumerState<CategoryFormScreen> {
       setState(() {
         _populateFromRecord(latest);
       });
-      showCashFlowSnackbar(context, 'Data kategori terbaru dimuat ulang.');
+      showCashFlowFeedback(context, 'Data kategori terbaru dimuat ulang.');
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -274,7 +274,7 @@ class _CategoryFormScreenState extends ConsumerState<CategoryFormScreen> {
         _submitting = false;
         _allowPop = true;
       });
-      showCashFlowSnackbar(
+      showCashFlowFeedback(
         context,
         widget.isEdit
             ? 'Perubahan kategori tersimpan di perangkat.'
@@ -336,7 +336,7 @@ class _CategoryFormScreenState extends ConsumerState<CategoryFormScreen> {
         _archiving = false;
         _allowPop = true;
       });
-      showCashFlowSnackbar(
+      showCashFlowFeedback(
         context,
         'Kategori diarsipkan di perangkat. Riwayat transaksi tetap tersimpan.',
       );

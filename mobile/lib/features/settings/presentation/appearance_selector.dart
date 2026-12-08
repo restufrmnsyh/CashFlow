@@ -49,7 +49,7 @@ Future<void> chooseAppearance(BuildContext context, WidgetRef ref) async {
     await ref.read(appearancePreferenceProvider.notifier).setPreference(value);
   } catch (_) {
     if (context.mounted) {
-      showCashFlowSnackbar(
+      showCashFlowFeedback(
         context,
         'Pilihan tampilan belum tersimpan. Coba lagi.',
       );

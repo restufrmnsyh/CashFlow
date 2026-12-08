@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/cashflow_constants.dart';
+import '../../../core/database/database_providers.dart';
 import '../../../core/errors/failure_message.dart';
 import '../../../core/errors/financial_failure.dart';
 import '../../../core/theme/cashflow_colors.dart';
@@ -171,13 +172,20 @@ class _SafeToSpendFormScreenState extends ConsumerState<SafeToSpendFormScreen> {
 
   Future<void> _pickWallets(SafeToSpendScreenState state) async {
     if (_submitting) return;
+    final owner = ref.read(activeOwnerIdentityProvider);
+    if (owner == null) return;
     final result = await showSafeToSpendWalletPicker(
       context: context,
+      owner: owner,
       activeWallets: state.activeWallets,
       currentMode: _selectionMode,
       currentSelectedWalletIds: _selectedWalletIds,
     );
-    if (!mounted || result == null) return;
+    if (!mounted ||
+        result == null ||
+        ref.read(activeOwnerIdentityProvider) != owner) {
+      return;
+    }
     switch (result) {
       case SafeToSpendSelectAllActive():
         setState(() {
@@ -248,7 +256,7 @@ class _SafeToSpendFormScreenState extends ConsumerState<SafeToSpendFormScreen> {
         _submitError = null;
         _isStaleRevision = false;
       });
-      showCashFlowSnackbar(
+      showCashFlowFeedback(
         context,
         'Data konfigurasi diperbarui. Periksa isian lalu simpan kembali.',
       );
@@ -326,7 +334,7 @@ class _SafeToSpendFormScreenState extends ConsumerState<SafeToSpendFormScreen> {
           );
 
       if (!mounted) return;
-      showCashFlowSnackbar(
+      showCashFlowFeedback(
         context,
         'Pengaturan batas harian tersimpan di perangkat.',
       );

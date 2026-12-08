@@ -242,7 +242,7 @@ class _WalletFormScreenState extends ConsumerState<WalletFormScreen> {
       setState(() {
         _populateFromRecord(latest);
       });
-      showCashFlowSnackbar(context, 'Data dompet terbaru dimuat ulang.');
+      showCashFlowFeedback(context, 'Data dompet terbaru dimuat ulang.');
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -331,7 +331,7 @@ class _WalletFormScreenState extends ConsumerState<WalletFormScreen> {
           _submitting = false;
           _allowPop = true;
         });
-        showCashFlowSnackbar(context, 'Dompet tersimpan di perangkat.');
+        showCashFlowFeedback(context, 'Dompet tersimpan di perangkat.');
         if (context.canPop()) {
           context.pop(created);
         } else {
@@ -428,7 +428,7 @@ class _WalletFormScreenState extends ConsumerState<WalletFormScreen> {
       _submitting = false;
       _allowPop = true;
     });
-    showCashFlowSnackbar(context, 'Perubahan dompet tersimpan di perangkat.');
+    showCashFlowFeedback(context, 'Perubahan dompet tersimpan di perangkat.');
     if (context.canPop()) {
       context.pop(updated);
     } else {

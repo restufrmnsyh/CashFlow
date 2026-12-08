@@ -2,11 +2,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/database/database_providers.dart';
 import '../core/routing/app_router.dart';
 import '../core/theme/cashflow_colors.dart';
 import '../core/theme/cashflow_theme.dart';
 import '../features/safe_to_spend/application/safe_to_spend_controllers.dart';
 import '../features/settings/application/appearance.dart';
+import '../shared/widgets/feedback.dart';
 
 class CashFlowApp extends ConsumerStatefulWidget {
   const CashFlowApp({super.key});
@@ -37,6 +39,7 @@ class _CashFlowAppState extends ConsumerState<CashFlowApp> {
 
   @override
   Widget build(BuildContext context) {
+    final owner = ref.watch(activeOwnerIdentityProvider);
     return MaterialApp.router(
       title: 'CashFlow',
       debugShowCheckedModeBanner: false,
@@ -60,7 +63,7 @@ class _CashFlowAppState extends ConsumerState<CashFlowApp> {
                 ? Brightness.light
                 : Brightness.dark,
           ),
-          child: child!,
+          child: CashFlowFeedbackHost(owner: owner, child: child!),
         );
       },
     );

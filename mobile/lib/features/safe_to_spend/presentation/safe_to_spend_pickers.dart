@@ -1,6 +1,9 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/cashflow_constants.dart';
+import '../../../core/database/database_providers.dart';
+import '../../../core/database/owner_identity.dart';
 import '../../../core/theme/cashflow_colors.dart';
 import '../../../core/theme/foundations.dart';
 import '../../../core/utils/money_math.dart';
@@ -23,7 +26,8 @@ final class SafeToSpendSelectAllActive
 }
 
 final class SafeToSpendSelectSpecific extends SafeToSpendWalletSelectionResult {
-  const SafeToSpendSelectSpecific(this.walletIds);
+  SafeToSpendSelectSpecific(Iterable<String> ids)
+    : walletIds = List.unmodifiable(ids.toSet().toList()..sort());
   final List<String> walletIds;
 }
 
@@ -39,123 +43,151 @@ final class SafeToSpendAddNewWallet extends SafeToSpendWalletSelectionResult {
 /// discarding the Safe-to-Spend form draft.
 Future<SafeToSpendWalletSelectionResult?> showSafeToSpendWalletPicker({
   required BuildContext context,
+  required OwnerIdentity owner,
   required List<WalletWithBalance> activeWallets,
   required String currentMode,
   required List<String> currentSelectedWalletIds,
 }) => showCashFlowSheet<SafeToSpendWalletSelectionResult>(
   context: context,
   title: 'Masukkan saldo dompet',
-  builder: (sheetContext) {
-    final c = CashFlowColors.of(sheetContext);
-    if (activeWallets.isEmpty) {
+  builder: (context) => _WalletSelection(
+    owner: owner,
+    wallets: activeWallets
+        .where((item) => item.wallet.userId == owner.userId)
+        .toList(growable: false),
+    initialMode: currentMode,
+    initialSelectedIds: currentSelectedWalletIds,
+  ),
+);
+
+class _WalletSelection extends ConsumerStatefulWidget {
+  const _WalletSelection({
+    required this.owner,
+    required this.wallets,
+    required this.initialMode,
+    required this.initialSelectedIds,
+  });
+
+  final OwnerIdentity owner;
+  final List<WalletWithBalance> wallets;
+  final String initialMode;
+  final List<String> initialSelectedIds;
+
+  @override
+  ConsumerState<_WalletSelection> createState() => _WalletSelectionState();
+}
+
+class _WalletSelectionState extends ConsumerState<_WalletSelection> {
+  late String _mode;
+  late final Set<String> _selectedIds;
+
+  @override
+  void initState() {
+    super.initState();
+    _mode = widget.initialMode;
+    final activeIds = {for (final item in widget.wallets) item.wallet.id};
+    _selectedIds = widget.initialSelectedIds.where(activeIds.contains).toSet();
+  }
+
+  bool get _allActive => _mode == SafeToSpendSelectionModeValues.allActive;
+
+  void _toggleWallet(String id) {
+    setState(() {
+      if (_allActive) {
+        _mode = SafeToSpendSelectionModeValues.selected;
+        _selectedIds.clear();
+      }
+      if (!_selectedIds.add(id)) _selectedIds.remove(id);
+    });
+  }
+
+  void _apply() {
+    final result = _allActive
+        ? const SafeToSpendSelectAllActive()
+        : SafeToSpendSelectSpecific(_selectedIds);
+    Navigator.of(context).pop(result);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (ref.watch(activeOwnerIdentityProvider) != widget.owner) {
+      // Dismiss the old owner's sheet without invoking Apply on another route.
+      final route = ModalRoute.of(context);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && route != null && route.isActive) {
+          route.navigator?.removeRoute(route);
+        }
+      });
+      return const SizedBox.shrink();
+    }
+
+    final wallets = widget.wallets;
+    if (wallets.isEmpty) {
       return CashFlowEmptyState(
         title: 'Belum ada dompet aktif',
         message: 'Tambahkan dompet terlebih dahulu untuk mengatur batas harian. Isian formulir tetap disimpan.',
         actionLabel: 'Tambah dompet',
         onAction: () =>
-            Navigator.of(sheetContext).pop(const SafeToSpendAddNewWallet()),
+            Navigator.of(context).pop(const SafeToSpendAddNewWallet()),
       );
     }
 
-    final totalAllActive = MoneyMath.checkedSum([
-      for (final item in activeWallets) item.balance,
-    ]);
-    final activeIdSet = {for (final item in activeWallets) item.wallet.id};
-    var mode = currentMode;
-    final selectedIds = <String>{
-      for (final id in currentSelectedWalletIds)
-        if (activeIdSet.contains(id)) id,
-    };
-
-    return StatefulBuilder(
-      builder: (context, setModalState) {
-        final isAllActive = mode == SafeToSpendSelectionModeValues.allActive;
-        final canApply = isAllActive || selectedIds.isNotEmpty;
-
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    final c = CashFlowColors.of(context);
+    final canApply = _allActive || _selectedIds.isNotEmpty;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SurfaceGroup(
           children: [
-            SurfaceGroup(
-              children: [
-                _AllActiveWalletRow(
-                  totalBalance: totalAllActive,
-                  walletCount: activeWallets.length,
-                  selected: isAllActive,
-                  colors: c,
-                  onTap: () {
-                    setModalState(() {
-                      mode = SafeToSpendSelectionModeValues.allActive;
-                    });
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Atau pilih dompet tertentu',
-              style: Theme.of(context).textTheme.labelMedium
-                  ?.copyWith(color: c.mutedInk),
-            ),
-            const SizedBox(height: 8),
-            SurfaceGroup(
-              children: [
-                for (var i = 0; i < activeWallets.length; i++)
-                  _SpecificWalletCheckRow(
-                    item: activeWallets[i],
-                    checked:
-                        !isAllActive &&
-                        selectedIds.contains(activeWallets[i].wallet.id),
-                    divider: i < activeWallets.length - 1,
-                    colors: c,
-                    onTap: () {
-                      setModalState(() {
-                        final id = activeWallets[i].wallet.id;
-                        if (isAllActive) {
-                          mode = SafeToSpendSelectionModeValues.selected;
-                          selectedIds
-                            ..clear()
-                            ..add(id);
-                        } else if (selectedIds.contains(id)) {
-                          selectedIds.remove(id);
-                        } else {
-                          selectedIds.add(id);
-                        }
-                      });
-                    },
-                  ),
-              ],
-            ),
-            if (!canApply) ...[
-              const SizedBox(height: 8),
-              Text(
-                'Pilih minimal satu dompet aktif.',
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: c.negativeInk),
+            _AllActiveWalletRow(
+              totalBalance: MoneyMath.checkedSum(
+                wallets.map((item) => item.balance),
               ),
-            ],
-            const SizedBox(height: 20),
-            CashFlowButton(
-              label: 'Terapkan',
-              onPressed: canApply
-                  ? () {
-                      if (isAllActive) {
-                        Navigator.of(sheetContext)
-                            .pop(const SafeToSpendSelectAllActive());
-                      } else {
-                        final sorted = selectedIds.toList()..sort();
-                        Navigator.of(sheetContext)
-                            .pop(SafeToSpendSelectSpecific(sorted));
-                      }
-                    }
-                  : null,
+              walletCount: wallets.length,
+              selected: _allActive,
+              colors: c,
+              onTap: () => setState(() {
+                _mode = SafeToSpendSelectionModeValues.allActive;
+                _selectedIds.clear();
+              }),
             ),
           ],
-        );
-      },
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'Atau pilih dompet tertentu',
+          style: Theme.of(context).textTheme.labelMedium
+              ?.copyWith(color: c.mutedInk),
+        ),
+        const SizedBox(height: 8),
+        SurfaceGroup(
+          children: [
+            for (var i = 0; i < wallets.length; i++)
+              _SpecificWalletCheckRow(
+                item: wallets[i],
+                checked:
+                    !_allActive && _selectedIds.contains(wallets[i].wallet.id),
+                divider: i < wallets.length - 1,
+                colors: c,
+                onTap: () => _toggleWallet(wallets[i].wallet.id),
+              ),
+          ],
+        ),
+        if (!canApply) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Pilih minimal satu dompet aktif.',
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: c.negativeInk),
+          ),
+        ],
+        const SizedBox(height: 20),
+        CashFlowButton(label: 'Terapkan', onPressed: canApply ? _apply : null),
+      ],
     );
-  },
-);
+  }
+}
 
 class _AllActiveWalletRow extends StatelessWidget {
   const _AllActiveWalletRow({

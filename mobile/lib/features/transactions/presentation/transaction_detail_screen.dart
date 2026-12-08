@@ -91,7 +91,7 @@ class _TransactionDetailScreenState
       setState(() => _deleting = false);
       if (deleted == null) return;
       _deleteOperationId = null;
-      showCashFlowSnackbar(
+      showCashFlowFeedback(
         context,
         'Transaksi dihapus di perangkat. Saldo dompet telah diperbarui.',
       );
@@ -99,7 +99,7 @@ class _TransactionDetailScreenState
     } catch (error) {
       if (!mounted) return;
       setState(() => _deleting = false);
-      showCashFlowSnackbar(context, userSafeFailureMessage(error));
+      showCashFlowFeedback(context, userSafeFailureMessage(error));
     }
   }
 

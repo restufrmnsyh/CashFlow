@@ -234,7 +234,7 @@ M4 was split into three sub-milestones:
 - **M4A — Live Dashboard & Activity** (complete, 7 December 2026; `d5c0b7e`)
 - **M4B — Monthly Budget Management** (complete, 7 December 2026; `8190aa2`)
 - **M4C — Safe-to-Spend & Final Local Integration** (complete, 8 December 2026)
-- **Post-M4 Android Quality Gate** (pending — native Android debug APK build, emulator/device runtime verification, and visual checks via Codex on local workstation before M5)
+- **Post-M4 Android Quality Gate.** Initial findings preserved. [Initial Android verification](M4_ANDROID_VERIFICATION.md) · [M4 Stabilization](M4_STABILIZATION.md)
 
 ### M4A — Live Dashboard & Activity
 
@@ -284,7 +284,7 @@ Verification on 7 December 2026 (Antigravity Linux x86_64 VM — Flutter 3.50.0,
 
 ### M4C — Safe-to-Spend & Final Local Integration
 
-**Status: complete, 8 December 2026 (Post-M4 Android Quality Gate pending). Dependencies:** M4B complete (`8190aa2`). [M4C inventory and verification](M4C_SAFE_TO_SPEND.md)
+**Status: complete, 8 December 2026. Dependencies:** M4B complete (`8190aa2`). [M4C inventory and verification](M4C_SAFE_TO_SPEND.md)
 
 - [x] Owner-scoped reactive Safe-to-Spend controllers (`safe_to_spend_controllers.dart`) and live routes (`/safe-to-spend`, `/safe-to-spend/edit`) wired to `SafeToSpendRepository`, `WalletRepository`, `FinancialQueryService`, and `MoneyMath` (replacing the final financial `DevelopmentDestination` placeholder).
 - [x] Deterministic `Asia/Jakarta` midnight rollover (`jakartaTodayProvider` + `durationUntilNextJakartaMidnight`) and `AppLifecycleListener.onResume` refresh in `CashFlowApp` wired into both Beranda (`SafeToSpendCard`) and `/safe-to-spend`.
@@ -292,7 +292,7 @@ Verification on 7 December 2026 (Antigravity Linux x86_64 VM — Flutter 3.50.0,
 - [x] Atomic aggregate root + selected-wallet membership + outbox mutations, stable root identity reuse across reset/recreate, `expectedLocalRevision` / `StaleRevisionFailure` reload retaining draft, duplicate submit guard, stable `operationId` reuse/regeneration, dirty-draft `PopScope`, and zero ledger mutation when saving planning configs.
 - [x] Final local integration audit and end-to-end file-backed SQLite journey (`e2e_m4_final_local_integration_test.dart`) reconciling empty DB -> wallets/categories -> income/expense/transfer+fee -> Dashboard -> Activity -> Budgets -> Safe-to-Spend -> reactive edit -> durable outbox -> close/reopen.
 - [x] Automated M4C tests (16 new tests covering Section 15 deterministic vectors A–G, midnight timer & app resume rollover, reactive updates, atomic fault rollback, stale revision, dirty `PopScope`, owner isolation, loading/error honesty, release/profile gating, responsive 360/390 × 1x/2x × light/dark + keyboard + 48px a11y matrix, and Section 17 full E2E file-backed journey) passing alongside all 209 prior tests.
-- [ ] Post-M4 Android Quality Gate (native Android debug APK build, emulator/device runtime verification across all M4 screens, TalkBack, and predictive Back via Codex on local workstation).
+- [x] Post-M4 Android Quality Gate passed after M4 Stabilization. [Verification and evidence](M4_STABILIZATION.md)
 
 Verification on 8 December 2026 (Antigravity Linux x86_64 VM — Flutter 3.50.0, Dart 3.14.0, SQLite 3.50.6; baseline commit `8190aa2`):
 
@@ -305,6 +305,15 @@ Verification on 8 December 2026 (Antigravity Linux x86_64 VM — Flutter 3.50.0,
 | `flutter test --no-pub` | Exit 0; 225 passed (209 M1–M4B baseline + 16 M4C), 0 failed |
 | Frozen design & schema v1 | Unchanged (`design/CashFlow.figcraft` SHA-256 `2ed6c73c6e38c0543cdecae954c6bc9dc91b6db62afe67a53d74bc131b0d91a6`) |
 | Post-M4 Android Quality Gate | Deferred to local Android workstation (Codex) after M4C checkpoint |
+
+### M4S — Stabilization and Android quality gate
+
+- [x] M4S.1 Activity search keeps focus, keyboard and current owner-scoped results while typing.
+- [x] M4S.2 Local feedback remains readable and dismissible without covering CTAs or Back.
+- [x] M4S.3 Safe-to-Spend retains selection across rebuilt sheets and saves the selected membership.
+- [x] M4S.4 Windows and Android quality gate passed. 230 tests, three consecutive file-backed E2E passes, debug APK, and verified API 30 reconciliation and persistence. [M4 Stabilization report](M4_STABILIZATION.md)
+
+M5 is pending and ready to start as a separate milestone. Physical TalkBack and newer Android predictive Back remain deferred.
 
 ## M5: Authentication and Supabase integration
 

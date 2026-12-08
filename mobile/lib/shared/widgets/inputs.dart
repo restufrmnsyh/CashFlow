@@ -10,6 +10,7 @@ class CashFlowTextInput extends StatelessWidget {
     required this.label,
     this.hint,
     this.controller,
+    this.focusNode,
     this.validator,
     this.errorText,
     this.onChanged,
@@ -28,6 +29,7 @@ class CashFlowTextInput extends StatelessWidget {
   final String label;
   final String? hint;
   final TextEditingController? controller;
+  final FocusNode? focusNode;
   final FormFieldValidator<String>? validator;
   final String? errorText;
   final ValueChanged<String>? onChanged;
@@ -56,6 +58,7 @@ class CashFlowTextInput extends StatelessWidget {
         label: label,
         child: TextFormField(
           controller: controller,
+          focusNode: focusNode,
           validator: validator,
           onChanged: onChanged,
           keyboardType: keyboardType,
@@ -179,11 +182,13 @@ class CashFlowSearchInput extends StatelessWidget {
   const CashFlowSearchInput({
     super.key,
     required this.controller,
+    this.focusNode,
     this.onChanged,
     this.label = 'Cari transaksi',
     this.showLabel = true,
   });
   final TextEditingController controller;
+  final FocusNode? focusNode;
   final ValueChanged<String>? onChanged;
   final String label;
   final bool showLabel;
@@ -196,6 +201,7 @@ class CashFlowSearchInput extends StatelessWidget {
           showLabel: showLabel,
           hint: label,
           controller: controller,
+          focusNode: focusNode,
           onChanged: onChanged,
           textInputAction: TextInputAction.search,
           prefix: const Icon(Icons.search),

@@ -184,6 +184,23 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       expect(find.text('Memuat aktivitas…'), findsOneWidget);
       expect(find.text('Makan siang'), findsNothing);
+      expect(find.byType(EditableText), findsOneWidget);
+      await tester.showKeyboard(find.byType(EditableText));
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'G',
+          selection: TextSelection.collapsed(offset: 1),
+        ),
+      );
+      await tester.pump();
+      expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText))
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
+      expect(tester.testTextInput.isVisible, isTrue);
 
       // Unmount before creating error container
       await tester.pumpWidget(const SizedBox.shrink());
@@ -234,6 +251,7 @@ void main() {
       expect(find.text('Belum dapat memuat'), findsOneWidget);
       expect(find.text('Coba lagi'), findsOneWidget);
       expect(find.text('Makan siang'), findsNothing);
+      expect(find.byType(EditableText), findsOneWidget);
     },
   );
 

@@ -159,9 +159,8 @@ final class ActivityScreenData {
 /// Reactive owner-scoped activity history backed by `activity_events` via
 /// [FinancialQueryService].
 ///
-/// Pushes period, wallet, category, and event-kind filters to SQLite while
-/// applying text search across note, category name, and source/destination
-/// wallet names. Preserves archived historical references and stable ordering.
+/// Only structural filters replace the SQLite subscriptions. Grouped results
+/// retain archived references and SQLite ordering.
 final activityHistoryProvider = StreamProvider.autoDispose<ActivityScreenData?>((
   ref,
 ) {
@@ -170,7 +169,16 @@ final activityHistoryProvider = StreamProvider.autoDispose<ActivityScreenData?>(
     return Stream.value(null);
   }
 
-  final filter = ref.watch(activityFilterProvider);
+  final filter = ref.watch(
+    activityFilterProvider.select(
+      (state) => (
+        dateFilter: state.dateFilter,
+        walletId: state.walletId,
+        categoryId: state.categoryId,
+        eventKind: state.eventKind,
+      ),
+    ),
+  );
   final today = ref.watch(cashFlowClockProvider).todayJakarta();
   final queryService = ref.watch(financialQueryServiceProvider);
   final walletRepo = ref.watch(walletRepositoryProvider);
@@ -200,7 +208,6 @@ final activityHistoryProvider = StreamProvider.autoDispose<ActivityScreenData?>(
         for (final c in categories) c.id: c,
       };
 
-      final normalizedQuery = filter.query.trim().toLowerCase();
       final matched = <ActivityEvent>[];
 
       for (final event in filteredEvents) {
@@ -208,15 +215,6 @@ final activityHistoryProvider = StreamProvider.autoDispose<ActivityScreenData?>(
           if (JakartaDate.parse(event.occurredOn) != today) {
             continue;
           }
-        }
-        if (normalizedQuery.isNotEmpty &&
-            !_matchesSearchQuery(
-              event: event,
-              query: normalizedQuery,
-              walletsById: walletsById,
-              categoriesById: categoriesById,
-            )) {
-          continue;
         }
         matched.add(event);
       }
@@ -273,6 +271,50 @@ final activityHistoryProvider = StreamProvider.autoDispose<ActivityScreenData?>(
     },
   );
 });
+
+/// Filters the current owner's live results as the IME edits the query.
+final activitySearchResultsProvider =
+    Provider.autoDispose<AsyncValue<ActivityScreenData?>>((ref) {
+      final query = ref.watch(
+        activityFilterProvider.select(
+          (state) => state.query.trim().toLowerCase(),
+        ),
+      );
+      final history = ref.watch(activityHistoryProvider);
+      if (query.isEmpty) return history;
+
+      return history.whenData((data) {
+        if (data == null) return null;
+        final groups = <ActivityDateGroup>[];
+        var total = 0;
+        for (final group in data.groups) {
+          final events = group.events
+              .where(
+                (event) => _matchesSearchQuery(
+                  event: event,
+                  query: query,
+                  walletsById: data.walletsById,
+                  categoriesById: data.categoriesById,
+                ),
+              )
+              .toList(growable: false);
+          if (events.isEmpty) continue;
+          groups.add(ActivityDateGroup(date: group.date, events: events));
+          total += events.length;
+        }
+        return ActivityScreenData(
+          today: data.today,
+          groups: groups,
+          totalFilteredCount: total,
+          hasAnyLedgerActivity: data.hasAnyLedgerActivity,
+          wallets: data.wallets,
+          walletsById: data.walletsById,
+          categories: data.categories,
+          categoriesById: data.categoriesById,
+          availablePeriods: data.availablePeriods,
+        );
+      });
+    });
 
 bool _matchesSearchQuery({
   required ActivityEvent event,

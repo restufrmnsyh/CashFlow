@@ -1,8 +1,11 @@
+import 'package:cashflow/app/debug_preview.dart';
 import 'package:cashflow/core/constants/cashflow_constants.dart';
+import 'package:cashflow/core/database/database_providers.dart';
 import 'package:cashflow/core/routing/app_router.dart';
 import 'package:cashflow/core/utils/clock.dart';
 import 'package:cashflow/core/utils/id_generator.dart';
 import 'package:cashflow/core/utils/jakarta_date.dart';
+import 'package:cashflow/features/activity/application/activity_controllers.dart';
 import 'package:cashflow/features/categories/domain/category_models.dart';
 import 'package:cashflow/features/transactions/domain/transaction_models.dart';
 import 'package:cashflow/features/transfers/domain/transfer_models.dart';
@@ -382,6 +385,33 @@ void main() {
       await tester.drag(activityScroll, Offset(0, savedOffset + 100));
       await tester.pumpAndSettle();
 
+      // Send editing values through the platform connection one key at a time.
+      final field = find.byType(EditableText);
+      await tester.showKeyboard(field);
+      final focus = tester.widget<EditableText>(field).focusNode;
+      final liveQuery = container.read(activityHistoryProvider);
+      final db = container.read(requiredOwnerDatabaseProvider);
+      final beforeOutbox = await db.select(db.syncOutbox).get();
+      for (final text in ['B', 'Ba', 'Bak', 'Baks', 'Bakso', 'Baks', 'Bak']) {
+        final editing = TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length),
+          composing: TextRange(start: 0, end: text.length),
+        );
+        tester.testTextInput.updateEditingValue(editing);
+        await tester.pump();
+        expect(field, findsOneWidget);
+        expect(focus.hasFocus, isTrue, reason: 'Focus after typing $text');
+        expect(tester.testTextInput.isVisible, isTrue);
+        expect(tester.widget<EditableText>(field).controller.value, editing);
+        expect(container.read(activityHistoryProvider), same(liveQuery));
+      }
+      expect(find.text('Bakso siang'), findsOneWidget);
+      expect(await db.select(db.syncOutbox).get(), beforeOutbox);
+      await tester.tap(find.byTooltip('Hapus pencarian'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<EditableText>(field).controller.text, isEmpty);
+
       // 2) Search by category name ('kuliner') matches 2 Kuliner expenses
       await tester.enterText(find.byType(TextFormField), 'kuliner');
       await tester.pumpAndSettle();
@@ -453,6 +483,50 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(CanonicalActivityRow), findsOneWidget);
       expect(find.text('Sate Oktober'), findsOneWidget);
+
+      await tester.tap(find.text('Hapus filter').first);
+      await tester.pumpAndSettle();
+      await tester.showKeyboard(field);
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'Pencarian reaktif',
+          selection: TextSelection.collapsed(offset: 17),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Transaksi tidak ditemukan'), findsOneWidget);
+      expect(tester.testTextInput.isVisible, isTrue);
+      await txRepo.createIncome(
+        CreateTransactionCommand(
+          operationId: ids.newUuid(),
+          walletId: bca.id,
+          categoryId: bonus.id,
+          kind: TransactionKindValues.income,
+          amount: 25000,
+          occurredAt: fixedClock.nowEpochMs(),
+          occurredOn: fixedClock.todayJakarta(),
+          note: 'Pencarian reaktif',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Transaksi tidak ditemukan'), findsNothing);
+      expect(find.byType(CanonicalActivityRow), findsOneWidget);
+      expect(tester.testTextInput.isVisible, isTrue);
+      expect(
+        (await db.select(db.syncOutbox).get()).length,
+        beforeOutbox.length + 1,
+      );
+      await tab(tester, 0);
+      await tab(tester, 3);
+      expect(container.read(activityFilterProvider).query, 'Pencarian reaktif');
+      expect(find.byType(CanonicalActivityRow), findsOneWidget);
+
+      container
+          .read(debugSessionProvider.notifier)
+          .setSession(DebugSession.signedOut);
+      await tester.pumpAndSettle();
+      expect(container.read(activityFilterProvider).query, isEmpty);
+      expect(find.text('Pencarian reaktif'), findsNothing);
     },
   );
 }

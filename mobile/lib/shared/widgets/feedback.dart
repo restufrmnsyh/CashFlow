@@ -1,21 +1,111 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/database/owner_identity.dart';
 import '../../core/theme/cashflow_colors.dart';
 import '../../core/theme/foundations.dart';
 import 'buttons.dart';
 
-void showCashFlowSnackbar(BuildContext context, String message) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(message),
-        action: SnackBarAction(
-          label: 'Tutup',
-          onPressed: () => ScaffoldMessenger.of(context).hideCurrentSnackBar(),
+void showCashFlowFeedback(BuildContext context, String message) {
+  final host = context.findAncestorStateOfType<_CashFlowFeedbackHostState>();
+  assert(host != null, 'CashFlowFeedbackHost is required above the navigator.');
+  host?._show(message);
+}
+
+/// Keeps one accessible message in the page layout across route transitions.
+class CashFlowFeedbackHost extends StatefulWidget {
+  const CashFlowFeedbackHost({
+    super.key,
+    required this.owner,
+    required this.child,
+  });
+
+  final OwnerIdentity? owner;
+  final Widget child;
+
+  @override
+  State<CashFlowFeedbackHost> createState() => _CashFlowFeedbackHostState();
+}
+
+class _CashFlowFeedbackHostState extends State<CashFlowFeedbackHost> {
+  String? _message;
+
+  @override
+  void didUpdateWidget(CashFlowFeedbackHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.owner != widget.owner) _message = null;
+  }
+
+  void _show(String message) => setState(() => _message = message);
+  void _dismiss() => setState(() => _message = null);
+
+  @override
+  Widget build(BuildContext context) {
+    final message = _message;
+    final colors = CashFlowColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (message != null)
+          ColoredBox(
+            color: colors.canvas,
+            child: SafeArea(
+              bottom: false,
+              child: Material(
+                color: colors.ink,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: CashFlowSpace.lg,
+                    vertical: CashFlowSpace.xs,
+                  ),
+                  child: Semantics(
+                    container: true,
+                    liveRegion: true,
+                    onDismiss: _dismiss,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            message,
+                            style: CashFlowTypography.body.copyWith(
+                              color: colors.surface,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: CashFlowSpace.sm),
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            foregroundColor: colors.surface,
+                            minimumSize: const Size(
+                              64,
+                              CashFlowSize.touchTarget,
+                            ),
+                          ),
+                          onPressed: _dismiss,
+                          child: const Text('Tutup'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        Expanded(
+          key: const ValueKey('feedback-route-content'),
+          child: MediaQuery.removePadding(
+            context: context,
+            removeTop: message != null,
+            // A pushed route's modal barrier must only block route semantics.
+            child: Semantics(
+              container: true,
+              explicitChildNodes: true,
+              child: widget.child,
+            ),
+          ),
         ),
-      ),
+      ],
     );
+  }
 }
 
 class CashFlowEmptyState extends StatelessWidget {

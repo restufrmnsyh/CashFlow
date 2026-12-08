@@ -119,6 +119,31 @@ void main() {
       expect(outbox.single.action, OutboxActionValues.create);
       expect(syncState, hasLength(1));
       expect(syncState.single.localRevision, 1);
+
+      // The app feedback stays reachable in native semantics above a pushed route.
+      final semantics = tester.ensureSemantics();
+      try {
+        await tester.pump();
+        expect(
+          find.bySemanticsLabel('Dompet tersimpan di perangkat.'),
+          findsOneWidget,
+        );
+        expect(find.bySemanticsLabel('Tutup'), findsOneWidget);
+      } finally {
+        semantics.dispose();
+      }
+
+      // This tap must reach the bottom CTA while save feedback is still visible.
+      final add = find.text('Tambah dompet');
+      expect(add.hitTestable(), findsOneWidget);
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/wallets/new');
+      expect(find.text('Dompet tersimpan di perangkat.'), findsOneWidget);
+      await tester.tap(find.text('Tutup'));
+      await tester.pumpAndSettle();
+      expect(find.text('Dompet tersimpan di perangkat.'), findsNothing);
+      expect(await db.select(db.syncOutbox).get(), outbox);
     },
   );
 

@@ -89,7 +89,7 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
       if (!mounted) return;
       _archiveOperationId = null;
       setState(() => _archiving = false);
-      showCashFlowSnackbar(
+      showCashFlowFeedback(
         context,
         'Dompet diarsipkan di perangkat. Riwayat transaksi tetap tersimpan.',
       );
@@ -97,7 +97,7 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _archiving = false);
-      showCashFlowSnackbar(context, userSafeFailureMessage(error));
+      showCashFlowFeedback(context, userSafeFailureMessage(error));
     }
   }
 

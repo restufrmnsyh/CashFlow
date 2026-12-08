@@ -1,3 +1,4 @@
+import 'package:cashflow/app/debug_preview.dart';
 import 'package:cashflow/core/constants/cashflow_constants.dart';
 import 'package:cashflow/core/database/database_providers.dart';
 import 'package:cashflow/core/routing/app_router.dart';
@@ -9,6 +10,7 @@ import 'package:cashflow/features/safe_to_spend/domain/safe_to_spend_models.dart
 import 'package:cashflow/features/transactions/domain/transaction_models.dart';
 import 'package:cashflow/features/transfers/domain/transfer_models.dart';
 import 'package:cashflow/features/wallets/domain/wallet_models.dart';
+import 'package:cashflow/features/settings/application/appearance.dart';
 import 'package:cashflow/shared/providers/repository_providers.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -279,6 +281,18 @@ void main() {
         ),
       );
       await tester.pump();
+      // Invalidate the outer sheet builder while the selection is still a draft.
+      tester.view.viewInsets = const FakeViewPadding(bottom: 80);
+      addTearDown(tester.view.resetViewInsets);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.25;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await container
+          .read(appearancePreferenceProvider.notifier)
+          .setPreference(AppearancePreference.dark);
+      await tester.pumpAndSettle();
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Terapkan'));
       await tester.tap(
         find.descendant(
           of: find.byType(BottomSheet),
@@ -286,6 +300,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.text('BCA'), findsOneWidget);
       await tester.ensureVisible(find.text('Simpan perhitungan'));
       await tester.tap(find.text('Simpan perhitungan'));
       await tester.pumpAndSettle();
@@ -671,6 +686,138 @@ void main() {
       expect(recreatedCfg.id, createdCfg.id);
       await tester.pumpAndSettle();
       expect(find.text('Rp180.000'), findsOneWidget);
+    },
+  );
+  testWidgets(
+    'Picker preserves the applied draft and saves only the selected owner wallet',
+    (tester) async {
+      viewport(tester, 390);
+      final clock = FixedCashFlowClock(DateTime.utc(2026, 11, 24, 5, 30));
+      final container = await pumpCashFlow(tester, clock: clock);
+      final ids = const UuidV4Generator();
+      final router = container.read(appRouterProvider);
+      final walletRepo = container.read(walletRepositoryProvider);
+      final stsRepo = container.read(safeToSpendRepositoryProvider);
+      final db = container.read(requiredOwnerDatabaseProvider);
+
+      Future<WalletRecord> addWallet(String name, int balance) =>
+          walletRepo.createWallet(
+            CreateWalletCommand(
+              operationId: ids.newUuid(),
+              name: name,
+              type: WalletTypeValues.bank,
+              initialBalance: balance,
+              openedOn: JakartaDate(2026, 11, 1),
+              iconKey: WalletIconKeyValues.bank,
+              colorKey: ColorKeyValues.indigo,
+            ),
+          );
+
+      final bca = await addWallet('BCA', 6897500);
+      final dana = await addWallet('DANA', 700000);
+      await stsRepo.saveConfiguration(
+        SaveSafeToSpendConfigCommand(
+          operationId: ids.newUuid(),
+          selectionMode: SafeToSpendSelectionModeValues.allActive,
+          plannedObligations: 4647500,
+          emergencyReserve: 1000000,
+          nextIncomeOn: JakartaDate(2026, 12, 4),
+        ),
+      );
+      final operations = await db.select(db.syncOutbox).get();
+
+      router.go('/safe-to-spend');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Atur perhitungan'));
+      await tester.tap(find.text('Atur perhitungan'));
+      await tester.pumpAndSettle();
+
+      Finder inSheet(String text) => find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text(text),
+      );
+      Future<void> openPicker() async {
+        await tester.tap(find.text('Saldo dompet'));
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> tapInSheet(String label) async {
+        final target = inSheet(label);
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await openPicker();
+      await tapInSheet('DANA');
+      await tapInSheet('Terapkan');
+      expect(find.text('DANA'), findsOneWidget);
+      expect(
+        (await stsRepo.getConfiguration())!.selectionMode,
+        SafeToSpendSelectionModeValues.allActive,
+      );
+
+      await openPicker();
+      await tapInSheet('DANA');
+      expect(find.text('Pilih minimal satu dompet aktif.'), findsOneWidget);
+      final apply = find.widgetWithText(FilledButton, 'Terapkan');
+      expect(tester.widget<FilledButton>(apply).onPressed, isNull);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('DANA'), findsOneWidget);
+
+      await openPicker();
+      await tapInSheet('BCA');
+      await tapInSheet('Terapkan');
+      expect(find.text('2 dompet dipilih'), findsOneWidget);
+      await openPicker();
+      await tapInSheet('Semua dompet');
+      await tapInSheet('Terapkan');
+      expect(find.text('Semua dompet'), findsOneWidget);
+      expect(await db.select(db.syncOutbox).get(), operations);
+
+      await openPicker();
+      await tapInSheet('DANA');
+      await tapInSheet('Terapkan');
+      expect(find.text('DANA'), findsOneWidget);
+      await tester.ensureVisible(find.text('Simpan perhitungan'));
+      await tester.tap(find.text('Simpan perhitungan'));
+      await tester.pumpAndSettle();
+
+      final saved = (await stsRepo.getConfiguration())!;
+      expect(saved.selectionMode, SafeToSpendSelectionModeValues.selected);
+      expect(saved.selectedWalletIds, [dana.id]);
+      final rows = await db.select(db.safeToSpendWallets).get();
+      expect(rows.single.userId, dana.userId);
+      expect(rows.single.walletId, dana.id);
+      expect(rows.single.configId, saved.id);
+      expect(
+        (await db.select(db.syncOutbox).get()).length,
+        operations.length + 1,
+      );
+      expect(await walletRepo.getWalletBalance(bca.id), 6897500);
+      expect(await walletRepo.getWalletBalance(dana.id), 700000);
+      expect(find.text('Rp0'), findsOneWidget);
+      expect(find.text('−Rp4.947.500'), findsOneWidget);
+      expect(find.text('Rp700.000'), findsOneWidget);
+
+      router.go('/home');
+      await tester.pumpAndSettle();
+      expect(find.text('Rp7.597.500'), findsOneWidget);
+      expect(find.text('Dana tersedia minus'), findsOneWidget);
+
+      router.push('/safe-to-spend/edit');
+      await tester.pumpAndSettle();
+      await openPicker();
+      await tapInSheet('BCA');
+      container
+          .read(debugSessionProvider.notifier)
+          .setSession(DebugSession.signedOut);
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.text('BCA'), findsNothing);
+      expect(find.text('DANA'), findsNothing);
+      expect(tester.takeException(), isNull);
     },
   );
 }

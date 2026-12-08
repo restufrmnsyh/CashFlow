@@ -403,7 +403,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       setState(() {
         _populateFromRecord(latest);
       });
-      showCashFlowSnackbar(context, 'Data transaksi terbaru dimuat ulang.');
+      showCashFlowFeedback(context, 'Data transaksi terbaru dimuat ulang.');
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -598,7 +598,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       _submitting = false;
       _allowPop = true;
     });
-    showCashFlowSnackbar(
+    showCashFlowFeedback(
       context,
       widget.isEdit
           ? 'Perubahan transaksi tersimpan di perangkat.'

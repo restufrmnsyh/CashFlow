@@ -70,10 +70,10 @@ class _BudgetManageScreenState extends ConsumerState<BudgetManageScreen> {
             ),
           );
       if (!mounted) return;
-      showCashFlowSnackbar(context, 'Anggaran dihapus di perangkat.');
+      showCashFlowFeedback(context, 'Anggaran dihapus di perangkat.');
     } catch (error) {
       if (!mounted) return;
-      showCashFlowSnackbar(context, userSafeFailureMessage(error));
+      showCashFlowFeedback(context, userSafeFailureMessage(error));
     } finally {
       if (mounted) {
         setState(() => _deleting = false);

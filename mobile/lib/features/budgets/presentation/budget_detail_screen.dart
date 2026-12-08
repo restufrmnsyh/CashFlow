@@ -74,7 +74,7 @@ class _BudgetDetailScreenState extends ConsumerState<BudgetDetailScreen> {
             ),
           );
       if (!mounted) return;
-      showCashFlowSnackbar(context, 'Anggaran dihapus di perangkat.');
+      showCashFlowFeedback(context, 'Anggaran dihapus di perangkat.');
       _navigateBack();
     } catch (error) {
       if (!mounted) return;
