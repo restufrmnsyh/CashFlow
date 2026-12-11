@@ -6,6 +6,14 @@ import '../../app/bootstrap.dart';
 import '../../app/foundation_screens.dart';
 import '../../app/navigation_shell.dart';
 import '../../app/preview/development_destination.dart';
+import '../../features/auth/presentation/auth_handoff_screen.dart';
+import '../../features/auth/presentation/forgot_password_screen.dart';
+import '../../features/auth/presentation/login_screen.dart';
+import '../../features/auth/presentation/register_screen.dart';
+import '../../features/auth/presentation/reset_password_screen.dart';
+import '../../features/auth/presentation/splash_boot_screen.dart';
+import '../../features/auth/presentation/verify_email_screen.dart';
+import '../../features/auth/presentation/welcome_screen.dart';
 import '../../features/dashboard/presentation/home_screen.dart';
 import '../../features/budgets/application/budget_controllers.dart';
 import '../../features/budgets/presentation/budget_detail_screen.dart';
@@ -58,7 +66,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     navigatorKey: root,
     initialLocation: '/home',
     redirect: (context, state) {
-      final bootstrap = ref.read(applicationBootstrapProvider);
+      final bootstrap = ref.read(appGateStateProvider);
       final path = state.uri.path;
       // Remember only implemented, allowlisted paths; never persist URI payloads.
       if (bootstrap.isLoading && availablePaths.contains(path)) {
@@ -80,13 +88,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           deferredPath = path;
         }
       }
-      if (bootstrap.asData?.value == BootstrapState.previewReady &&
-          path == '/boot') {
+      final resolved = bootstrap.asData?.value;
+      if (resolved == BootstrapState.previewReady && path == '/boot') {
         final destination = deferredPath ?? '/home';
         deferredPath = null;
         return destination;
       }
-      if (bootstrap.asData?.value == BootstrapState.signedOut) {
+      if (resolved != null && resolved != BootstrapState.previewReady) {
+        // Never replay one owner's deferred route after sign-out, revocation,
+        // email verification, or password recovery.
         deferredPath = null;
       }
       return navigationRedirect(bootstrap, path);
@@ -95,16 +105,40 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(
         path: '/boot',
-        builder: (context, state) => const BootstrapScreen(),
+        builder: (context, state) => const SplashBootScreen(),
       ),
       GoRoute(
         path: '/auth/welcome',
-        builder: (context, state) => const AccessPlaceholderScreen(),
+        builder: (context, state) => const WelcomeScreen(),
+      ),
+      GoRoute(
+        path: '/auth/login',
+        pageBuilder: (context, state) =>
+            cashFlowPage(context, state, const LoginScreen()),
+      ),
+      GoRoute(
+        path: '/auth/register',
+        pageBuilder: (context, state) =>
+            cashFlowPage(context, state, const RegisterScreen()),
+      ),
+      GoRoute(
+        path: '/auth/verify',
+        pageBuilder: (context, state) =>
+            cashFlowPage(context, state, const VerifyEmailScreen()),
+      ),
+      GoRoute(
+        path: '/auth/forgot',
+        pageBuilder: (context, state) =>
+            cashFlowPage(context, state, const ForgotPasswordScreen()),
+      ),
+      GoRoute(
+        path: '/auth/reset',
+        pageBuilder: (context, state) =>
+            cashFlowPage(context, state, const ResetPasswordScreen()),
       ),
       GoRoute(
         path: '/onboarding',
-        builder: (context, state) =>
-            const AccessPlaceholderScreen(onboarding: true),
+        builder: (context, state) => const AuthHandoffScreen(),
       ),
       GoRoute(
         path: '/transactions/new',
@@ -343,10 +377,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
-  ref.listen(
-    applicationBootstrapProvider,
-    (previous, next) => router.refresh(),
-  );
+  ref.listen(appGateStateProvider, (previous, next) => router.refresh());
   ref.onDispose(router.dispose);
   return router;
 });

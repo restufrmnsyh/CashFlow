@@ -317,33 +317,40 @@ M5 is pending and ready to start as a separate milestone. Physical TalkBack and 
 
 ## M5: Authentication and Supabase integration
 
-**Status: in progress (M5A complete — local & hosted `cashflow-staging` verified; M5B and M5C pending).** **Objective:** replace debug identity with real owner-scoped accounts. **Dependencies:** stable M0–M4 (`a2c090e`).
+**Status: in progress (M5A complete — local & hosted `cashflow-staging` verified; M5B implemented & locally verified with real local Supabase + Mailpit; hosted SMTP/auth verification, native Android verification for `com.restufrmnsyh.cashflow`, and M5C remain pending).** **Objective:** replace debug identity with real owner-scoped accounts. **Dependencies:** stable M0–M4 (`a2c090e`).
 
 M5 is split into three sub-milestones:
 - **M5A — Supabase Database Foundation & Row-Level Security** (complete, 8 December 2026 — local & hosted `cashflow-staging` verified)
-- **M5B — Flutter Email Authentication, Session Lifecycle & Onboarding Ownership** (pending)
-- **M5C — Staging Auth Verification, Security Hardening & Google Sign-In Scope Decision** (pending)
+- **M5B — Authentication & Session Management** (implementation complete & locally verified, 11 December 2026; hosted SMTP & native Android verification pending)
+- **M5C — Onboarding Ownership, Staging Auth Verification & Security Hardening** (pending)
 
 ### M5A — Supabase Database Foundation & Row-Level Security
 
-**Status: complete, 8 December 2026 (`9264bce` + hosted staging verified). Dependencies:** M4 Stabilization complete (`a2c090e`). [M5A inventory & staging guide](M5A_SUPABASE_FOUNDATION.md) · [M5A hosted verification](M5A_HOSTED_VERIFICATION.md)
+**Status: complete, 8 December 2026 (`9264bce`, `8f1b8c6`). Dependencies:** M4 Stabilization complete (`a2c090e`). [M5A inventory & staging guide](M5A_SUPABASE_FOUNDATION.md) · [M5A hosted verification](M5A_HOSTED_VERIFICATION.md)
 
 - [x] Standard Supabase CLI configuration (`supabase/config.toml`, CLI `3.5.0`, PostgreSQL `17`), `.env.example` public placeholders, and `.gitignore` updates (`supabase/.temp/`, `supabase/.branches/`).
 - [x] Reviewed PostgreSQL migrations (`20261208000001_m5a_cloud_schema.sql`, `20261208000002_m5a_rls_and_grants.sql`) creating the 8 cloud domain tables + 3 cloud-only sync metadata tables (`sync_counters`, `sync_changes`, `sync_operation_receipts`) with `bigint` IDR bounds, `timestamptz(3)`, fixed UTC+7 Jakarta `occurred_on` checks, composite same-owner `RESTRICT` FKs, partial unique indexes, forced RLS, `REVOKE ALL` from `PUBLIC`/`anon`/`authenticated`, and `SELECT`-only owner-scoped policies for `authenticated`.
 - [x] Local disposable PostgreSQL 17 + GoTrue + PostgREST + Kong verification: reproducible `db reset`, 217/217 pgTAP assertions (`01_schema_structure_test.sql`, `02_schema_integrity_test.sql`, `03_rls_security_test.sql`), and 46/46 real HTTP REST API security assertions (`rest_api_security_test.mjs`) passing; Flutter 230/230 regression suite untouched and passing.
 - [x] Hosted Supabase staging (`cashflow-staging` / `ccbskebmstxblwzcgaua`, `ap-southeast-1`, PostgreSQL `17.12.0.002`) migration deployment (`Remote database is up to date`), **256/256** hosted HTTPS PostgREST/GoTrue security checks (`supabase/tests/hosted_security_test.mjs`), **25/25** rolled-back SQL constraint assertions (`supabase/tests/hosted_constraints_check.sql`), and verified exact-ID cleanup (`0` `auth.users`, `0` rows across all 11 `public` tables, `11` forced-RLS tables, `11` `SELECT` policies, `0` grant violations).
 
-### M5B — Flutter Email Authentication, Session Lifecycle & Onboarding Ownership (Pending)
+### M5B — Authentication & Session Management
 
-- [ ] Configure public client `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY` injection (no secret/`service_role` key in mobile) and disable debug identity in release/profile builds.
-- [ ] Implement email/password registration, email verification, recovery/password reset, password-change reauthentication, supported session persistence/refresh, owner DB isolation on account switch/logout, and onboarding ownership guards without overwriting existing remote data.
+**Status: implementation complete & locally verified (11 December 2026); hosted staging SMTP/auth verification and native Android verification pending. Dependencies:** M5A complete (`8f1b8c6`). [M5B authentication inventory & verification](M5B_AUTHENTICATION.md)
 
-### M5C — Staging Auth Verification, Security Hardening & Google Sign-In Scope Decision (Pending)
+- [x] Explicit build-time Supabase client configuration (`CASHFLOW_ENV`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`) separating `local`, `staging`, and `production` with zero production fallback to staging and client-side secret-key rejection.
+- [x] Permanent Android Application ID migrated from `com.example.cashflow` to **`com.restufrmnsyh.cashflow`**, `INTERNET` permission + `allowBackup="false"` configured, exact PKCE callback URI `com.restufrmnsyh.cashflow://auth-callback` registered in `AndroidManifest.xml` and `supabase/config.toml`, and strict `AuthCallbackValidator` blocking arbitrary URLs / implicit token injection.
+- [x] Audited `supabase_flutter 2.18.3` plaintext `SharedPreferencesLocalStorage` and replaced with Android Keystore-backed `flutter_secure_storage 11.2.0` (`SecureSupabaseLocalStorage`, `SecureGotrueAsyncStorage`, `AuthMetadataStore`) with zero upgrades to existing locked dependencies.
+- [x] Feature-first auth module (`lib/features/auth/{domain,data,application,presentation}/`) with 11 `AuthStatus` states, serialized `AuthController`, fail-closed `RecoveryContext` across restarts & auth events, offline returning owner vs server revocation, deterministic `ActiveDatabaseTracker` SQLite teardown, honest M5B authenticated handoff (`/onboarding`), `#2392` logout confirmation sheet, and hidden deferred Google Sign-In CTA.
+- [x] Local verification passed: **20/20** M5B fake-adapter/file-backed/a11y tests + **1/1** real local Docker Supabase GoTrue + Mailpit full OTP/recovery/reset/Owner-A-B SQLite integration test (`supabase_local_auth_integration_test.dart`), alongside all **230/230** M1–M4S regression tests (**250 passed, 1 skipped offline**; **21/21** live in `test/features/auth/` with local Docker Supabase + Mailpit), zero static analysis issues.
+- [ ] Hosted `cashflow-staging` real SMTP email delivery & live staging auth verification (deferred to explicit user approval / M5C).
+- [ ] Native Android debug APK build, emulator/device runtime, deep-link intent, TalkBack, and predictive Back verification for `com.restufrmnsyh.cashflow` (deferred to local Android workstation).
 
-- [ ] Email and recovery flows verified end-to-end against hosted staging provider.
-- [ ] Hosted staging RLS/isolation tests pass; secrets scan completed.
-- [ ] Session lifecycle, logout/back reset, account switch during requests, and onboarding ownership verified on Android.
-- [ ] Google Sign-In availability or explicit defer decision recorded truthfully (hide release CTA if deferred).
+### M5C — Onboarding Ownership, Staging Auth Verification & Security Hardening (Pending)
+
+- [ ] Production onboarding flow (`/onboarding`, `/onboarding/profile`, `/onboarding/wallet`, `/onboarding/complete`) with strict M6 cloud-replay ownership guard.
+- [ ] Email and recovery flows verified end-to-end against hosted staging provider (`cashflow-staging` Gmail SMTP).
+- [ ] Session lifecycle, logout/back reset, account switch during requests, and onboarding ownership verified on Android (`com.restufrmnsyh.cashflow`).
+- [ ] Google Sign-In availability or explicit defer decision recorded truthfully (keep CTA hidden if deferred).
 
 M5 is an integration milestone, not a claim that M6 bootstrap already works. While cloud financial replication is disabled, test identity against isolated staging fixtures. Before enabling accounts with existing remote financial data, implement and test M6's initial replay gate; do not route such an account into empty-wallet onboarding as a temporary shortcut.
 

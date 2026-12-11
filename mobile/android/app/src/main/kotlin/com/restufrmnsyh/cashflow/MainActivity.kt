@@ -1,4 +1,4 @@
-package com.example.cashflow
+package com.restufrmnsyh.cashflow
 
 import io.flutter.embedding.android.FlutterActivity
 

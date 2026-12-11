@@ -92,15 +92,25 @@ class CashFlowPasswordInput extends StatefulWidget {
   const CashFlowPasswordInput({
     super.key,
     this.label = 'Kata sandi',
+    this.hint = 'Masukkan kata sandi',
     this.controller,
+    this.focusNode,
     this.validator,
     this.errorText,
+    this.onChanged,
+    this.textInputAction,
+    this.enabled = true,
     this.newPassword = false,
   });
   final String label;
+  final String hint;
   final TextEditingController? controller;
+  final FocusNode? focusNode;
   final FormFieldValidator<String>? validator;
   final String? errorText;
+  final ValueChanged<String>? onChanged;
+  final TextInputAction? textInputAction;
+  final bool enabled;
   final bool newPassword;
   @override
   State<CashFlowPasswordInput> createState() => _CashFlowPasswordInputState();
@@ -111,10 +121,14 @@ class _CashFlowPasswordInputState extends State<CashFlowPasswordInput> {
   @override
   Widget build(BuildContext context) => CashFlowTextInput(
     label: widget.label,
-    hint: 'Masukkan kata sandi',
+    hint: widget.hint,
     controller: widget.controller,
+    focusNode: widget.focusNode,
     validator: widget.validator,
     errorText: widget.errorText,
+    onChanged: widget.onChanged,
+    textInputAction: widget.textInputAction,
+    enabled: widget.enabled,
     obscureText: _hidden,
     sensitive: true,
     autofillHints: [
@@ -122,7 +136,9 @@ class _CashFlowPasswordInputState extends State<CashFlowPasswordInput> {
     ],
     suffix: IconButton(
       tooltip: _hidden ? 'Tampilkan kata sandi' : 'Sembunyikan kata sandi',
-      onPressed: () => setState(() => _hidden = !_hidden),
+      onPressed: widget.enabled
+          ? () => setState(() => _hidden = !_hidden)
+          : null,
       icon: Icon(
         _hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
       ),

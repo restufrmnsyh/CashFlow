@@ -2,13 +2,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../app/debug_preview.dart';
 import '../../../app/preview/financial_fixture.dart';
 import '../../../core/theme/cashflow_colors.dart';
 import '../../../shared/providers/repository_providers.dart';
 import '../../../shared/widgets/cashflow_icon.dart';
-import '../../../shared/widgets/overlays.dart';
 import '../../../shared/widgets/screen_layout.dart';
+import '../../auth/application/auth_controllers.dart';
+import '../../auth/domain/auth_models.dart';
+import '../../auth/presentation/auth_shared_widgets.dart';
 import '../../wallets/application/wallet_controllers.dart';
 import '../application/appearance.dart';
 import 'appearance_selector.dart';
@@ -18,19 +19,31 @@ class AccountScreen extends ConsumerWidget {
   const AccountScreen({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final data = ref.watch(financialFixtureProvider);
-    if (data == null) return const SizedBox.shrink();
+    final auth = ref.watch(authControllerProvider);
+    final previewData = ref.watch(financialFixtureProvider);
+    if (!auth.hasActiveOwnerSession && previewData == null) {
+      return const SizedBox.shrink();
+    }
+    final displayName = auth.isDebugPreview
+        ? (previewData?.profileName ?? 'Pengguna CashFlow')
+        : 'Pengguna CashFlow';
+    final displayEmail = auth.isDebugPreview
+        ? (previewData?.email ?? auth.user?.email ?? '')
+        : (auth.user?.email ?? '');
     final walletCount = ref.watch(activeWalletCountProvider);
     final pendingSyncCount =
         ref.watch(pendingSyncCountProvider).asData?.value ?? 0;
+    final isOffline = auth.isDebugPreview
+        ? ref.watch(previewScenarioProvider) == PreviewScenario.offline
+        : auth.status == AuthStatus.offlineReturningOwner;
     return MainScreenBody(
       storageKey: '/account',
       children: [
         const ScreenHeading(eyebrow: 'AKUN PRIBADI', title: 'Pengaturan'),
         const SizedBox(height: 16),
         ProfileHeader(
-          name: data.profileName,
-          email: data.email,
+          name: displayName,
+          email: displayEmail,
           onPressed: () => context.push('/account/profile'),
         ),
         const SizedBox(height: 24),
@@ -66,9 +79,7 @@ class AccountScreen extends ConsumerWidget {
               label: 'Sinkronisasi',
               icon: CashFlowGlyph.cloud,
               trailing: SynchronizationStatusIndicator(
-                offline:
-                    ref.watch(previewScenarioProvider) ==
-                    PreviewScenario.offline,
+                offline: isOffline,
                 pendingCount: pendingSyncCount,
               ),
               onPressed: () => context.push('/account/sync'),
@@ -113,7 +124,7 @@ class AccountScreen extends ConsumerWidget {
             side: BorderSide(color: CashFlowColors.of(context).border),
           ),
           child: TextButton(
-            onPressed: () => _logout(context, ref),
+            onPressed: () => _logout(context, ref, pendingSyncCount),
             child: Row(
               children: [
                 Icon(
@@ -138,17 +149,21 @@ class AccountScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _logout(BuildContext context, WidgetRef ref) async {
-    final confirmed = await showCashFlowConfirmation(
+  Future<void> _logout(
+    BuildContext context,
+    WidgetRef ref,
+    int pendingSyncCount,
+  ) async {
+    final auth = ref.read(authControllerProvider);
+    final confirmed = await showCashFlowLogoutConfirmation(
       context: context,
-      title: 'Keluar dari akun?',
-      message: 'Ini hanya sesi pratinjau. Tidak ada akun nyata atau data keuangan yang akan diubah.',
-      confirmLabel: 'Keluar',
+      pendingSyncCount: pendingSyncCount,
+      isDebugPreview: auth.isDebugPreview,
     );
-    if (confirmed && context.mounted) {
-      ref
-          .read(debugSessionProvider.notifier)
-          .setSession(DebugSession.signedOut);
+    if (!confirmed || !context.mounted) return;
+    await ref.read(authControllerProvider.notifier).signOut();
+    if (context.mounted && !auth.isDebugPreview) {
+      context.go('/auth/login');
     }
   }
 }

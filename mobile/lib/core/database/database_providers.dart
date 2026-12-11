@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app/debug_preview.dart';
+import '../../features/auth/application/auth_controllers.dart';
 import 'app_database.dart';
 import 'database_exceptions.dart';
 import 'owner_database_manager.dart';
@@ -10,23 +10,61 @@ import 'owner_identity.dart';
 
 /// Active authenticated owner identity for the local database boundary.
 ///
-/// Until M5 introduces real Supabase Auth, only debug builds with an active
-/// debug preview session receive [DebugOwnerIdentity]. Profile and release
-/// builds always resolve to `null` unless overridden by real auth in M5.
-final activeOwnerIdentityProvider = Provider<OwnerIdentity?>((ref) {
-  if (!ref.watch(debugPreviewEnabledProvider)) {
-    return null;
-  }
-  if (ref.watch(debugSessionProvider) != DebugSession.preview) {
-    return null;
-  }
-  return DebugOwnerIdentity.resolve(ref.watch(appBuildModeProvider));
-});
+/// Resolves strictly from [authControllerProvider]:
+/// - Real authenticated Supabase sessions expose their validated canonical UUID
+///   only in non-recovery active owner states (`authenticated`,
+///   `sessionRefreshPending`, `offlineReturningOwner`).
+/// - Debug preview fallback is compile-time gated to debug mode without real
+///   Supabase configuration and is permanently unavailable in profile/release.
+final activeOwnerIdentityProvider = Provider<OwnerIdentity?>(
+  (ref) => ref.watch(authControllerProvider).activeOwner,
+);
 
 /// Injectable factory controlling how owner-scoped [AppDatabase] handles are
 /// created (app-private storage in production; in-memory/file-backed in tests).
 final ownerDatabaseFactoryProvider = Provider<OwnerDatabaseFactory>(
   (ref) => const AppPrivateOwnerDatabaseFactory(),
+);
+
+/// Leaf lifecycle tracker allowing [AuthController] to deterministically await
+/// closure of the active [AppDatabase] during logout or account switch without
+/// introducing a circular Riverpod provider dependency.
+final class ActiveDatabaseTracker {
+  AppDatabase? _active;
+  Future<void>? _pendingClose;
+
+  AppDatabase? get activeDatabase => _active;
+
+  void attach(AppDatabase database) {
+    _active = database;
+  }
+
+  void trackDisposalClose(AppDatabase database, Future<void> closeFuture) {
+    if (identical(_active, database)) {
+      _active = null;
+    }
+    _pendingClose = closeFuture;
+  }
+
+  Future<void> closeActive() async {
+    final current = _active;
+    _active = null;
+    if (current != null) {
+      await current.close();
+    }
+    final pending = _pendingClose;
+    if (pending != null) {
+      await pending;
+      if (identical(_pendingClose, pending)) {
+        _pendingClose = null;
+      }
+    }
+  }
+}
+
+/// Leaf provider tracking the currently open owner [AppDatabase] handle.
+final activeDatabaseTrackerProvider = Provider<ActiveDatabaseTracker>(
+  (ref) => ActiveDatabaseTracker(),
 );
 
 /// Active owner-scoped [AppDatabase] handle, or `null` when no valid owner
@@ -41,9 +79,13 @@ final ownerDatabaseProvider = Provider<AppDatabase?>((ref) {
     return null;
   }
   final factory = ref.watch(ownerDatabaseFactoryProvider);
+  final tracker = ref.read(activeDatabaseTrackerProvider);
   final database = factory.open(owner);
+  tracker.attach(database);
   ref.onDispose(() {
-    unawaited(database.close());
+    final closeFuture = database.close();
+    tracker.trackDisposalClose(database, closeFuture);
+    unawaited(closeFuture);
   });
   return database;
 });

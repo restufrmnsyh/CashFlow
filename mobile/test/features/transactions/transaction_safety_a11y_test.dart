@@ -406,7 +406,7 @@ void main() {
         ]) {
           container.read(appRouterProvider).go(path);
           await tester.pumpAndSettle();
-          expect(find.text('Masuk belum tersedia'), findsOneWidget);
+          expect(find.text('Keuangan dalam satu catatan'), findsOneWidget);
           expect(find.byType(CashFlowBottomNavigation), findsNothing);
         }
       },

@@ -1,9 +1,13 @@
 import 'package:cashflow/app/cashflow_app.dart';
 import 'package:cashflow/app/debug_preview.dart';
+import 'package:cashflow/core/config/supabase_config.dart';
 import 'package:cashflow/core/database/database_providers.dart';
 import 'package:cashflow/core/database/owner_database_manager.dart';
 import 'package:cashflow/core/utils/clock.dart';
 import 'package:cashflow/core/utils/id_generator.dart';
+import 'package:cashflow/features/auth/application/auth_controllers.dart';
+import 'package:cashflow/features/auth/data/secure_auth_storage.dart';
+import 'package:cashflow/features/auth/domain/auth_adapter.dart';
 import 'package:cashflow/features/settings/application/appearance.dart';
 import 'package:cashflow/shared/providers/repository_providers.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
@@ -35,6 +39,9 @@ Future<ProviderContainer> pumpCashFlow(
   OwnerDatabaseFactory? databaseFactory,
   CashFlowClock? clock,
   IdGenerator? idGenerator,
+  SecureKeyValueStore? secureStore,
+  AuthAdapter? authAdapter,
+  SupabaseConfigResolution? supabaseConfig,
 }) async {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   final container = ProviderContainer(
@@ -46,6 +53,13 @@ Future<ProviderContainer> pumpCashFlow(
       ownerDatabaseFactoryProvider.overrideWithValue(
         databaseFactory ?? InMemoryOwnerDatabaseFactory(),
       ),
+      secureKeyValueStoreProvider.overrideWithValue(
+        secureStore ?? InMemorySecureKeyValueStore(),
+      ),
+      if (authAdapter != null)
+        authAdapterOverrideProvider.overrideWithValue(authAdapter),
+      if (supabaseConfig != null)
+        supabaseConfigProvider.overrideWithValue(supabaseConfig),
       if (clock != null) cashFlowClockProvider.overrideWithValue(clock),
       if (idGenerator != null)
         idGeneratorProvider.overrideWithValue(idGenerator),

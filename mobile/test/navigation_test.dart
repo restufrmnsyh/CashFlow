@@ -373,7 +373,7 @@ void main() {
           BootstrapState.signedOut,
         );
         expect(find.byType(CashFlowBottomNavigation), findsNothing);
-        expect(find.text('Masuk belum tersedia'), findsOneWidget);
+        expect(find.text('Keuangan dalam satu catatan'), findsOneWidget);
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         expect(find.byType(CashFlowBottomNavigation), findsNothing);
@@ -405,7 +405,7 @@ void main() {
         .read(debugSessionProvider.notifier)
         .setSession(DebugSession.signedOut);
     await tester.pumpAndSettle();
-    expect(find.text('Masuk belum tersedia'), findsOneWidget);
+    expect(find.text('Keuangan dalam satu catatan'), findsOneWidget);
     expect(container.read(appRouterProvider).canPop(), isFalse);
   });
 }

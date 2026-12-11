@@ -568,7 +568,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Keluar'));
       await tester.pumpAndSettle();
-      expect(find.text('Masuk belum tersedia'), findsOneWidget);
+      expect(find.text('Keuangan dalam satu catatan'), findsOneWidget);
       expect(container.read(financialFixtureProvider), isNull);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();

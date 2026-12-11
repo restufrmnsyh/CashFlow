@@ -6,6 +6,8 @@ import '../core/database/database_providers.dart';
 import '../core/routing/app_router.dart';
 import '../core/theme/cashflow_colors.dart';
 import '../core/theme/cashflow_theme.dart';
+import '../features/auth/application/auth_controllers.dart';
+import '../features/auth/domain/auth_models.dart';
 import '../features/safe_to_spend/application/safe_to_spend_controllers.dart';
 import '../features/settings/application/appearance.dart';
 import '../shared/widgets/feedback.dart';
@@ -29,6 +31,11 @@ class _CashFlowAppState extends ConsumerState<CashFlowApp> {
   void _handleAppResumed() {
     if (!mounted) return;
     ref.read(jakartaTodayProvider.notifier).refresh();
+    final auth = ref.read(authControllerProvider);
+    if (!auth.isDebugPreview &&
+        auth.status == AuthStatus.offlineReturningOwner) {
+      ref.read(authControllerProvider.notifier).refreshSession();
+    }
   }
 
   @override
