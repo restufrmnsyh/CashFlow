@@ -31,6 +31,8 @@ import 'package:flutter_test/flutter_test.dart';
 ///
 /// Automatically skipped during offline `flutter test` when local Docker
 /// Supabase env vars are not provided.
+import '../../test_support.dart' show MemoryAuthTerminationBarrier;
+
 void main() {
   final supabaseUrl =
       Platform.environment['CASHFLOW_LOCAL_SUPABASE_URL']?.trim() ?? '';
@@ -219,6 +221,9 @@ void main() {
         final restartContainer = ProviderContainer(
           overrides: [
             appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
+            authTerminationBarrierProvider.overrideWithValue(
+              MemoryAuthTerminationBarrier(),
+            ),
             secureKeyValueStoreProvider.overrideWithValue(secureStoreA),
             authAdapterOverrideProvider.overrideWithValue(restartAdapter),
           ],

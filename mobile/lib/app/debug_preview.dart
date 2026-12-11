@@ -1,23 +1,30 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-enum AppBuildMode { debug, profile, release }
+import '../core/config/supabase_config.dart';
+import 'build_mode.dart';
+
+export 'build_mode.dart';
 
 enum DebugSession { signedOut, preview }
 
-final appBuildModeProvider = Provider<AppBuildMode>(
-  (ref) => kReleaseMode
-      ? AppBuildMode.release
-      : kProfileMode
-      ? AppBuildMode.profile
-      : AppBuildMode.debug,
-);
-
 // kDebugMode is a compile-time gate; even a provider override cannot enable
 // fixtures in an actual release/profile artifact. These hold no account/data.
-final debugPreviewEnabledProvider = Provider<bool>(
-  (ref) => kDebugMode && ref.watch(appBuildModeProvider) == AppBuildMode.debug,
+final debugPreviewRequestedProvider = Provider<bool>(
+  (ref) => const bool.fromEnvironment('CASHFLOW_DEBUG_PREVIEW'),
 );
+
+final debugPreviewEnabledProvider = Provider<bool>((ref) {
+  if (!kDebugMode ||
+      ref.watch(appBuildModeProvider) != AppBuildMode.debug ||
+      !ref.watch(debugPreviewRequestedProvider)) {
+    return false;
+  }
+  final config = ref.watch(supabaseConfigProvider);
+  return config is SupabaseConfigMissing &&
+      config.environment == CashFlowEnvironment.local &&
+      !config.hasAuthInput;
+});
 final debugSessionProvider =
     NotifierProvider<DebugSessionController, DebugSession>(
       DebugSessionController.new,

@@ -96,9 +96,13 @@ final class AuthSignOutResult {
     required this.localCleared,
     required this.remoteRevoked,
     this.remoteFailure,
+    this.cleanupFailure,
+    this.localAccessBlocked = true,
   });
 
+  final bool localAccessBlocked;
   final bool localCleared;
+  final AuthFailure? cleanupFailure;
   final bool remoteRevoked;
   final AuthFailure? remoteFailure;
 }
@@ -111,6 +115,8 @@ abstract interface class AuthAdapter {
 
   /// Restores and validates any persisted session on cold start.
   Future<AuthRestoreResult> restoreSession();
+
+  Future<bool> hasStoredSession();
 
   /// Registers a new account with email and password.
   Future<AuthSignUpResult> signUp({

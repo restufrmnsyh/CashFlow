@@ -126,7 +126,10 @@ void main() {
   for (final mode in [AppBuildMode.release, AppBuildMode.profile]) {
     test('$mode exposes no financial fixture', () {
       final container = ProviderContainer(
-        overrides: [appBuildModeProvider.overrideWithValue(mode)],
+        overrides: [
+          debugPreviewRequestedProvider.overrideWithValue(true),
+          appBuildModeProvider.overrideWithValue(mode),
+        ],
       );
       addTearDown(container.dispose);
       expect(container.read(financialFixtureProvider), isNull);

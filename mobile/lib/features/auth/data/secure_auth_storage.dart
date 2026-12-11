@@ -2,6 +2,9 @@ import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../domain/auth_failure.dart';
 
 import '../domain/auth_models.dart';
 
@@ -23,7 +26,7 @@ final class FlutterSecureKeyValueStore implements SecureKeyValueStore {
           storage ??
           const FlutterSecureStorage(
             aOptions: AndroidOptions(
-              resetOnError: true,
+              resetOnError: false,
               storageNamespace: 'cashflow_auth_secure',
             ),
           );
@@ -125,6 +128,14 @@ final class SecureGotrueAsyncStorage extends GotrueAsyncStorage {
 
   static const String _prefix = 'cashflow_pkce_';
 
+  // The verifier key used by the pinned GoTrue SDK's signOut and PKCE flow.
+  static const _verifierKey = 'supabase.auth.token-code-verifier';
+
+  Future<bool> clearVerifier() async {
+    await removeItem(key: _verifierKey);
+    return await getItem(key: _verifierKey) == null;
+  }
+
   @override
   Future<String?> getItem({required String key}) => store.read('$_prefix$key');
 
@@ -135,6 +146,41 @@ final class SecureGotrueAsyncStorage extends GotrueAsyncStorage {
   @override
   Future<void> removeItem({required String key}) =>
       store.delete('$_prefix$key');
+}
+
+/// An independent, non-sensitive device flag. It outlives a failed
+/// Keystore read/write and is cleared only after verified session cleanup.
+class AuthTerminationBarrier {
+  const AuthTerminationBarrier(this._preferences);
+
+  static const _key = 'cashflow.auth.termination_pending';
+  final SharedPreferencesAsync _preferences;
+
+  Future<bool> isActive() async => await _preferences.getBool(_key) ?? false;
+  Future<void> activate() => _preferences.setBool(_key, true);
+  Future<void> clear() => _preferences.remove(_key);
+}
+
+sealed class StoredAuthLifecycle {
+  const StoredAuthLifecycle();
+}
+
+final class NoStoredAuthLifecycle extends StoredAuthLifecycle {
+  const NoStoredAuthLifecycle();
+}
+
+final class StoredNormalSession extends StoredAuthLifecycle {
+  const StoredNormalSession(this.userId);
+  final String userId;
+}
+
+final class StoredRecoverySession extends StoredAuthLifecycle {
+  const StoredRecoverySession(this.context);
+  final RecoveryContext context;
+}
+
+final class StoredSessionTermination extends StoredAuthLifecycle {
+  const StoredSessionTermination();
 }
 
 /// Persists CashFlow-owned auth lifecycle metadata in encrypted secure storage:
@@ -150,22 +196,56 @@ final class AuthMetadataStore {
   static const String _returningOwnerKey = 'cashflow_auth_returning_owner_v1';
   static const String _pendingPkceKey = 'cashflow_auth_pending_pkce_v1';
 
-  Future<RecoveryContext?> readRecoveryContext() async {
-    final raw = await _store.read(_recoveryContextKey);
-    if (raw == null || raw.isEmpty) return null;
+  Future<StoredAuthLifecycle> readLifecycle() async {
     try {
+      final raw = await _store.read(_recoveryContextKey);
+      if (raw == null) return const NoStoredAuthLifecycle();
       final decoded = jsonDecode(raw);
-      if (decoded is! Map<String, dynamic>) return null;
-      return RecoveryContext.tryFromJson(decoded);
+      if (decoded is! Map<String, dynamic>) {
+        throw const AuthStorageFailure();
+      }
+      switch (decoded['kind']) {
+        case 'normal':
+          final userId = decoded['user_id'];
+          if (userId is String && userId.isNotEmpty) {
+            return StoredNormalSession(userId);
+          }
+        case 'terminating':
+          return const StoredSessionTermination();
+        case 'recovery':
+        case null: // Existing M5B recovery records had no kind field.
+          final recovery = RecoveryContext.tryFromJson(decoded);
+          if (recovery != null &&
+              (recovery.verified == (recovery.userId?.isNotEmpty ?? false))) {
+            return StoredRecoverySession(recovery);
+          }
+      }
+      throw const AuthStorageFailure();
     } on Object {
-      return null;
+      throw const AuthStorageFailure();
     }
   }
 
-  Future<void> writeRecoveryContext(RecoveryContext context) =>
-      _store.write(_recoveryContextKey, jsonEncode(context.toJson()));
+  Future<RecoveryContext?> readRecoveryContext() async =>
+      switch (await readLifecycle()) {
+        StoredRecoverySession(:final context) => context,
+        _ => null,
+      };
 
-  Future<void> clearRecoveryContext() => _store.delete(_recoveryContextKey);
+  Future<void> writeRecoveryContext(RecoveryContext context) => _store.write(
+    _recoveryContextKey,
+    jsonEncode({...context.toJson(), 'kind': 'recovery'}),
+  );
+
+  Future<void> writeNormalSession(String userId) => _store.write(
+    _recoveryContextKey,
+    jsonEncode({'kind': 'normal', 'user_id': userId}),
+  );
+
+  Future<void> writeSessionTermination() =>
+      _store.write(_recoveryContextKey, '{"kind":"terminating"}');
+
+  Future<void> clearSessionLifecycle() => _store.delete(_recoveryContextKey);
 
   Future<ReturningOwnerRecord?> readReturningOwner() async {
     final raw = await _store.read(_returningOwnerKey);

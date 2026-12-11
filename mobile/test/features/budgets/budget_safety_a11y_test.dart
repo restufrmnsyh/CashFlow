@@ -107,6 +107,7 @@ void main() {
 
       final container = ProviderContainer(
         overrides: [
+          debugPreviewRequestedProvider.overrideWithValue(true),
           appearanceStoreProvider.overrideWithValue(MemoryAppearanceStore()),
           appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
           ownerDatabaseFactoryProvider.overrideWithValue(
@@ -392,6 +393,7 @@ void main() {
       );
       final containerA = ProviderContainer(
         overrides: [
+          debugPreviewRequestedProvider.overrideWithValue(true),
           appearanceStoreProvider.overrideWithValue(MemoryAppearanceStore()),
           appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
           activeOwnerIdentityProvider.overrideWithValue(ownerA),
@@ -432,6 +434,7 @@ void main() {
       );
       final containerB = ProviderContainer(
         overrides: [
+          debugPreviewRequestedProvider.overrideWithValue(true),
           appearanceStoreProvider.overrideWithValue(MemoryAppearanceStore()),
           appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
           activeOwnerIdentityProvider.overrideWithValue(ownerB),
@@ -495,6 +498,7 @@ void main() {
       // Session 1: Create wallet, category, budget, and expense on file-backed SQLite
       final container1 = ProviderContainer(
         overrides: [
+          debugPreviewRequestedProvider.overrideWithValue(true),
           appearanceStoreProvider.overrideWithValue(MemoryAppearanceStore()),
           appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
           ownerDatabaseFactoryProvider.overrideWithValue(
@@ -592,6 +596,7 @@ void main() {
       // Session 2: Reopen same SQLite directory and verify budget persisted
       final container2 = ProviderContainer(
         overrides: [
+          debugPreviewRequestedProvider.overrideWithValue(true),
           appearanceStoreProvider.overrideWithValue(MemoryAppearanceStore()),
           appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
           ownerDatabaseFactoryProvider.overrideWithValue(
@@ -641,6 +646,7 @@ void main() {
       // 1) Loading state
       final loadingContainer = ProviderContainer(
         overrides: [
+          debugPreviewRequestedProvider.overrideWithValue(true),
           appearanceStoreProvider.overrideWithValue(MemoryAppearanceStore()),
           appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
           ownerDatabaseFactoryProvider.overrideWithValue(
@@ -682,6 +688,7 @@ void main() {
       // 2) Error state
       final errorContainer = ProviderContainer(
         overrides: [
+          debugPreviewRequestedProvider.overrideWithValue(true),
           appearanceStoreProvider.overrideWithValue(MemoryAppearanceStore()),
           appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
           ownerDatabaseFactoryProvider.overrideWithValue(

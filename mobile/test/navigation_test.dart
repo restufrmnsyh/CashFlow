@@ -25,6 +25,7 @@ void main() {
       final ready = Completer<AppearancePreference>();
       final container = ProviderContainer(
         overrides: [
+          debugPreviewRequestedProvider.overrideWithValue(true),
           appearanceStoreProvider.overrideWithValue(
             DelayedAppearanceStore(ready.future),
           ),

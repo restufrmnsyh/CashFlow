@@ -46,6 +46,7 @@ void main() {
       // 1) Session 0: Open empty file-backed SQLite DB and verify genuine empty UI
       final container0 = ProviderContainer(
         overrides: [
+          debugPreviewRequestedProvider.overrideWithValue(true),
           appearanceStoreProvider.overrideWithValue(MemoryAppearanceStore()),
           appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
           ownerDatabaseFactoryProvider.overrideWithValue(
@@ -83,6 +84,7 @@ void main() {
       // 2-8) Session 1: Seed consistent scenario BEFORE mounting UI streams
       final container1 = ProviderContainer(
         overrides: [
+          debugPreviewRequestedProvider.overrideWithValue(true),
           appearanceStoreProvider.overrideWithValue(MemoryAppearanceStore()),
           appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
           ownerDatabaseFactoryProvider.overrideWithValue(
@@ -321,6 +323,7 @@ void main() {
       // 12) Reopen fresh ProviderContainer on same SQLite directory & reconcile EVERYTHING
       final container2 = ProviderContainer(
         overrides: [
+          debugPreviewRequestedProvider.overrideWithValue(true),
           appearanceStoreProvider.overrideWithValue(MemoryAppearanceStore()),
           appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
           ownerDatabaseFactoryProvider.overrideWithValue(

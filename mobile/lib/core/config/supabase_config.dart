@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app/debug_preview.dart';
+import '../../app/build_mode.dart';
 
 /// Explicit runtime environment target for Supabase client configuration.
 ///
@@ -62,24 +62,40 @@ final class SupabaseClientConfig {
 @immutable
 sealed class SupabaseConfigResolution {
   const SupabaseConfigResolution();
+
+  CashFlowEnvironment? get environment;
 }
 
 final class SupabaseConfigReady extends SupabaseConfigResolution {
   const SupabaseConfigReady(this.config);
 
   final SupabaseClientConfig config;
+
+  @override
+  CashFlowEnvironment get environment => config.environment;
 }
 
 final class SupabaseConfigMissing extends SupabaseConfigResolution {
-  const SupabaseConfigMissing(this.message);
+  final bool hasAuthInput;
+  final bool explicitEnvironment;
+  const SupabaseConfigMissing(
+    this.message, {
+    required this.environment,
+    this.hasAuthInput = true,
+    this.explicitEnvironment = true,
+  });
 
   final String message;
+  @override
+  final CashFlowEnvironment environment;
 }
 
 final class SupabaseConfigInvalid extends SupabaseConfigResolution {
-  const SupabaseConfigInvalid(this.message);
+  const SupabaseConfigInvalid(this.message, {required this.environment});
 
   final String message;
+  @override
+  final CashFlowEnvironment? environment;
 }
 
 /// Resolves and validates explicit Supabase client configuration.
@@ -91,6 +107,14 @@ abstract final class SupabaseConfigResolver {
   static const String _urlDefine = String.fromEnvironment('SUPABASE_URL');
   static const String _publishableKeyDefine = String.fromEnvironment(
     'SUPABASE_PUBLISHABLE_KEY',
+  );
+
+  static final _publishableKey = RegExp(
+    r'^sb_publishable_[A-Za-z0-9_-]{20,128}$',
+  );
+  static final _placeholderKey = RegExp(
+    r'^sb_publishable_(?:your|replace|placeholder|example|paste|fake)(?:[_-]|$)',
+    caseSensitive: false,
   );
 
   static SupabaseConfigResolution resolveFromEnvironment({
@@ -120,70 +144,75 @@ abstract final class SupabaseConfigResolver {
       if (parsedEnv == null) {
         return const SupabaseConfigInvalid(
           'Konfigurasi lingkungan aplikasi tidak valid. Gunakan local, staging, atau production.',
+          environment: null,
         );
       }
       environment = parsedEnv;
     }
 
+    SupabaseConfigInvalid invalid(String message) =>
+        SupabaseConfigInvalid(message, environment: environment);
+
     if (buildMode == AppBuildMode.release &&
         environment == CashFlowEnvironment.local) {
-      return const SupabaseConfigInvalid(
-        'Build rilis tidak diperbolehkan menggunakan lingkungan Supabase lokal.',
-      );
+      return invalid('Build rilis tidak boleh menggunakan Supabase lokal.');
     }
 
     final trimmedUrl = rawUrl.trim();
     final trimmedKey = rawPublishableKey.trim();
     if (trimmedUrl.isEmpty || trimmedKey.isEmpty) {
-      return const SupabaseConfigMissing(
-        'Layanan autentikasi belum dikonfigurasi pada build ini. Hubungi pengelola aplikasi atau jalankan build dengan SUPABASE_URL dan SUPABASE_PUBLISHABLE_KEY.',
+      return SupabaseConfigMissing(
+        'Layanan autentikasi belum dikonfigurasi pada build ini. Hubungi pengelola aplikasi.',
+        environment: environment,
+        hasAuthInput: rawUrl.isNotEmpty || rawPublishableKey.isNotEmpty,
+        explicitEnvironment: trimmedEnv.isNotEmpty,
       );
     }
 
-    // Defense in depth: reject secret/service-role keys in client builds.
-    final loweredKey = trimmedKey.toLowerCase();
-    if (loweredKey.startsWith('sb_secret_') ||
-        loweredKey.contains('service_role')) {
-      return const SupabaseConfigInvalid(
-        'Konfigurasi kunci klien tidak valid. Gunakan hanya publishable key publik.',
+    if (!_publishableKey.hasMatch(trimmedKey) ||
+        _placeholderKey.hasMatch(trimmedKey)) {
+      return invalid(
+        'Konfigurasi kunci klien tidak valid. Gunakan publishable key publik Supabase.',
       );
     }
 
     final parsedUrl = Uri.tryParse(trimmedUrl);
-    if (parsedUrl == null || !parsedUrl.hasScheme || parsedUrl.host.isEmpty) {
-      return const SupabaseConfigInvalid(
-        'URL layanan autentikasi tidak valid.',
-      );
+    if (parsedUrl == null ||
+        parsedUrl.host.isEmpty ||
+        parsedUrl.host.endsWith('.') ||
+        parsedUrl.userInfo.isNotEmpty ||
+        parsedUrl.hasQuery ||
+        parsedUrl.hasFragment ||
+        (parsedUrl.path.isNotEmpty && parsedUrl.path != '/')) {
+      return invalid('URL layanan autentikasi tidak valid.');
     }
 
     final isLocalHost =
         parsedUrl.host == '127.0.0.1' ||
         parsedUrl.host == 'localhost' ||
         parsedUrl.host == '10.0.2.2';
-
     if (environment == CashFlowEnvironment.local) {
-      if (parsedUrl.scheme != 'http' && parsedUrl.scheme != 'https') {
-        return const SupabaseConfigInvalid(
-          'URL Supabase lokal harus menggunakan skema http atau https.',
+      if (!isLocalHost ||
+          (parsedUrl.scheme != 'http' && parsedUrl.scheme != 'https')) {
+        return invalid(
+          'Lingkungan local hanya boleh menggunakan URL HTTP atau HTTPS lokal.',
         );
       }
-      if (!isLocalHost) {
-        return const SupabaseConfigInvalid(
-          'Lingkungan local hanya boleh terhubung ke host lokal (127.0.0.1, localhost, atau 10.0.2.2).',
-        );
-      }
-    } else {
-      if (parsedUrl.scheme != 'https' || isLocalHost) {
-        return const SupabaseConfigInvalid(
-          'Lingkungan staging dan production wajib menggunakan URL HTTPS publik.',
-        );
-      }
+    } else if (parsedUrl.scheme != 'https' || isLocalHost) {
+      return invalid(
+        'Lingkungan staging dan production wajib menggunakan URL HTTPS publik.',
+      );
     }
 
-    // Never allow production builds/config to silently point at staging.
+    if (environment == CashFlowEnvironment.staging &&
+        (parsedUrl.host != _stagingSupabaseHost || parsedUrl.port != 443)) {
+      return invalid(
+        'Konfigurasi staging harus menggunakan proyek CashFlow staging.',
+      );
+    }
     if (environment == CashFlowEnvironment.production &&
-        parsedUrl.host.toLowerCase() == _stagingSupabaseHost) {
-      return const SupabaseConfigInvalid(
+        parsedUrl.host == _stagingSupabaseHost) {
+      return invalid(
         'Konfigurasi production tidak boleh menggunakan proyek staging.',
       );
     }

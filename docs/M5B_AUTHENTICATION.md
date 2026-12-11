@@ -1,6 +1,6 @@
 # M5B — Authentication & Session Management
 
-Status: **implementation complete and locally verified (11 December 2026); hosted staging SMTP/auth verification and native Android APK/device verification remain pending (overall M5 in progress, M5C pending).**
+Status: **implementation complete and locally verified (11 December 2026); M5B Stabilization passed Windows verification. Hosted signup, Gmail OTP delivery, login and password recovery were verified on Android staging. Full authentication sign-off remains open. M5C has not started.**
 
 Baseline commit: `8f1b8c63e4b7d5394a36593e6b51145814b1ce66` (`test: verify hosted Supabase security and financial constraints`).
 
@@ -33,7 +33,7 @@ Safety guarantees:
 
 - `production` never falls back to `staging` and explicitly rejects the staging project host `ccbskebmstxblwzcgaua.supabase.co`.
 - `release` builds explicitly reject `CASHFLOW_ENV=local`.
-- Missing or invalid configuration surfaces a safe Indonesian notice without crashing or leaking secrets in diagnostics.
+- Invalid explicit hosted configuration blocks preview and surfaces a safe Indonesian notice. The initial audit exposed the fallback that M5B Stabilization fixed.
 - Debug preview mode (`authDebugPreviewActiveProvider`) is compile-time gated by `kDebugMode` + `AppBuildMode.debug` and automatically turns off whenever real Supabase configuration or an auth adapter override is present. Profile and release builds can never activate debug preview or `DebugOwnerIdentity`.
 
 Example staging launch command (populate `SUPABASE_PUBLISHABLE_KEY` locally without committing secrets):
@@ -96,5 +96,17 @@ Verified on Antigravity Linux x86_64 VM (11 December 2026 — Flutter 3.50.0, Da
 | **Real local Supabase GoTrue + Mailpit integration** (`supabase_local_auth_integration_test.dart`) | **1/1 PASS** against real Docker PostgreSQL 17 + GoTrue + Mailpit: signup -> unconfirmed rejection -> Mailpit 6-digit OTP -> wrong OTP rejection -> resend -> verify -> reused OTP rejection -> refresh -> cold-start encrypted restore -> logout -> login -> recovery Mailpit 6-digit OTP -> fail-closed restart guard -> password reset -> old password rejected -> new password login -> Owner A/B distinct GoTrue UUID file-backed SQLite isolation |
 | Full offline Flutter regression suite (`flutter test --no-pub`) | **250 passed, 1 skipped** (230 M1–M4S baseline + 20 M5B fake-adapter/file-backed tests passed; 1 live Docker Supabase integration test explicitly skipped when local Docker env vars are unset) |
 | Formatting & static analysis | `dart format --output=none --set-exit-if-changed lib test` exit 0; `flutter analyze --no-pub` **0 issues** |
-| **Hosted `cashflow-staging` SMTP & real auth** | **PENDING** — not executed in M5B (requires explicit user approval and real inbox/SMTP verification in M5C) |
+| **Hosted `cashflow-staging` SMTP & real auth** | **PENDING** — not executed in M5B (requires the local public staging key, explicit signup approval and real inbox/SMTP verification) |
 | **Native Android APK build, device runtime, deep-link intent, TalkBack & predictive Back** | **DEFERRED** — no Android emulator or NDK/build-tools 36.0.0 in this Linux VM; verify on local Android workstation with permanent ID `com.restufrmnsyh.cashflow` |
+
+## 7. Initial Post-M5B Windows and Android quality gate
+
+**Incomplete on 11 December 2026.** Windows reproduced 250 passed, 1 Docker test skipped, 31 focused tests passed, zero analysis issues, and 3/3 M4 file-backed E2E runs with cleanup. The dedicated configuration contract returned 5 passed and 6 failed. Explicit hosted debug configuration failures can select preview, and the key resolver accepts a synthetic privileged-role JWT fixture and unsupported key syntax. The recovery metadata and session deletion paths were flagged for fault testing. At that initial checkpoint, the QA emulator booted and staging build and hosted verification were still pending. [Findings and local setup](M5B_ANDROID_VERIFICATION.md)
+
+## 8. M5B Stabilization
+
+Explicit local debug opt-in, public-key allowlisting, durable recovery and logout barriers, and checked credential deletion are verified by the Windows suite. A restored session requires a matching lifecycle record. Existing unclassified sessions require sign-in again without deleting their local ledger. Re-run local GoTrue and Mailpit after the persistence changes. [Implementation and verification](M5B_STABILIZATION.md)
+
+### Hosted QA after stabilization
+
+User-assisted staging QA covered hosted registration, signup and recovery OTP mail delivery to Gmail, invalid-password rejection, authenticated handoff, password reset, old-password rejection and successful login with the replacement password. Android secure storage checks confirmed durable local presence and removal of the credential slots, without collecting credential values. See the Android report for the offline logout timeout, notification outcome, callback test and remaining sign-off conditions. [Hosted Android results](M5B_ANDROID_VERIFICATION.md#hosted-qa-dengan-akun-terverifikasi)

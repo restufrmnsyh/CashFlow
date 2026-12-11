@@ -46,6 +46,7 @@ final class FakeAuthAdapter implements AuthAdapter {
   int updatePasswordCalls = 0;
   int refreshCalls = 0;
   int signOutCalls = 0;
+  int restoreCalls = 0;
   int callbackCalls = 0;
 
   void seedAccount({
@@ -84,8 +85,13 @@ final class FakeAuthAdapter implements AuthAdapter {
   Stream<AuthAdapterEvent> get events => _events.stream;
 
   @override
+  Future<bool> hasStoredSession() async =>
+      restoreResult is! AuthRestoreNone || activeSignedInEmail != null;
+
+  @override
   Future<AuthRestoreResult> restoreSession() async {
     await _awaitGate();
+    restoreCalls++;
     return restoreResult;
   }
 
@@ -284,15 +290,16 @@ final class FakeAuthAdapter implements AuthAdapter {
   Future<AuthSignOutResult> signOut({bool global = false}) async {
     signOutCalls++;
     await _awaitGate();
-    activeSignedInEmail = null;
-    activeIsRecovery = false;
-    restoreResult = const AuthRestoreNone();
-    if (nextSignOutResult != null) {
-      final result = nextSignOutResult!;
-      nextSignOutResult = null;
-      return result;
+    final result =
+        nextSignOutResult ??
+        const AuthSignOutResult(localCleared: true, remoteRevoked: true);
+    nextSignOutResult = null;
+    if (result.localCleared) {
+      activeSignedInEmail = null;
+      activeIsRecovery = false;
+      restoreResult = const AuthRestoreNone();
     }
-    return const AuthSignOutResult(localCleared: true, remoteRevoked: true);
+    return result;
   }
 
   @override

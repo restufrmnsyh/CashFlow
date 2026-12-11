@@ -27,6 +27,9 @@ final class UnconfiguredAuthAdapter implements AuthAdapter {
   Future<AuthRestoreResult> restoreSession() async => const AuthRestoreNone();
 
   @override
+  Future<bool> hasStoredSession() async => false;
+
+  @override
   Future<AuthSignUpResult> signUp({
     required String email,
     required String password,
@@ -87,12 +90,32 @@ final class SupabaseAuthAdapter implements AuthAdapter {
   SupabaseAuthAdapter._(
     this._client,
     this._localStorage,
+    this._pkceStorage,
     this._callbackValidator,
     this._callbackUri,
     this._ownsClient,
   ) {
     _subscription = _client.auth.onAuthStateChange.listen(
       (authState) {
+        final session = authState.session;
+        if (authState.event == AuthChangeEvent.tokenRefreshed &&
+            session != null &&
+            _persistRefreshes) {
+          // SDK session storage is disabled. Serialize approved refresh writes
+          // with termination so no delayed write can resurrect a cleared session.
+          unawaited(
+            _enqueueSessionWrite(session).onError((Object _, StackTrace _) {
+              if (!_eventController.isClosed && _persistRefreshes) {
+                _eventController.add(
+                  const AuthAdapterEvent(
+                    kind: AuthAdapterEventKind.sessionRevoked,
+                    failure: AuthStorageFailure(),
+                  ),
+                );
+              }
+            }),
+          );
+        }
         final mapped = _mapAuthStateEvent(authState);
         if (mapped != null && !_eventController.isClosed) {
           _eventController.add(mapped);
@@ -127,26 +150,26 @@ final class SupabaseAuthAdapter implements AuthAdapter {
     );
     final pkceStorage = SecureGotrueAsyncStorage(store: secureStore);
 
-    if (!Supabase.instance.isInitialized) {
-      await Supabase.initialize(
-        url: config.url.toString(),
-        publishableKey: config.publishableKey,
-        debug: false,
-        authOptions: FlutterAuthClientOptions(
-          authFlowType: AuthFlowType.pkce,
-          autoRefreshToken: true,
-          persistSession: true,
-          localStorage: localStorage,
-          pkceAsyncStorage: pkceStorage,
-          detectSessionInUri: true,
-          detectSessionInUriPredicate: callbackValidator.isAllowedCallback,
-        ),
-      );
-    }
+    // The pinned SDK makes initialize idempotent. Supabase.instance asserts
+    // before the first initialization in debug builds.
+    final supabase = await Supabase.initialize(
+      url: config.url.toString(),
+      publishableKey: config.publishableKey,
+      debug: false,
+      authOptions: FlutterAuthClientOptions(
+        authFlowType: AuthFlowType.pkce,
+        autoRefreshToken: true,
+        persistSession: false,
+        pkceAsyncStorage: pkceStorage,
+        detectSessionInUri: true,
+        detectSessionInUriPredicate: callbackValidator.isAllowedCallback,
+      ),
+    );
 
     return SupabaseAuthAdapter._(
-      Supabase.instance.client,
+      supabase.client,
       localStorage,
+      pkceStorage,
       callbackValidator,
       config.authCallbackUri,
       false,
@@ -180,6 +203,7 @@ final class SupabaseAuthAdapter implements AuthAdapter {
     return SupabaseAuthAdapter._(
       client,
       localStorage,
+      pkceStorage,
       callbackValidator,
       config.authCallbackUri,
       true,
@@ -188,6 +212,9 @@ final class SupabaseAuthAdapter implements AuthAdapter {
 
   final SupabaseClient _client;
   final SecureSupabaseLocalStorage _localStorage;
+  final SecureGotrueAsyncStorage _pkceStorage;
+  Future<void> _sessionWrites = Future<void>.value();
+  bool _persistRefreshes = false;
   final AuthCallbackValidator _callbackValidator;
   final Uri _callbackUri;
   final bool _ownsClient;
@@ -199,6 +226,11 @@ final class SupabaseAuthAdapter implements AuthAdapter {
   Stream<AuthAdapterEvent> get events => _eventController.stream;
 
   @override
+  Future<bool> hasStoredSession() async =>
+      _client.auth.currentSession != null ||
+      await _localStorage.accessToken() != null;
+
+  @override
   Future<AuthRestoreResult> restoreSession() async {
     final current = _client.auth.currentSession;
     if (current != null) {
@@ -208,6 +240,7 @@ final class SupabaseAuthAdapter implements AuthAdapter {
         return const AuthRestoreRevoked(SessionRevokedFailure());
       }
       if (!current.isExpired) {
+        _persistRefreshes = true;
         return AuthRestoreAuthenticated(snapshot);
       }
       return _refreshOnRestore(cachedSnapshot: snapshot);
@@ -447,20 +480,24 @@ final class SupabaseAuthAdapter implements AuthAdapter {
   @override
   Future<AuthSignOutResult> signOut({bool global = false}) async {
     final scope = global ? SignOutScope.global : SignOutScope.local;
+    final hadLiveSession = _client.auth.currentSession != null;
     AuthFailure? remoteFailure;
-    var remoteRevoked = true;
+    var remoteRevoked = false;
+    _persistRefreshes = false;
+    await _sessionWrites;
     try {
       await _client.auth.signOut(scope: scope);
+      remoteRevoked = hadLiveSession;
     } on Object catch (error) {
-      remoteRevoked = false;
       remoteFailure = mapSupabaseAuthError(error);
-    } finally {
-      await _clearLocalSessionSafe();
     }
+
+    final localCleared = await _clearLocalSessionSafe();
     return AuthSignOutResult(
-      localCleared: true,
+      localCleared: localCleared,
       remoteRevoked: remoteRevoked,
       remoteFailure: remoteFailure,
+      cleanupFailure: localCleared ? null : const CredentialCleanupFailure(),
     );
   }
 
@@ -478,15 +515,41 @@ final class SupabaseAuthAdapter implements AuthAdapter {
   }
 
   Future<void> _persistSessionSafe(Session session) async {
-    await _localStorage.persistSession(jsonEncode(session.toJson()));
+    _persistRefreshes = true;
+    try {
+      await _enqueueSessionWrite(session);
+    } on Object {
+      _persistRefreshes = false;
+      throw const AuthStorageFailure();
+    }
   }
 
-  Future<void> _clearLocalSessionSafe() async {
+  Future<void> _enqueueSessionWrite(Session session) {
+    final write = _sessionWrites.then((_) async {
+      if (!_persistRefreshes || _client.auth.currentSession != session) return;
+      await _localStorage.persistSession(jsonEncode(session.toJson()));
+    });
+    _sessionWrites = write.onError((Object _, StackTrace _) {});
+    return write;
+  }
+
+  Future<bool> _clearLocalSessionSafe() async {
+    _persistRefreshes = false;
+    await _sessionWrites;
+    var sessionCleared = false;
+    var pkceCleared = false;
     try {
       await _localStorage.removePersistedSession();
+      sessionCleared = await _localStorage.accessToken() == null;
     } on Object {
-      // Best-effort local token removal.
+      // Leave the durable controller barrier active until retry succeeds.
     }
+    try {
+      pkceCleared = await _pkceStorage.clearVerifier();
+    } on Object {
+      // Verify both records independently even if deleting one fails.
+    }
+    return sessionCleared && pkceCleared && _client.auth.currentSession == null;
   }
 
   AuthAdapterEvent? _mapAuthStateEvent(AuthState authState) {

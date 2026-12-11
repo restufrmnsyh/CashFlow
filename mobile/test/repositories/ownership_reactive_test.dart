@@ -145,6 +145,7 @@ void main() {
     test('Riverpod repository providers dispose cleanly on sign-out and container dispose', () async {
       final container = ProviderContainer(
         overrides: [
+          debugPreviewRequestedProvider.overrideWithValue(true),
           appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
           ownerDatabaseFactoryProvider.overrideWithValue(
             const InMemoryOwnerDatabaseFactory(),

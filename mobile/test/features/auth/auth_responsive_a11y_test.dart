@@ -104,7 +104,11 @@ void main() {
             expect(find.text('Atur ulang kata sandi'), findsOneWidget);
             expect(tester.takeException(), isNull);
 
-            // 7. Authenticated Handoff screen (/onboarding)
+            // 7. Cancel recovery through its normal guard before another sign-in.
+            await container
+                .read(authControllerProvider.notifier)
+                .cancelPasswordRecovery();
+            await tester.pumpAndSettle();
             await container
                 .read(authControllerProvider.notifier)
                 .signIn(email: 'a11y@contoh.id', password: 'Password123!');

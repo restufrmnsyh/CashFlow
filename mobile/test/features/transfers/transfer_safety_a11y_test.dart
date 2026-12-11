@@ -43,6 +43,7 @@ void main() {
 
       final container = ProviderContainer(
         overrides: [
+          debugPreviewRequestedProvider.overrideWithValue(true),
           appearanceStoreProvider.overrideWithValue(MemoryAppearanceStore()),
           appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
           ownerDatabaseFactoryProvider.overrideWithValue(
@@ -195,6 +196,7 @@ void main() {
       var shouldFault = false;
       final container = ProviderContainer(
         overrides: [
+          debugPreviewRequestedProvider.overrideWithValue(true),
           appearanceStoreProvider.overrideWithValue(MemoryAppearanceStore()),
           appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
           ownerDatabaseFactoryProvider.overrideWithValue(
@@ -379,6 +381,7 @@ void main() {
       // Seed transfer under Owner A
       final containerA = ProviderContainer(
         overrides: [
+          debugPreviewRequestedProvider.overrideWithValue(true),
           appearanceStoreProvider.overrideWithValue(MemoryAppearanceStore()),
           appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
           ownerDatabaseFactoryProvider.overrideWithValue(sharedFactory),

@@ -7,6 +7,7 @@ import '../../../core/theme/foundations.dart';
 import '../../../shared/widgets/feedback.dart';
 import '../../settings/application/appearance.dart';
 import '../application/auth_controllers.dart';
+import '../domain/auth_failure.dart';
 
 /// Boot and saved-session splash matching frozen exports #1252 and #4626.
 ///
@@ -31,14 +32,25 @@ class SplashBootScreen extends ConsumerWidget {
           child: Center(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(CashFlowSpace.xl),
-              child: CashFlowErrorState(
-                message: errorMessage,
-                onRetry: () {
-                  ref.invalidate(appearancePreferenceProvider);
-                  ref.invalidate(authControllerProvider);
-                  ref.invalidate(coldStartBootstrapProvider);
-                  ref.invalidate(applicationBootstrapProvider);
-                },
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CashFlowErrorState(
+                    message: errorMessage,
+                    onRetry: () {
+                      ref.invalidate(appearancePreferenceProvider);
+                      ref.invalidate(coldStartBootstrapProvider);
+                      ref.invalidate(applicationBootstrapProvider);
+                    },
+                  ),
+                  if (auth.lastFailure is AuthStorageFailure)
+                    TextButton(
+                      onPressed: ref
+                          .read(authControllerProvider.notifier)
+                          .signOut,
+                      child: const Text('Bersihkan sesi'),
+                    ),
+                ],
               ),
             ),
           ),

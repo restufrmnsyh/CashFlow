@@ -32,6 +32,19 @@ class MemoryAppearanceStore implements AppearanceStore {
   }
 }
 
+class MemoryAuthTerminationBarrier implements AuthTerminationBarrier {
+  bool active = false;
+
+  @override
+  Future<bool> isActive() async => active;
+
+  @override
+  Future<void> activate() async => active = true;
+
+  @override
+  Future<void> clear() async => active = false;
+}
+
 Future<ProviderContainer> pumpCashFlow(
   WidgetTester tester, {
   MemoryAppearanceStore? store,
@@ -42,6 +55,8 @@ Future<ProviderContainer> pumpCashFlow(
   SecureKeyValueStore? secureStore,
   AuthAdapter? authAdapter,
   SupabaseConfigResolution? supabaseConfig,
+  bool? debugPreview,
+  AuthTerminationBarrier? terminationBarrier,
 }) async {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   final container = ProviderContainer(
@@ -50,6 +65,12 @@ Future<ProviderContainer> pumpCashFlow(
         store ?? MemoryAppearanceStore(),
       ),
       appBuildModeProvider.overrideWithValue(mode),
+      debugPreviewRequestedProvider.overrideWithValue(
+        debugPreview ?? (supabaseConfig == null && authAdapter == null),
+      ),
+      authTerminationBarrierProvider.overrideWithValue(
+        terminationBarrier ?? MemoryAuthTerminationBarrier(),
+      ),
       ownerDatabaseFactoryProvider.overrideWithValue(
         databaseFactory ?? InMemoryOwnerDatabaseFactory(),
       ),

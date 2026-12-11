@@ -44,6 +44,7 @@ void main() {
       final fileFactory = FileOwnerDatabaseFactory(tempDir!);
       final container1 = ProviderContainer(
         overrides: [
+          debugPreviewRequestedProvider.overrideWithValue(true),
           appearanceStoreProvider.overrideWithValue(MemoryAppearanceStore()),
           appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
           ownerDatabaseFactoryProvider.overrideWithValue(fileFactory),
@@ -260,6 +261,7 @@ void main() {
       // 8) Reopen fresh ProviderContainer against the same file-backed SQLite DB
       final container2 = ProviderContainer(
         overrides: [
+          debugPreviewRequestedProvider.overrideWithValue(true),
           appearanceStoreProvider.overrideWithValue(MemoryAppearanceStore()),
           appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
           ownerDatabaseFactoryProvider.overrideWithValue(fileFactory),

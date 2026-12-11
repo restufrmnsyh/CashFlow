@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../app/debug_preview.dart';
 import '../../../core/config/supabase_config.dart';
@@ -25,7 +27,12 @@ final authMetadataStoreProvider = Provider<AuthMetadataStore>(
   (ref) => AuthMetadataStore(ref.watch(secureKeyValueStoreProvider)),
 );
 
-/// Optional override hook for injecting a fake or isolated [AuthAdapter] in
+//// Durable device flag independent of the secure session store.
+final authTerminationBarrierProvider = Provider<AuthTerminationBarrier>(
+  (ref) => AuthTerminationBarrier(SharedPreferencesAsync()),
+);
+
+// Optional override hook for injecting a fake or isolated [AuthAdapter] in
 /// tests. When `null`, CashFlow resolves the adapter from [supabaseConfigProvider].
 final authAdapterOverrideProvider = Provider<AuthAdapter?>((ref) => null);
 
@@ -62,7 +69,7 @@ final authDebugPreviewActiveProvider = Provider<bool>((ref) {
   if (ref.watch(authAdapterOverrideProvider) != null) {
     return false;
   }
-  return ref.watch(supabaseConfigProvider) is! SupabaseConfigReady;
+  return true;
 });
 
 /// Resolves the active [AuthAdapter] asynchronously when real auth is active.
@@ -105,6 +112,7 @@ final class AuthController extends Notifier<AppAuthState> {
   AuthAdapter? _activeAdapter;
   bool _disposed = false;
   bool _initialized = false;
+  bool _terminationPending = false;
 
   @override
   AppAuthState build() {
@@ -140,6 +148,33 @@ final class AuthController extends Notifier<AppAuthState> {
       return const AppAuthState.unauthenticated();
     }
 
+    if (ref.watch(authAdapterOverrideProvider) == null) {
+      final config = ref.watch(supabaseConfigProvider);
+      final message = switch (config) {
+        SupabaseConfigInvalid(:final message) => message,
+        SupabaseConfigMissing(
+          :final message,
+          :final environment,
+          :final hasAuthInput,
+          :final explicitEnvironment,
+        )
+            when (explicitEnvironment &&
+                    environment != CashFlowEnvironment.local) ||
+                hasAuthInput =>
+          message,
+        _ => null,
+      };
+      if (message != null) {
+        return AppAuthState(
+          status: AuthStatus.bootstrapFailure,
+          lastFailure: AuthConfigurationFailure(message),
+        );
+      }
+      if (config is SupabaseConfigMissing) {
+        return const AppAuthState.unauthenticated();
+      }
+    }
+
     // Trigger real async bootstrap once per provider lifecycle.
     unawaited(bootstrap());
     return const AppAuthState.bootstrapping();
@@ -156,180 +191,154 @@ final class AuthController extends Notifier<AppAuthState> {
     state = next;
   }
 
-  /// Resolves persisted secure session, recovery guard, and returning owner.
+  /// Resolve the durable guard before asking GoTrue to restore credentials.
   Future<void> bootstrap() => _serialize(() async {
-    if (_disposed) return;
-    if (ref.read(authDebugPreviewActiveProvider)) return;
+    if (_disposed ||
+        ref.read(authDebugPreviewActiveProvider) ||
+        state.lastFailure is AuthConfigurationFailure) {
+      return;
+    }
+    if (ref.read(authAdapterOverrideProvider) == null &&
+        ref.read(supabaseConfigProvider) is! SupabaseConfigReady) {
+      return;
+    }
     if (_initialized && state.status != AuthStatus.bootstrapFailure) return;
 
     _emit(const AppAuthState.bootstrapping());
+    var stage = 'termination check';
     try {
+      final metadata = ref.read(authMetadataStoreProvider);
+      if (_terminationPending ||
+          await ref.read(authTerminationBarrierProvider).isActive()) {
+        await _terminateSession(reportRemote: false);
+        return;
+      }
+      stage = 'secure lifecycle read';
+      final lifecycle = await metadata.readLifecycle();
+      if (lifecycle is StoredSessionTermination) {
+        await _terminateSession(reportRemote: false);
+        return;
+      }
+      stage = 'auth client initialization';
       final adapter = await ref.read(authAdapterProvider.future);
       if (_disposed) return;
       _bindAdapterEvents(adapter);
 
-      final metadata = ref.read(authMetadataStoreProvider);
-      final recovery = await metadata.readRecoveryContext();
-      final returningOwner = await metadata.readReturningOwner();
-      final pendingPkce = await metadata.readPendingPkceFlow();
-      ref.read(_pendingPkceContextProvider).active = pendingPkce;
-
-      final restore = await adapter.restoreSession();
-      if (_disposed) return;
-
-      _initialized = true;
-
-      // Fail-closed password recovery enforcement across restarts.
-      if (recovery != null) {
-        await _handleBootstrapWithRecovery(
-          adapter: adapter,
-          metadata: metadata,
-          recovery: recovery,
-          restore: restore,
-        );
+      if (lifecycle is NoStoredAuthLifecycle) {
+        stage = 'secure session lookup';
+        if (await adapter.hasStoredSession()) {
+          // Old or orphaned credentials have no recorded sign-in provenance.
+          await _terminateSession(
+            reportRemote: false,
+            notice: const RecoveryContextInvalidFailure(),
+          );
+        } else {
+          _emit(const AppAuthState.unauthenticated());
+          _initialized = true;
+        }
         return;
       }
 
+      stage = 'session restore';
+      final restore = await adapter.restoreSession();
+      if (_disposed) return;
+      if (lifecycle case StoredRecoverySession(:final context)) {
+        await _restoreRecovery(context, restore);
+        _initialized = state.status != AuthStatus.bootstrapFailure;
+        return;
+      }
+
+      final returning = await metadata.readReturningOwner();
+      final userId = (lifecycle as StoredNormalSession).userId;
       switch (restore) {
-        case AuthRestoreNone():
-          _emit(AppAuthState.unauthenticated());
-        case AuthRestoreAuthenticated(:final session):
-          if (session.isRecoverySession) {
-            // Unexpected recovery session without matching context: fail closed.
-            await adapter.signOut();
-            _emit(
-              const AppAuthState.unauthenticated(
-                lastFailure: RecoveryContextInvalidFailure(),
-              ),
-            );
-            return;
-          }
+        case AuthRestoreAuthenticated(:final session)
+            when !session.isRecoverySession && session.user.userId == userId:
           await _activateAuthenticatedOwner(
             session: session,
-            returningOwner: returningOwner,
+            returningOwner: returning,
             justRegistered: false,
           );
-        case AuthRestoreNetworkOffline(:final cachedSession):
-          if (cachedSession != null &&
-              returningOwner != null &&
-              returningOwner.owner == cachedSession.user.owner &&
-              returningOwner.localStoreInitialized) {
-            _emit(
-              AppAuthState(
-                status: AuthStatus.offlineReturningOwner,
-                user: cachedSession.user,
-                returningOwner: returningOwner,
-                localStoreInitialized: true,
-              ),
-            );
-          } else if (cachedSession != null) {
-            // Returning user whose local store was not initialized yet: keep
-            // at honest authenticated handoff/offline state, never open empty
-            // shell as proof of empty cloud account.
-            _emit(
-              AppAuthState(
-                status: AuthStatus.offlineReturningOwner,
-                user: cachedSession.user,
-                returningOwner: returningOwner,
-                localStoreInitialized: false,
-              ),
-            );
-          } else {
-            _emit(const AppAuthState.unauthenticated());
-          }
-        case AuthRestoreRevoked(:final failure):
-          await _teardownActiveOwnerDatabase();
+        case AuthRestoreNetworkOffline(:final cachedSession)
+            when cachedSession != null &&
+                !cachedSession.isRecoverySession &&
+                cachedSession.user.userId == userId:
           _emit(
             AppAuthState(
-              status: AuthStatus.sessionRevoked,
-              returningOwner: returningOwner,
-              lastFailure: failure,
+              status: AuthStatus.offlineReturningOwner,
+              user: cachedSession.user,
+              returningOwner: returning,
+              localStoreInitialized:
+                  returning?.owner == cachedSession.user.owner &&
+                  returning!.localStoreInitialized,
             ),
           );
+        case AuthRestoreRevoked(:final failure):
+          await _terminateSession(reportRemote: false, notice: failure);
+          if (state.status != AuthStatus.bootstrapFailure) {
+            _emit(
+              AppAuthState(
+                status: AuthStatus.sessionRevoked,
+                lastFailure: failure,
+              ),
+            );
+          }
+        case AuthRestoreNone():
+          await _terminateSession(reportRemote: false);
+        default:
+          await _terminateSession(
+            reportRemote: false,
+            notice: const RecoveryContextInvalidFailure(),
+          );
       }
+      _initialized = state.status != AuthStatus.bootstrapFailure;
     } on Object catch (error) {
+      if (kDebugMode) {
+        debugPrint('CashFlow auth bootstrap: $stage (${error.runtimeType}).');
+      }
       _initialized = false;
       _emit(
-        AppAuthState(
+        const AppAuthState(
           status: AuthStatus.bootstrapFailure,
-          lastFailure: mapSupabaseAuthError(error),
+          lastFailure: AuthStorageFailure(),
         ),
       );
     }
   });
 
-  Future<void> _handleBootstrapWithRecovery({
-    required AuthAdapter adapter,
-    required AuthMetadataStore metadata,
-    required RecoveryContext recovery,
-    required AuthRestoreResult restore,
-  }) async {
-    switch (restore) {
-      case AuthRestoreAuthenticated(:final session):
-        if (recovery.verified &&
-            recovery.userId != null &&
-            session.user.userId == recovery.userId) {
-          _emit(
-            AppAuthState(
-              status: AuthStatus.passwordRecoveryVerified,
-              pendingEmail: recovery.email,
-              recoveryContext: recovery,
-            ),
-          );
-        } else {
-          // Mismatched or unverified session while recovery guard is active:
-          // fail closed and never unlock the financial shell.
-          await adapter.signOut();
-          await metadata.clearRecoveryContext();
-          _emit(
-            const AppAuthState.unauthenticated(
-              lastFailure: RecoveryContextInvalidFailure(),
-            ),
-          );
-        }
-      case AuthRestoreNone():
-        if (!recovery.verified) {
-          _emit(
-            AppAuthState(
-              status: AuthStatus.passwordRecoveryPending,
-              pendingEmail: recovery.email,
-              recoveryContext: recovery,
-            ),
-          );
-        } else {
-          await metadata.clearRecoveryContext();
-          _emit(
-            const AppAuthState.unauthenticated(
-              lastFailure: RecoveryContextInvalidFailure(),
-            ),
-          );
-        }
-      case AuthRestoreNetworkOffline():
-        if (!recovery.verified) {
-          _emit(
-            AppAuthState(
-              status: AuthStatus.passwordRecoveryPending,
-              pendingEmail: recovery.email,
-              recoveryContext: recovery,
-            ),
-          );
-        } else {
-          _emit(
-            AppAuthState(
-              status: AuthStatus.passwordRecoveryVerified,
-              pendingEmail: recovery.email,
-              recoveryContext: recovery,
-            ),
-          );
-        }
-      case AuthRestoreRevoked():
-        await metadata.clearRecoveryContext();
-        _emit(
-          const AppAuthState.unauthenticated(
-            lastFailure: RecoveryContextInvalidFailure(),
-          ),
-        );
+  Future<void> _restoreRecovery(
+    RecoveryContext context,
+    AuthRestoreResult restore,
+  ) async {
+    final session = switch (restore) {
+      AuthRestoreAuthenticated(:final session) => session,
+      AuthRestoreNetworkOffline(:final cachedSession) => cachedSession,
+      _ => null,
+    };
+    if (context.verified && session?.user.userId == context.userId ||
+        !context.verified &&
+            (restore is AuthRestoreNone ||
+                restore is AuthRestoreNetworkOffline && session == null)) {
+      _emitRecovery(context);
+      return;
     }
+
+    await _terminateSession(
+      reportRemote: false,
+      notice: const RecoveryContextInvalidFailure(),
+    );
+  }
+
+  void _emitRecovery(RecoveryContext context, {AuthFailure? failure}) {
+    _emit(
+      AppAuthState(
+        status: context.verified
+            ? AuthStatus.passwordRecoveryVerified
+            : AuthStatus.passwordRecoveryPending,
+        pendingEmail: context.email,
+        recoveryContext: context,
+        lastFailure: failure,
+      ),
+    );
   }
 
   void _bindAdapterEvents(AuthAdapter adapter) {
@@ -345,72 +354,46 @@ final class AuthController extends Notifier<AppAuthState> {
 
   Future<void> _handleAdapterEvent(AuthAdapterEvent event) =>
       _serialize(() async {
-        if (_disposed || !_initialized) return;
-        if (ref.read(authDebugPreviewActiveProvider)) return;
+        if (_disposed ||
+            !_initialized ||
+            _terminationPending ||
+            ref.read(authDebugPreviewActiveProvider)) {
+          return;
+        }
 
-        final metadata = ref.read(authMetadataStoreProvider);
-        final recovery = await metadata.readRecoveryContext();
-
+        final recovery = state.recoveryContext;
+        final session = event.session;
+        if (recovery != null) {
+          // Only the explicit OTP operation may advance a pending recovery.
+          if (recovery.verified &&
+              session != null &&
+              recovery.userId != session.user.userId) {
+            await _terminateSession(
+              reportRemote: false,
+              notice: const RecoveryContextInvalidFailure(),
+            );
+          }
+          return;
+        }
         switch (event.kind) {
           case AuthAdapterEventKind.initialSession:
-            // Handled explicitly in bootstrap().
             return;
           case AuthAdapterEventKind.passwordRecovery:
-            final session = event.session;
-            if (session == null) return;
-            final nextRecovery = RecoveryContext(
-              email: session.user.email.isNotEmpty
-                  ? session.user.email
-                  : (recovery?.email ?? state.pendingEmail ?? ''),
-              userId: session.user.userId,
-              verified: true,
-              startedAtUtc:
-                  recovery?.startedAtUtc ??
-                  ref.read(cashFlowClockProvider).nowUtc(),
-            );
-            await metadata.writeRecoveryContext(nextRecovery);
-            await _teardownActiveOwnerDatabase();
-            _emit(
-              AppAuthState(
-                status: AuthStatus.passwordRecoveryVerified,
-                pendingEmail: nextRecovery.email,
-                recoveryContext: nextRecovery,
-              ),
-            );
+            if (session != null &&
+                (state.hasActiveOwnerSession ||
+                    await (_activeAdapter?.hasStoredSession() ??
+                        Future.value(false)))) {
+              await _terminateSession(
+                reportRemote: false,
+                notice: const RecoveryContextInvalidFailure(),
+              );
+            }
           case AuthAdapterEventKind.signedIn:
           case AuthAdapterEventKind.tokenRefreshed:
           case AuthAdapterEventKind.userUpdated:
-            final session = event.session;
-            if (session == null) return;
-            // CRITICAL: never exit password recovery mode on token refresh or
-            // signedIn/userUpdated events until password update completes!
-            if (recovery != null) {
-              if (recovery.verified && recovery.userId == session.user.userId) {
-                _emit(
-                  AppAuthState(
-                    status: AuthStatus.passwordRecoveryVerified,
-                    pendingEmail: recovery.email,
-                    recoveryContext: recovery,
-                  ),
-                );
-                return;
-              }
-              // Mismatched recovery event -> fail closed.
-              await _activeAdapter?.signOut();
-              await metadata.clearRecoveryContext();
-              await _teardownActiveOwnerDatabase();
-              _emit(
-                const AppAuthState.unauthenticated(
-                  lastFailure: RecoveryContextInvalidFailure(),
-                ),
-              );
-              return;
-            }
-            if (state.status == AuthStatus.authenticating) {
-              // Explicit signIn/verifySignUp method handles state transition.
-              return;
-            }
             if (state.hasActiveOwnerSession &&
+                session != null &&
+                !session.isRecoverySession &&
                 state.user?.owner == session.user.owner) {
               _emit(
                 state.copyWith(
@@ -421,30 +404,35 @@ final class AuthController extends Notifier<AppAuthState> {
               );
             }
           case AuthAdapterEventKind.signedOut:
-            if (state.status == AuthStatus.unauthenticated ||
-                state.status == AuthStatus.sessionRevoked ||
-                state.status == AuthStatus.passwordRecoveryPending) {
-              return;
+            if (state.hasActiveOwnerSession) {
+              await _terminateSession(reportRemote: false);
             }
-            await _teardownActiveOwnerDatabase();
-            _emit(const AppAuthState.unauthenticated());
           case AuthAdapterEventKind.sessionRevoked:
-            await _teardownActiveOwnerDatabase();
-            _emit(
-              AppAuthState(
-                status: AuthStatus.sessionRevoked,
-                returningOwner: state.returningOwner,
-                lastFailure: event.failure ?? const SessionRevokedFailure(),
-              ),
-            );
+            if (!state.hasActiveOwnerSession) return;
+            final failure = event.failure ?? const SessionRevokedFailure();
+            await _terminateSession(reportRemote: false, notice: failure);
+            if (state.status != AuthStatus.bootstrapFailure) {
+              _emit(
+                AppAuthState(
+                  status: AuthStatus.sessionRevoked,
+                  lastFailure: failure,
+                ),
+              );
+            }
         }
       });
+
+  bool get _interactiveAuthBlocked =>
+      _terminationPending ||
+      state.status == AuthStatus.bootstrapFailure ||
+      state.recoveryContext != null;
 
   /// Registers a new account and moves into pending email verification.
   Future<AuthFailure?> register({
     required String email,
     required String password,
   }) => _serialize(() async {
+    if (_interactiveAuthBlocked) return const AuthStorageFailure();
     final normalizedEmail = AuthValidators.normalizeEmail(email);
     final previousState = state;
     _emit(
@@ -500,6 +488,7 @@ final class AuthController extends Notifier<AppAuthState> {
   /// Verifies the 6-digit signup email OTP code.
   Future<AuthFailure?> verifyEmailOtp({required String code}) =>
       _serialize(() async {
+        if (_interactiveAuthBlocked) return const AuthStorageFailure();
         final email = state.pendingEmail;
         if (email == null || email.isEmpty) {
           const failure = InvalidOrExpiredOtpFailure(
@@ -581,6 +570,7 @@ final class AuthController extends Notifier<AppAuthState> {
     required String email,
     required String password,
   }) => _serialize(() async {
+    if (_interactiveAuthBlocked) return const AuthStorageFailure();
     final normalizedEmail = AuthValidators.normalizeEmail(email);
     _emit(
       state.copyWith(
@@ -595,7 +585,7 @@ final class AuthController extends Notifier<AppAuthState> {
       final adapter = await ref.read(authAdapterProvider.future);
       _bindAdapterEvents(adapter);
       final metadata = ref.read(authMetadataStoreProvider);
-      await metadata.clearRecoveryContext();
+      await metadata.clearSessionLifecycle();
 
       final session = await adapter.signInWithPassword(
         email: normalizedEmail,
@@ -630,6 +620,11 @@ final class AuthController extends Notifier<AppAuthState> {
   Future<AuthFailure?> requestPasswordRecovery({
     required String email,
   }) => _serialize(() async {
+    if (_terminationPending ||
+        state.status == AuthStatus.bootstrapFailure ||
+        state.hasActiveOwnerSession) {
+      return const AuthStorageFailure();
+    }
     final normalizedEmail = AuthValidators.normalizeEmail(email);
     final previousState = state;
     _emit(state.copyWith(status: AuthStatus.authenticating, lastFailure: null));
@@ -663,99 +658,69 @@ final class AuthController extends Notifier<AppAuthState> {
     }
   });
 
-  /// Verifies the 6-digit recovery OTP and immediately updates the password
-  /// (or if already verified after restart, updates the password directly),
-  /// then terminates the recovery session cleanly.
+  /// Keep the durable recovery marker ahead of any GoTrue session write.
   Future<AuthFailure?> submitPasswordReset({
     String? otpCode,
     required String newPassword,
   }) => _serialize(() async {
-    final metadata = ref.read(authMetadataStoreProvider);
-    var recovery =
-        state.recoveryContext ?? await metadata.readRecoveryContext();
-    if (recovery == null) {
-      const failure = RecoveryContextInvalidFailure();
-      _emit(const AppAuthState.unauthenticated(lastFailure: failure));
-      return failure;
+    if (_terminationPending || state.status == AuthStatus.bootstrapFailure) {
+      return const CredentialCleanupFailure();
     }
-
-    final previousStatus = recovery.verified
-        ? AuthStatus.passwordRecoveryVerified
-        : AuthStatus.passwordRecoveryPending;
+    final metadata = ref.read(authMetadataStoreProvider);
+    final initial = state.recoveryContext;
+    if (initial == null) return const RecoveryContextInvalidFailure();
+    var recovery = initial;
+    var exchangeStarted = false;
     _emit(state.copyWith(status: AuthStatus.authenticating, lastFailure: null));
-
     try {
       final adapter = await ref.read(authAdapterProvider.future);
       _bindAdapterEvents(adapter);
-
-      // Step 1: Verify recovery OTP if not already verified.
       if (!recovery.verified) {
         final cleanedOtp = AuthValidators.sanitizeOtp(otpCode ?? '');
         if (AuthValidators.validateOtp(cleanedOtp) != null) {
           const failure = InvalidOrExpiredOtpFailure();
-          _emit(
-            AppAuthState(
-              status: AuthStatus.passwordRecoveryPending,
-              pendingEmail: recovery.email,
-              recoveryContext: recovery,
-              lastFailure: failure,
-            ),
-          );
+          _emitRecovery(recovery, failure: failure);
           return failure;
         }
-        // Persist recovery guard BEFORE verifying so restart mid-call never
-        // admits the recovery session into the financial shell.
         await metadata.writeRecoveryContext(recovery);
-        final recoverySession = await adapter.verifyRecoveryOtp(
+        exchangeStarted = true;
+        final session = await adapter.verifyRecoveryOtp(
           email: recovery.email,
           token: cleanedOtp,
         );
+        if (AuthValidators.normalizeEmail(session.user.email) !=
+            recovery.email) {
+          throw const RecoveryContextInvalidFailure();
+        }
         recovery = recovery.copyWith(
-          userId: recoverySession.user.userId,
+          userId: session.user.userId,
           verified: true,
         );
         await metadata.writeRecoveryContext(recovery);
+        exchangeStarted = false;
       }
 
-      // Step 2: Update password inside the verified recovery session.
       await adapter.updatePassword(newPassword: newPassword);
-
-      // Step 3: Clear recovery guard and terminate recovery session so user
-      // signs in cleanly with the new password (#1366).
-      await metadata.clearRecoveryContext();
-      await adapter.signOut();
-      await _teardownActiveOwnerDatabase();
-      _emit(const AppAuthState.unauthenticated(hasJustResetPassword: true));
-      return null;
+      final result = await _terminateSession(passwordReset: true);
+      return result.cleanupFailure;
     } on Object catch (error) {
       final failure = mapSupabaseAuthError(error);
-      _emit(
-        AppAuthState(
-          status: recovery!.verified
-              ? AuthStatus.passwordRecoveryVerified
-              : previousStatus,
-          pendingEmail: recovery.email,
-          recoveryContext: recovery,
-          lastFailure: failure,
-        ),
-      );
+      if (exchangeStarted && failure is! InvalidOrExpiredOtpFailure) {
+        // The server may already have issued a session even if persistence or
+        // the response failed. Cancellation must retain a durable barrier.
+        final result = await _terminateSession(
+          notice: failure,
+          reportRemote: false,
+        );
+        return result.cleanupFailure ?? failure;
+      }
+      _emitRecovery(recovery, failure: failure);
       return failure;
     }
   });
 
-  /// Cancels an active password recovery flow safely (clears guard and signs
-  /// out any active recovery session).
   Future<void> cancelPasswordRecovery() => _serialize(() async {
-    final metadata = ref.read(authMetadataStoreProvider);
-    await metadata.clearRecoveryContext();
-    try {
-      final adapter = await ref.read(authAdapterProvider.future);
-      await adapter.signOut();
-    } on Object {
-      // Best-effort cleanup.
-    }
-    await _teardownActiveOwnerDatabase();
-    _emit(const AppAuthState.unauthenticated());
+    await _terminateSession(reportRemote: false);
   });
 
   /// Explicitly refreshes the current session (e.g., on app resume or manual
@@ -881,68 +846,101 @@ final class AuthController extends Notifier<AppAuthState> {
     _emit(state.copyWith(returningOwner: record, localStoreInitialized: true));
   });
 
-  /// Signs out cleanly in strict teardown order:
-  /// 1. Block old owner UI & clear active owner identity.
-  /// 2. Dispose owner-scoped providers and await active SQLite `close()`.
-  /// 3. Clear recovery guard & transient auth state (never delete SQLite DB
-  ///    or pending outbox!).
-  /// 4. Clear local session tokens and attempt remote revocation.
-  Future<AuthSignOutResult> signOut({bool global = false}) => _serialize(
-    () async {
-      if (ref.read(authDebugPreviewActiveProvider)) {
-        await _teardownActiveOwnerDatabase();
-        ref
-            .read(debugSessionProvider.notifier)
-            .setSession(DebugSession.signedOut);
-        return const AuthSignOutResult(localCleared: true, remoteRevoked: true);
-      }
+  Future<AuthSignOutResult> signOut({bool global = false}) =>
+      _serialize(() async {
+        if (ref.read(authDebugPreviewActiveProvider)) {
+          await _teardownActiveOwnerDatabase();
+          ref
+              .read(debugSessionProvider.notifier)
+              .setSession(DebugSession.signedOut);
+          return const AuthSignOutResult(
+            localCleared: true,
+            remoteRevoked: false,
+          );
+        }
+        return _terminateSession(global: global);
+      });
 
-      // 1. Immediately clear active owner from UI & router state first.
-      final previousReturning = state.returningOwner;
-      _emit(
-        AppAuthState(
-          status: AuthStatus.authenticating,
-          returningOwner: previousReturning,
-        ),
-      );
+  Future<AuthSignOutResult> _terminateSession({
+    bool global = false,
+    bool passwordReset = false,
+    bool reportRemote = true,
+    AuthFailure? notice,
+  }) async {
+    _terminationPending = true;
+    _initialized = false;
+    ref.read(_pendingPkceContextProvider).active = false;
+    _emit(const AppAuthState(status: AuthStatus.authenticating));
+    final metadata = ref.read(authMetadataStoreProvider);
+    final barrier = ref.read(authTerminationBarrierProvider);
 
-      // 2. Explicitly close and await the previous owner's SQLite handle.
+    // These writes are intentionally independent. Either fence is enough to
+    // prevent restore, and a failed write must not skip credential cleanup.
+    try {
+      await barrier.activate();
+    } on Object {
+      // The encrypted termination record is a second persistence boundary.
+    }
+    try {
+      await metadata.writeSessionTermination();
+    } on Object {
+      // The device flag can survive inaccessible encrypted storage.
+    }
+
+    AuthSignOutResult? result;
+    try {
       await _teardownActiveOwnerDatabase();
+      final adapter = await ref.read(authAdapterProvider.future);
+      result = await adapter.signOut(global: global);
+      if (result.localCleared) {
+        await metadata.setPendingPkceFlow(false);
+        if (await metadata.readPendingPkceFlow()) {
+          throw const CredentialCleanupFailure();
+        }
+        await metadata.clearSessionLifecycle();
+        if (await metadata.readLifecycle() is! NoStoredAuthLifecycle) {
+          throw const CredentialCleanupFailure();
+        }
+        await barrier.clear();
+        if (await barrier.isActive()) throw const CredentialCleanupFailure();
 
-      // 3. Clear transient recovery context (keep returning-owner record and
-      //    local SQLite file + outbox intact!).
-      final metadata = ref.read(authMetadataStoreProvider);
-      await metadata.clearRecoveryContext();
-      await metadata.setPendingPkceFlow(false);
-      ref.read(_pendingPkceContextProvider).active = false;
-
-      // 4. Clear local session and attempt remote revocation.
-      AuthSignOutResult result;
-      try {
-        final adapter = await ref.read(authAdapterProvider.future);
-        result = await adapter.signOut(global: global);
-      } on Object catch (error) {
-        result = AuthSignOutResult(
-          localCleared: true,
-          remoteRevoked: false,
-          remoteFailure: mapSupabaseAuthError(error),
+        _terminationPending = false;
+        _initialized = true;
+        _emit(
+          AppAuthState.unauthenticated(
+            lastFailure: notice,
+            hasJustResetPassword: passwordReset,
+            remoteLogoutIncomplete: reportRemote && !result.remoteRevoked,
+          ),
         );
+        return result;
       }
-
-      _emit(
-        AppAuthState.unauthenticated(
-          remoteLogoutIncomplete: !result.remoteRevoked,
-        ),
-      );
-      return result;
-    },
-  );
+    } on Object {
+      // Retain the in-memory block and any durable barrier until retry.
+    }
+    const failure = CredentialCleanupFailure();
+    _emit(
+      const AppAuthState(
+        status: AuthStatus.bootstrapFailure,
+        lastFailure: failure,
+      ),
+    );
+    return AuthSignOutResult(
+      localCleared: result?.localCleared ?? false,
+      remoteRevoked: result?.remoteRevoked ?? false,
+      remoteFailure: result?.remoteFailure,
+      cleanupFailure: failure,
+    );
+  }
 
   Future<void> _activateAuthenticatedOwner({
     required AuthSessionSnapshot session,
     required ReturningOwnerRecord? returningOwner,
     required bool justRegistered,
   }) async {
+    if (session.isRecoverySession || _terminationPending) {
+      throw const RecoveryContextInvalidFailure();
+    }
     final previousOwner = state.activeOwner;
     if (previousOwner != null && previousOwner != session.user.owner) {
       // Switching directly between owners: block old UI and await full SQLite
@@ -965,6 +963,9 @@ final class AuthController extends Notifier<AppAuthState> {
     await ref
         .read(authMetadataStoreProvider)
         .writeReturningOwner(updatedReturning);
+    await ref
+        .read(authMetadataStoreProvider)
+        .writeNormalSession(session.user.userId);
 
     _emit(
       AppAuthState(

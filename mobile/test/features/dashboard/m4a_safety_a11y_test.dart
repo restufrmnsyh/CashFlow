@@ -47,6 +47,7 @@ void main() {
       );
       final containerA = ProviderContainer(
         overrides: [
+          debugPreviewRequestedProvider.overrideWithValue(true),
           appearanceStoreProvider.overrideWithValue(MemoryAppearanceStore()),
           appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
           activeOwnerIdentityProvider.overrideWithValue(ownerA),
@@ -104,6 +105,7 @@ void main() {
       );
       final containerB = ProviderContainer(
         overrides: [
+          debugPreviewRequestedProvider.overrideWithValue(true),
           appearanceStoreProvider.overrideWithValue(MemoryAppearanceStore()),
           appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
           activeOwnerIdentityProvider.overrideWithValue(ownerB),
@@ -149,6 +151,7 @@ void main() {
       // 1) Loading state -> shows loading spinner, never Rp0 or fixtures
       final loadingContainer = ProviderContainer(
         overrides: [
+          debugPreviewRequestedProvider.overrideWithValue(true),
           appearanceStoreProvider.overrideWithValue(MemoryAppearanceStore()),
           appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
           ownerDatabaseFactoryProvider.overrideWithValue(
@@ -209,6 +212,7 @@ void main() {
       // 2) Error state -> shows safe Indonesian error + Coba lagi, never Rp0
       final errorContainer = ProviderContainer(
         overrides: [
+          debugPreviewRequestedProvider.overrideWithValue(true),
           appearanceStoreProvider.overrideWithValue(MemoryAppearanceStore()),
           appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
           ownerDatabaseFactoryProvider.overrideWithValue(
@@ -267,6 +271,7 @@ void main() {
 
       final container = ProviderContainer(
         overrides: [
+          debugPreviewRequestedProvider.overrideWithValue(true),
           appearanceStoreProvider.overrideWithValue(MemoryAppearanceStore()),
           appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
           ownerDatabaseFactoryProvider.overrideWithValue(fileFactory),

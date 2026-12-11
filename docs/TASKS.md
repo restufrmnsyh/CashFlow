@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-M0–M4 (including M3 Stabilization and M4 Stabilization) are complete and verified on Android API 30. M5 (Authentication & Supabase Integration) is in progress: **M5A (Supabase Database Foundation & RLS)** is fully complete and verified on both local PostgreSQL 17 and hosted `cashflow-staging`, while **M5B** and **M5C** remain pending. [M3 Stabilization](M3_STABILIZATION.md) · [M4 Stabilization](M4_STABILIZATION.md) · [M5A Supabase Foundation](M5A_SUPABASE_FOUNDATION.md) · [M5A Hosted Verification](M5A_HOSTED_VERIFICATION.md)
+M0–M4 (including M3 Stabilization and M4 Stabilization) are complete and verified on Android API 30. M5 (Authentication & Supabase Integration) is in progress: **M5A (Supabase Database Foundation & RLS)** is fully complete and verified on both local PostgreSQL 17 and hosted `cashflow-staging`, with **M5B** implemented and core hosted QA verified. Full M5B sign-off and **M5C** remain pending. [M3 Stabilization](M3_STABILIZATION.md) · [M4 Stabilization](M4_STABILIZATION.md) · [M5A Supabase Foundation](M5A_SUPABASE_FOUNDATION.md) · [M5A Hosted Verification](M5A_HOSTED_VERIFICATION.md)
 
 ## M0: Flutter environment and project setup
 
@@ -317,11 +317,11 @@ M5 is pending and ready to start as a separate milestone. Physical TalkBack and 
 
 ## M5: Authentication and Supabase integration
 
-**Status: in progress (M5A complete — local & hosted `cashflow-staging` verified; M5B implemented & locally verified with real local Supabase + Mailpit; hosted SMTP/auth verification, native Android verification for `com.restufrmnsyh.cashflow`, and M5C remain pending).** **Objective:** replace debug identity with real owner-scoped accounts. **Dependencies:** stable M0–M4 (`a2c090e`).
+**Status: in progress (M5A complete — local & hosted `cashflow-staging` verified; M5B implemented & locally verified with real local Supabase + Mailpit; M5B Stabilization passed the Windows gate; Post-M5B core hosted auth and Gmail OTP delivery verified, with full sign-off still open; M5C pending).** **Objective:** replace debug identity with real owner-scoped accounts. **Dependencies:** stable M0–M4 (`a2c090e`).
 
 M5 is split into three sub-milestones:
 - **M5A — Supabase Database Foundation & Row-Level Security** (complete, 8 December 2026 — local & hosted `cashflow-staging` verified)
-- **M5B — Authentication & Session Management** (implementation complete & locally verified, 11 December 2026; hosted SMTP & native Android verification pending)
+- **M5B — Authentication & Session Management** (implementation and stabilization complete, 11 December 2026; core hosted SMTP/auth verified on Android API 30, full sign-off pending)
 - **M5C — Onboarding Ownership, Staging Auth Verification & Security Hardening** (pending)
 
 ### M5A — Supabase Database Foundation & Row-Level Security
@@ -335,15 +335,24 @@ M5 is split into three sub-milestones:
 
 ### M5B — Authentication & Session Management
 
-**Status: implementation complete & locally verified (11 December 2026); hosted staging SMTP/auth verification and native Android verification pending. Dependencies:** M5A complete (`8f1b8c6`). [M5B authentication inventory & verification](M5B_AUTHENTICATION.md)
+**Status: implementation and M5B Stabilization complete (11 December 2026); authenticated native checks and hosted Quality Gate remain open. Dependencies:** M5A complete (`8f1b8c6`). [M5B authentication inventory & verification](M5B_AUTHENTICATION.md)
 
 - [x] Explicit build-time Supabase client configuration (`CASHFLOW_ENV`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`) separating `local`, `staging`, and `production` with zero production fallback to staging and client-side secret-key rejection.
 - [x] Permanent Android Application ID migrated from `com.example.cashflow` to **`com.restufrmnsyh.cashflow`**, `INTERNET` permission + `allowBackup="false"` configured, exact PKCE callback URI `com.restufrmnsyh.cashflow://auth-callback` registered in `AndroidManifest.xml` and `supabase/config.toml`, and strict `AuthCallbackValidator` blocking arbitrary URLs / implicit token injection.
 - [x] Audited `supabase_flutter 2.18.3` plaintext `SharedPreferencesLocalStorage` and replaced with Android Keystore-backed `flutter_secure_storage 11.2.0` (`SecureSupabaseLocalStorage`, `SecureGotrueAsyncStorage`, `AuthMetadataStore`) with zero upgrades to existing locked dependencies.
 - [x] Feature-first auth module (`lib/features/auth/{domain,data,application,presentation}/`) with 11 `AuthStatus` states, serialized `AuthController`, fail-closed `RecoveryContext` across restarts & auth events, offline returning owner vs server revocation, deterministic `ActiveDatabaseTracker` SQLite teardown, honest M5B authenticated handoff (`/onboarding`), `#2392` logout confirmation sheet, and hidden deferred Google Sign-In CTA.
 - [x] Local verification passed: **20/20** M5B fake-adapter/file-backed/a11y tests + **1/1** real local Docker Supabase GoTrue + Mailpit full OTP/recovery/reset/Owner-A-B SQLite integration test (`supabase_local_auth_integration_test.dart`), alongside all **230/230** M1–M4S regression tests (**250 passed, 1 skipped offline**; **21/21** live in `test/features/auth/` with local Docker Supabase + Mailpit), zero static analysis issues.
-- [ ] Hosted `cashflow-staging` real SMTP email delivery & live staging auth verification (deferred to explicit user approval / M5C).
-- [ ] Native Android debug APK build, emulator/device runtime, deep-link intent, TalkBack, and predictive Back verification for `com.restufrmnsyh.cashflow` (deferred to local Android workstation).
+The initial M5B handoff deferred hosted SMTP and Android runtime checks to the local workstation. The quality gate below records the subsequent results.
+
+### Post-M5B Authentication Quality Gate
+
+- [x] Windows baseline and focused regressions verified. 250 passed, 1 Docker test skipped, 31 focused tests passed, and zero analysis issues. M4 file-backed E2E and cleanup passed 3/3.
+- [x] M5BS.1–M5BS.5. Both configuration defects fixed, durable recovery/termination checks added, and credential cleanup results verified. Windows passed 284 tests with 1 skipped, 77 focused cases, zero analysis issues, and 3/3 E2E cleanup runs. [M5B Stabilization](M5B_STABILIZATION.md)
+- [x] M5BS.6 partial gate. The staging APK builds and starts in the real auth flow on Android API 30. Missing/invalid staging blocks the shell, explicit local preview works in the isolated QA user, and bare cold-start callback checks pass.
+- [x] Hosted registration and correct OTP verification, Gmail delivery for signup and password recovery, rejection of an incorrect login password, successful login and password reset, rejection of the old password and login with the new password. Read-only Android secure storage and local cleanup checks completed.
+- [ ] Complete the remaining gate evidence. Signup wrong-OTP and sender display confirmation, controlled server refresh, independent remote revocation, a confirmed offline logout, password-change notification delivery, native interruption after OTP verification and real GoTrue/Mailpit rerun. Physical TalkBack and predictive Back remain deferred.
+
+See [Post-M5B Android verification](M5B_ANDROID_VERIFICATION.md). M5C remains pending.
 
 ### M5C — Onboarding Ownership, Staging Auth Verification & Security Hardening (Pending)
 

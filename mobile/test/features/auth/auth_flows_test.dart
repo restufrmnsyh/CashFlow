@@ -29,7 +29,7 @@ void main() {
         buildMode: AppBuildMode.release,
         rawEnvironment: 'production',
         rawUrl: 'https://ccbskebmstxblwzcgaua.supabase.co',
-        rawPublishableKey: 'sb_publishable_fake_key',
+        rawPublishableKey: 'sb_publishable_A7jK5zQ8VvWy2Ro3mN6aX4b7Te9',
       );
       expect(prodUsingStaging, isA<SupabaseConfigInvalid>());
 
@@ -37,7 +37,7 @@ void main() {
         buildMode: AppBuildMode.release,
         rawEnvironment: 'local',
         rawUrl: 'http://127.0.0.1:54321',
-        rawPublishableKey: 'sb_publishable_fake_key',
+        rawPublishableKey: 'sb_publishable_A7jK5zQ8VvWy2Ro3mN6aX4b7Te9',
       );
       expect(releaseUsingLocal, isA<SupabaseConfigInvalid>());
 
@@ -53,7 +53,7 @@ void main() {
         buildMode: AppBuildMode.debug,
         rawEnvironment: 'staging',
         rawUrl: 'https://ccbskebmstxblwzcgaua.supabase.co',
-        rawPublishableKey: 'sb_publishable_public_staging_only',
+        rawPublishableKey: 'sb_publishable_P4b6H2u9NrW8X3s1QzY7tK5cVe0',
       );
       expect(stagingOk, isA<SupabaseConfigReady>());
       final config = (stagingOk as SupabaseConfigReady).config;
@@ -386,6 +386,8 @@ void main() {
           mode: AppBuildMode.release,
           supabaseConfig: const SupabaseConfigMissing(
             'Layanan autentikasi belum dikonfigurasi pada build ini.',
+            environment: CashFlowEnvironment.local,
+            hasAuthInput: false,
           ),
         );
 

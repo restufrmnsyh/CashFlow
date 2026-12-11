@@ -38,6 +38,7 @@ void main() {
 
       final container = ProviderContainer(
         overrides: [
+          debugPreviewRequestedProvider.overrideWithValue(true),
           appearanceStoreProvider.overrideWithValue(MemoryAppearanceStore()),
           appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
           ownerDatabaseFactoryProvider.overrideWithValue(
@@ -167,6 +168,7 @@ void main() {
       // Owner A creates wallet and category
       final containerA = ProviderContainer(
         overrides: [
+          debugPreviewRequestedProvider.overrideWithValue(true),
           appearanceStoreProvider.overrideWithValue(MemoryAppearanceStore()),
           appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
           activeOwnerIdentityProvider.overrideWithValue(ownerA),
@@ -206,6 +208,7 @@ void main() {
       // Owner B opens app UI
       final containerB = ProviderContainer(
         overrides: [
+          debugPreviewRequestedProvider.overrideWithValue(true),
           appearanceStoreProvider.overrideWithValue(MemoryAppearanceStore()),
           appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
           activeOwnerIdentityProvider.overrideWithValue(ownerB),

@@ -268,6 +268,9 @@ void main() {
       final container = ProviderContainer(
         overrides: [
           appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
+          authTerminationBarrierProvider.overrideWithValue(
+            MemoryAuthTerminationBarrier(),
+          ),
           ownerDatabaseFactoryProvider.overrideWithValue(
             FileOwnerDatabaseFactory(tempDir),
           ),
@@ -375,6 +378,9 @@ void main() {
       final container = ProviderContainer(
         overrides: [
           appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
+          authTerminationBarrierProvider.overrideWithValue(
+            MemoryAuthTerminationBarrier(),
+          ),
           ownerDatabaseFactoryProvider.overrideWithValue(
             const InMemoryOwnerDatabaseFactory(),
           ),
@@ -423,6 +429,8 @@ void main() {
             lastAuthenticatedAtUtc: DateTime.utc(2026, 12, 10, 12, 0),
           ),
         );
+        final returningRecord = (await metadata.readReturningOwner())!;
+        await metadata.writeNormalSession(returningRecord.owner.userId);
 
         // Cold-start network offline while refreshing returning owner session.
         final adapter = FakeAuthAdapter(

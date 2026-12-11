@@ -20,6 +20,7 @@ void main() {
         for (var i = 0; i < 3; i++) {
           final container = ProviderContainer(
             overrides: [
+              debugPreviewRequestedProvider.overrideWithValue(true),
               appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
               ownerDatabaseFactoryProvider.overrideWithValue(factory),
             ],

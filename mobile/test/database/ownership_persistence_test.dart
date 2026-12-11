@@ -387,6 +387,7 @@ void main() {
 
         final restricted = ProviderContainer(
           overrides: [
+            debugPreviewRequestedProvider.overrideWithValue(true),
             appBuildModeProvider.overrideWithValue(restrictedMode),
             ownerDatabaseFactoryProvider.overrideWithValue(
               const InMemoryOwnerDatabaseFactory(),
@@ -412,6 +413,7 @@ void main() {
       // Debug mode resolves deterministic debug owner and closes DB on sign-out / dispose.
       final container = ProviderContainer(
         overrides: [
+          debugPreviewRequestedProvider.overrideWithValue(true),
           appBuildModeProvider.overrideWithValue(AppBuildMode.debug),
           ownerDatabaseFactoryProvider.overrideWithValue(
             const InMemoryOwnerDatabaseFactory(),

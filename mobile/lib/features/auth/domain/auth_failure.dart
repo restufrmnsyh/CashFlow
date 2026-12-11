@@ -82,3 +82,17 @@ final class AuthUnknownFailure extends AuthFailure {
     super.userMessage = 'Proses autentikasi belum dapat diselesaikan saat ini. Coba lagi beberapa saat lagi.',
   ]);
 }
+
+final class AuthStorageFailure extends AuthFailure {
+  const AuthStorageFailure()
+    : super(
+        'Status sesi tidak dapat dipastikan. Coba lagi atau bersihkan sesi untuk masuk kembali.',
+      );
+}
+
+final class CredentialCleanupFailure extends AuthFailure {
+  const CredentialCleanupFailure()
+    : super(
+        'Akses akun diblokir di perangkat ini. Sesi belum dapat dibersihkan. Coba lagi.',
+      );
+}
