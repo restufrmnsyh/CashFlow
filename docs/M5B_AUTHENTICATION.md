@@ -110,3 +110,17 @@ Explicit local debug opt-in, public-key allowlisting, durable recovery and logou
 ### Hosted QA after stabilization
 
 User-assisted staging QA covered hosted registration, signup and recovery OTP mail delivery to Gmail, invalid-password rejection, authenticated handoff, password reset, old-password rejection and successful login with the replacement password. Android secure storage checks confirmed durable local presence and removal of the credential slots, without collecting credential values. See the Android report for the offline logout timeout, notification outcome, callback test and remaining sign-off conditions. [Hosted Android results](M5B_ANDROID_VERIFICATION.md#hosted-qa-dengan-akun-terverifikasi)
+
+## 9. Final M5B Local Integration Verification (13 December 2026)
+
+At checkpoint `b0422837337571c097a174b0d69e37938d11ba12`, the real local GoTrue `v2.199.0` + Mailpit `v1.31.3` + PostgreSQL `17.12.0.006` integration suite (`mobile/test/features/auth/supabase_local_auth_integration_test.dart`) was re-executed and expanded to **6/6 passing real integration tests** (**60/60** live in `test/features/auth/`; **284 passed, 6 skipped** offline; `0` static analysis issues; `mobile/lib/` untouched).
+
+Verified locally against real GoTrue + Mailpit:
+
+- Full signup/OTP/resend/verify/reused-OTP/login/recovery/reset/Owner-A-B SQLite isolation lifecycle.
+- Controlled refresh-token rotation persistence and latest-session cold-start restore, including expired-JWT cold-start refresh via production `SupabaseAuthAdapter.initializeAppClient` (`autoRefreshToken: true`, `persistSession: false`).
+- Independent remote refresh-token revocation on GoTrue (HTTP `400` on replay and `401`/`403` on `/auth/v1/user`), explicitly distinguished from stateless PostgREST JWT `exp` validity (`200`).
+- Concurrent refresh + logout serialization, stale post-logout event rejection, and real offline logout cleanup (`remoteLogoutIncomplete: true`, unrevoked remote token honesty, SQLite ledger + outbox preservation).
+- Recovery metadata persistence, pending/verified controller restart guards, post-OTP recovery cancellation with remote session revocation, and local Mailpit delivery of `[auth.email.notification.password_changed]` (`Kata sandi CashFlow telah diubah`).
+
+Hosted Gmail delivery of `password_changed`, Gmail sender display name, hosted wrong signup OTP rejection, hosted/native controlled refresh & revocation, Android offline logout completion, and native interruption between OTP verification and password update remain distinct pending items. [Final M5B verification record](M5B_FINAL_VERIFICATION.md)

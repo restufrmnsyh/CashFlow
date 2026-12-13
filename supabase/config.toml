@@ -64,6 +64,10 @@ content_path = "./supabase/templates/confirm_signup.html"
 subject = "Kode pemulihan kata sandi CashFlow"
 content_path = "./supabase/templates/reset_password.html"
 
+[auth.email.notification.password_changed]
+enabled = true
+subject = "Kata sandi CashFlow telah diubah"
+
 [realtime]
 enabled = false
 

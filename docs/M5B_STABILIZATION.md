@@ -70,3 +70,11 @@ Setelah fetch terakhir, HEAD dan origin/main tetap tepat di baseline dengan dive
 - Siklus auth, persistence, hasil logout, pesan retry dan pembersihan aman di `mobile/lib/features/auth/`.
 - Tes default baru mencakup konfigurasi dan fault injection. Harness lama, fixture auth dan skenario aksesibilitas diubah untuk opt-in preview atau mengikuti rute recovery yang sah.
 - Dokumen stabilisasi ini, catatan Android, handoff auth, `TASKS.md`, `TESTING.md`, README dan [manifest bukti](../design/implementation/m5b-runtime/README.md).
+
+## Rerun integrasi GoTrue dan Mailpit (13 Desember 2026)
+
+Pada baseline `b0422837337571c097a174b0d69e37938d11ba12`, integrasi lokal nyata terhadap PostgreSQL `17.12.0.006`, GoTrue `v2.199.0`, Mailpit `v1.31.3`, PostgREST `v16.7` dan Kong `2.8.1` (Supabase CLI `3.6.0`) dijalankan ulang tanpa mengubah `mobile/lib/`:
+
+- **6/6** tes integrasi lokal nyata di `supabase_local_auth_integration_test.dart` lulus (**60/60** pada `test/features/auth/` saat stack lokal aktif), mencakup lifecycle penuh, rotasi refresh token dan pembaruan sesi terenkripsi, cold-start restore (termasuk expired-JWT auto-refresh lewat `SupabaseAuthAdapter.initializeAppClient`), revokasi refresh token remote independen (dibedakan dari validitas stateless JWT PostgREST), concurrent refresh + logout, stale post-logout events, offline logout nyata melalui proxy lokal tertutup, metadata recovery, restart pending/verified, pembatalan recovery dengan revokasi sesi, terminasi reset password, notifikasi lokal `password_changed` di Mailpit, serta isolasi SQLite dan outbox Owner A/B.
+- Suite penuh offline mencatat **284 lulus, 6 skipped** dengan 0 temuan analisis statis dan seluruh checksum desain beku/Drift/migrasi/lockfile utuh.
+- Tiga catatan hardening non-blocking (`M5B-FIN-01..03`) dan batas bukti lokal vs hosted/Android native didokumentasikan secara terpisah di [Verifikasi Final M5B](M5B_FINAL_VERIFICATION.md). M5C tetap belum dimulai.
