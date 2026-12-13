@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthUser;
 
 import '../../../core/config/supabase_config.dart';
@@ -84,9 +86,19 @@ final class UnconfiguredAuthAdapter implements AuthAdapter {
 /// - Public publishable key only (`Supabase.initialize` / `SupabaseClient`).
 /// - PKCE flow and strict callback URI validation.
 /// - Encrypted [SecureSupabaseLocalStorage] and [SecureGotrueAsyncStorage].
+/// - Monotonic session generation guards across all async boundaries so late
+///   refresh responses/errors cannot resurrect credentials or disturb newer
+///   owner sessions (`M5B-FIN-01`).
+/// - Transport-level bounded remote logout cancellation via
+///   [_BoundedLogoutHttpClient] so blackholed mobile networks cannot stall
+///   local logout cleanup indefinitely (`M5B-FIN-02`).
 /// - Strict canonical UUID owner validation (`OwnerIdentity.parse`).
 /// - Typed Indonesian [AuthFailure] mapping with zero token/password leakage.
 final class SupabaseAuthAdapter implements AuthAdapter {
+  /// Default upper bound for remote GoTrue `/auth/v1/logout` revocation before
+  /// forcibly closing the ephemeral transport socket and finishing local cleanup.
+  static const Duration defaultLogoutTimeout = Duration(seconds: 5);
+
   SupabaseAuthAdapter._(
     this._client,
     this._localStorage,
@@ -94,18 +106,27 @@ final class SupabaseAuthAdapter implements AuthAdapter {
     this._callbackValidator,
     this._callbackUri,
     this._ownsClient,
+    this._ownedHttpClient,
   ) {
     _subscription = _client.auth.onAuthStateChange.listen(
       (authState) {
         final session = authState.session;
         if (authState.event == AuthChangeEvent.tokenRefreshed &&
             session != null &&
-            _persistRefreshes) {
+            _persistRefreshes &&
+            identical(_client.auth.currentSession, session)) {
+          final expectedGeneration = _sessionGeneration;
           // SDK session storage is disabled. Serialize approved refresh writes
-          // with termination so no delayed write can resurrect a cleared session.
+          // with generation and termination checks so no delayed write can
+          // resurrect a cleared session or overwrite a newer owner's session.
           unawaited(
-            _enqueueSessionWrite(session).onError((Object _, StackTrace _) {
-              if (!_eventController.isClosed && _persistRefreshes) {
+            _enqueueSessionWrite(
+              session,
+              expectedGeneration: expectedGeneration,
+            ).onError((Object _, StackTrace _) {
+              if (!_eventController.isClosed &&
+                  _persistRefreshes &&
+                  _sessionGeneration == expectedGeneration) {
                 _eventController.add(
                   const AuthAdapterEvent(
                     kind: AuthAdapterEventKind.sessionRevoked,
@@ -136,11 +157,12 @@ final class SupabaseAuthAdapter implements AuthAdapter {
   }
 
   /// Initializes the global Flutter `Supabase` singleton cleanly with encrypted
-  /// storage and strict PKCE callback filtering.
+  /// storage, bounded logout HTTP transport, and strict PKCE callback filtering.
   static Future<SupabaseAuthAdapter> initializeAppClient({
     required SupabaseClientConfig config,
     required SecureKeyValueStore secureStore,
     required AuthCallbackValidator callbackValidator,
+    Duration logoutTimeout = defaultLogoutTimeout,
   }) async {
     final localStorage = SecureSupabaseLocalStorage(
       store: secureStore,
@@ -149,12 +171,14 @@ final class SupabaseAuthAdapter implements AuthAdapter {
       ),
     );
     final pkceStorage = SecureGotrueAsyncStorage(store: secureStore);
+    final httpClient = _BoundedLogoutHttpClient(logoutTimeout: logoutTimeout);
 
     // The pinned SDK makes initialize idempotent. Supabase.instance asserts
     // before the first initialization in debug builds.
     final supabase = await Supabase.initialize(
       url: config.url.toString(),
       publishableKey: config.publishableKey,
+      httpClient: httpClient,
       debug: false,
       authOptions: FlutterAuthClientOptions(
         authFlowType: AuthFlowType.pkce,
@@ -173,6 +197,7 @@ final class SupabaseAuthAdapter implements AuthAdapter {
       callbackValidator,
       config.authCallbackUri,
       false,
+      null,
     );
   }
 
@@ -183,6 +208,7 @@ final class SupabaseAuthAdapter implements AuthAdapter {
     required SupabaseClientConfig config,
     required SecureKeyValueStore secureStore,
     required AuthCallbackValidator callbackValidator,
+    Duration logoutTimeout = defaultLogoutTimeout,
   }) {
     final localStorage = SecureSupabaseLocalStorage(
       store: secureStore,
@@ -191,9 +217,11 @@ final class SupabaseAuthAdapter implements AuthAdapter {
       ),
     );
     final pkceStorage = SecureGotrueAsyncStorage(store: secureStore);
+    final httpClient = _BoundedLogoutHttpClient(logoutTimeout: logoutTimeout);
     final client = SupabaseClient(
       config.url.toString(),
       config.publishableKey,
+      httpClient: httpClient,
       authOptions: AuthClientOptions(
         authFlowType: AuthFlowType.pkce,
         autoRefreshToken: false,
@@ -207,6 +235,7 @@ final class SupabaseAuthAdapter implements AuthAdapter {
       callbackValidator,
       config.authCallbackUri,
       true,
+      httpClient,
     );
   }
 
@@ -215,9 +244,11 @@ final class SupabaseAuthAdapter implements AuthAdapter {
   final SecureGotrueAsyncStorage _pkceStorage;
   Future<void> _sessionWrites = Future<void>.value();
   bool _persistRefreshes = false;
+  int _sessionGeneration = 0;
   final AuthCallbackValidator _callbackValidator;
   final Uri _callbackUri;
   final bool _ownsClient;
+  final http.Client? _ownedHttpClient;
   final StreamController<AuthAdapterEvent> _eventController =
       StreamController<AuthAdapterEvent>.broadcast();
   StreamSubscription<AuthState>? _subscription;
@@ -232,14 +263,19 @@ final class SupabaseAuthAdapter implements AuthAdapter {
 
   @override
   Future<AuthRestoreResult> restoreSession() async {
+    final expectedGeneration = _sessionGeneration;
     final current = _client.auth.currentSession;
     if (current != null) {
       final snapshot = _tryBuildSnapshot(current);
       if (snapshot == null) {
-        await _clearLocalSessionSafe();
+        await _clearLocalSessionSafe(expectedGeneration: expectedGeneration);
         return const AuthRestoreRevoked(SessionRevokedFailure());
       }
       if (!current.isExpired) {
+        if (expectedGeneration != _sessionGeneration ||
+            !identical(_client.auth.currentSession, current)) {
+          return const AuthRestoreNone();
+        }
         _persistRefreshes = true;
         return AuthRestoreAuthenticated(snapshot);
       }
@@ -247,6 +283,9 @@ final class SupabaseAuthAdapter implements AuthAdapter {
     }
 
     final rawPersisted = await _localStorage.accessToken();
+    if (expectedGeneration != _sessionGeneration) {
+      return const AuthRestoreNone();
+    }
     if (rawPersisted == null || rawPersisted.isEmpty) {
       return const AuthRestoreNone();
     }
@@ -262,36 +301,49 @@ final class SupabaseAuthAdapter implements AuthAdapter {
     }
 
     if (parsed == null) {
-      await _clearLocalSessionSafe();
+      await _clearLocalSessionSafe(expectedGeneration: expectedGeneration);
       return const AuthRestoreNone();
     }
 
     final cachedSnapshot = _tryBuildSnapshot(parsed);
     if (cachedSnapshot == null) {
-      await _clearLocalSessionSafe();
+      await _clearLocalSessionSafe(expectedGeneration: expectedGeneration);
       return const AuthRestoreRevoked(SessionRevokedFailure());
     }
 
     try {
       final recovered = await _client.auth.recoverSession(rawPersisted);
       final session = recovered.session;
-      if (session != null) {
-        await _persistSessionSafe(session);
+      if (expectedGeneration != _sessionGeneration) {
+        return const AuthRestoreNone();
+      }
+      if (session != null && identical(_client.auth.currentSession, session)) {
+        await _persistSessionSafe(
+          session,
+          expectedGeneration: expectedGeneration,
+        );
+        if (expectedGeneration != _sessionGeneration ||
+            !identical(_client.auth.currentSession, session)) {
+          return const AuthRestoreNone();
+        }
         final verifiedSnapshot = _tryBuildSnapshot(session);
         if (verifiedSnapshot != null) {
           return AuthRestoreAuthenticated(verifiedSnapshot);
         }
       }
-      await _clearLocalSessionSafe();
+      await _clearLocalSessionSafe(expectedGeneration: expectedGeneration);
       return const AuthRestoreRevoked(SessionRevokedFailure());
     } on Object catch (error) {
+      if (expectedGeneration != _sessionGeneration) {
+        return const AuthRestoreNone();
+      }
       final failure = mapSupabaseAuthError(error);
       if (failure is NetworkAuthFailure) {
         return AuthRestoreNetworkOffline(cachedSession: cachedSnapshot);
       }
-      await _clearLocalSessionSafe();
+      await _clearLocalSessionSafe(expectedGeneration: expectedGeneration);
       return AuthRestoreRevoked(
-        failure is SessionRevokedFailure
+        failure is SessionRevokedFailure || failure is AuthStorageFailure
             ? failure
             : const SessionRevokedFailure(),
       );
@@ -308,6 +360,7 @@ final class SupabaseAuthAdapter implements AuthAdapter {
         cachedSession: cachedSnapshot,
       ),
       AuthRefreshRevoked(:final failure) => AuthRestoreRevoked(failure),
+      AuthRefreshStale() => const AuthRestoreNone(),
     };
   }
 
@@ -317,6 +370,7 @@ final class SupabaseAuthAdapter implements AuthAdapter {
     required String password,
   }) async {
     final normalizedEmail = AuthValidators.normalizeEmail(email);
+    final opGeneration = ++_sessionGeneration;
     try {
       final response = await _client.auth.signUp(
         email: normalizedEmail,
@@ -325,7 +379,11 @@ final class SupabaseAuthAdapter implements AuthAdapter {
       );
       final session = response.session;
       if (session != null) {
-        await _persistSessionSafe(session);
+        if (opGeneration != _sessionGeneration ||
+            !identical(_client.auth.currentSession, session)) {
+          throw const SessionRevokedFailure();
+        }
+        await _persistSessionSafe(session, expectedGeneration: opGeneration);
         final snapshot = _buildSnapshotOrThrow(session);
         return AuthSignUpResult(
           email: normalizedEmail,
@@ -352,6 +410,7 @@ final class SupabaseAuthAdapter implements AuthAdapter {
     required String password,
   }) async {
     final normalizedEmail = AuthValidators.normalizeEmail(email);
+    final opGeneration = ++_sessionGeneration;
     try {
       final response = await _client.auth.signInWithPassword(
         email: normalizedEmail,
@@ -361,7 +420,11 @@ final class SupabaseAuthAdapter implements AuthAdapter {
       if (session == null) {
         throw const InvalidCredentialsFailure();
       }
-      await _persistSessionSafe(session);
+      if (opGeneration != _sessionGeneration ||
+          !identical(_client.auth.currentSession, session)) {
+        throw const SessionRevokedFailure();
+      }
+      await _persistSessionSafe(session, expectedGeneration: opGeneration);
       return _buildSnapshotOrThrow(session);
     } on Object catch (error) {
       throw mapSupabaseAuthError(error);
@@ -375,6 +438,7 @@ final class SupabaseAuthAdapter implements AuthAdapter {
   }) async {
     final normalizedEmail = AuthValidators.normalizeEmail(email);
     final cleanedToken = AuthValidators.sanitizeOtp(token);
+    final opGeneration = ++_sessionGeneration;
     try {
       final response = await _client.auth.verifyOTP(
         email: normalizedEmail,
@@ -385,7 +449,11 @@ final class SupabaseAuthAdapter implements AuthAdapter {
       if (session == null) {
         throw const InvalidOrExpiredOtpFailure();
       }
-      await _persistSessionSafe(session);
+      if (opGeneration != _sessionGeneration ||
+          !identical(_client.auth.currentSession, session)) {
+        throw const SessionRevokedFailure();
+      }
+      await _persistSessionSafe(session, expectedGeneration: opGeneration);
       return _buildSnapshotOrThrow(session);
     } on Object catch (error) {
       throw mapSupabaseAuthError(error);
@@ -426,6 +494,7 @@ final class SupabaseAuthAdapter implements AuthAdapter {
   }) async {
     final normalizedEmail = AuthValidators.normalizeEmail(email);
     final cleanedToken = AuthValidators.sanitizeOtp(token);
+    final opGeneration = ++_sessionGeneration;
     try {
       final response = await _client.auth.verifyOTP(
         email: normalizedEmail,
@@ -436,7 +505,11 @@ final class SupabaseAuthAdapter implements AuthAdapter {
       if (session == null) {
         throw const InvalidOrExpiredOtpFailure();
       }
-      await _persistSessionSafe(session);
+      if (opGeneration != _sessionGeneration ||
+          !identical(_client.auth.currentSession, session)) {
+        throw const SessionRevokedFailure();
+      }
+      await _persistSessionSafe(session, expectedGeneration: opGeneration);
       return _buildSnapshotOrThrow(session, isRecoverySession: true);
     } on Object catch (error) {
       throw mapSupabaseAuthError(error);
@@ -454,23 +527,53 @@ final class SupabaseAuthAdapter implements AuthAdapter {
 
   @override
   Future<AuthRefreshResult> refreshSession() async {
+    final expectedGeneration = _sessionGeneration;
+    final initialSession = _client.auth.currentSession;
+    if (initialSession == null) {
+      return const AuthRefreshRevoked(SessionRevokedFailure());
+    }
     try {
       final response = await _client.auth.refreshSession();
       final session = response.session;
+
+      // M5B-FIN-01: GoTrue 2.27.3 skips `_saveSession` when `_sessionVersion`
+      // changed during an in-flight refresh (e.g., concurrent signOut or
+      // account switch), yet still returns the parsed `AuthResponse`. Guard
+      // with BOTH monotonic generation AND `identical(currentSession, session)`
+      // so stale responses never re-enable persistence or claim success.
+      if (expectedGeneration != _sessionGeneration) {
+        return const AuthRefreshStale();
+      }
       if (session == null) {
-        await _clearLocalSessionSafe();
+        await _clearLocalSessionSafe(expectedGeneration: expectedGeneration);
         return const AuthRefreshRevoked(SessionRevokedFailure());
       }
-      await _persistSessionSafe(session);
+      if (!identical(_client.auth.currentSession, session)) {
+        return const AuthRefreshStale();
+      }
+
+      await _persistSessionSafe(
+        session,
+        expectedGeneration: expectedGeneration,
+      );
+      if (expectedGeneration != _sessionGeneration ||
+          !identical(_client.auth.currentSession, session)) {
+        return const AuthRefreshStale();
+      }
       return AuthRefreshSucceeded(_buildSnapshotOrThrow(session));
     } on Object catch (error) {
+      // A delayed error from a superseded session must never clear or revoke
+      // a newer owner's session.
+      if (expectedGeneration != _sessionGeneration) {
+        return const AuthRefreshStale();
+      }
       final failure = mapSupabaseAuthError(error);
       if (failure is NetworkAuthFailure) {
         return AuthRefreshOffline(failure);
       }
-      await _clearLocalSessionSafe();
+      await _clearLocalSessionSafe(expectedGeneration: expectedGeneration);
       return AuthRefreshRevoked(
-        failure is SessionRevokedFailure
+        failure is SessionRevokedFailure || failure is AuthStorageFailure
             ? failure
             : const SessionRevokedFailure(),
       );
@@ -480,19 +583,26 @@ final class SupabaseAuthAdapter implements AuthAdapter {
   @override
   Future<AuthSignOutResult> signOut({bool global = false}) async {
     final scope = global ? SignOutScope.global : SignOutScope.local;
+    final signOutGeneration = ++_sessionGeneration;
     final hadLiveSession = _client.auth.currentSession != null;
     AuthFailure? remoteFailure;
     var remoteRevoked = false;
     _persistRefreshes = false;
     await _sessionWrites;
     try {
+      // GoTrue 2.27.3 synchronously clears `_currentSession`, deletes the PKCE
+      // verifier, and notifies subscribers BEFORE posting `/auth/v1/logout`.
+      // `_BoundedLogoutHttpClient` enforces transport-level socket cancellation
+      // at `logoutTimeout` (default 5s) so blackholed networks never hang.
       await _client.auth.signOut(scope: scope);
       remoteRevoked = hadLiveSession;
     } on Object catch (error) {
       remoteFailure = mapSupabaseAuthError(error);
     }
 
-    final localCleared = await _clearLocalSessionSafe();
+    final localCleared = await _clearLocalSessionSafe(
+      expectedGeneration: signOutGeneration,
+    );
     return AuthSignOutResult(
       localCleared: localCleared,
       remoteRevoked: remoteRevoked,
@@ -506,36 +616,69 @@ final class SupabaseAuthAdapter implements AuthAdapter {
     if (!_callbackValidator.isAllowedCallback(uri)) {
       throw const CallbackRejectedFailure();
     }
+    final opGeneration = ++_sessionGeneration;
     try {
       final response = await _client.auth.getSessionFromUrl(uri);
-      await _persistSessionSafe(response.session);
+      if (opGeneration != _sessionGeneration ||
+          !identical(_client.auth.currentSession, response.session)) {
+        throw const SessionRevokedFailure();
+      }
+      await _persistSessionSafe(
+        response.session,
+        expectedGeneration: opGeneration,
+      );
     } on Object catch (error) {
       throw mapSupabaseAuthError(error);
     }
   }
 
-  Future<void> _persistSessionSafe(Session session) async {
+  Future<void> _persistSessionSafe(
+    Session session, {
+    required int expectedGeneration,
+  }) async {
+    if (_sessionGeneration != expectedGeneration ||
+        !identical(_client.auth.currentSession, session)) {
+      return;
+    }
     _persistRefreshes = true;
     try {
-      await _enqueueSessionWrite(session);
+      await _enqueueSessionWrite(
+        session,
+        expectedGeneration: expectedGeneration,
+      );
     } on Object {
-      _persistRefreshes = false;
+      if (_sessionGeneration == expectedGeneration) {
+        _persistRefreshes = false;
+      }
       throw const AuthStorageFailure();
     }
   }
 
-  Future<void> _enqueueSessionWrite(Session session) {
+  Future<void> _enqueueSessionWrite(
+    Session session, {
+    required int expectedGeneration,
+  }) {
     final write = _sessionWrites.then((_) async {
-      if (!_persistRefreshes || _client.auth.currentSession != session) return;
+      if (!_persistRefreshes ||
+          _sessionGeneration != expectedGeneration ||
+          !identical(_client.auth.currentSession, session)) {
+        return;
+      }
       await _localStorage.persistSession(jsonEncode(session.toJson()));
     });
     _sessionWrites = write.onError((Object _, StackTrace _) {});
     return write;
   }
 
-  Future<bool> _clearLocalSessionSafe() async {
+  Future<bool> _clearLocalSessionSafe({required int expectedGeneration}) async {
+    if (_sessionGeneration != expectedGeneration) {
+      return false;
+    }
     _persistRefreshes = false;
     await _sessionWrites;
+    if (_sessionGeneration != expectedGeneration) {
+      return false;
+    }
     var sessionCleared = false;
     var pkceCleared = false;
     try {
@@ -549,7 +692,10 @@ final class SupabaseAuthAdapter implements AuthAdapter {
     } on Object {
       // Verify both records independently even if deleting one fails.
     }
-    return sessionCleared && pkceCleared && _client.auth.currentSession == null;
+    return sessionCleared &&
+        pkceCleared &&
+        _client.auth.currentSession == null &&
+        _sessionGeneration == expectedGeneration;
   }
 
   AuthAdapterEvent? _mapAuthStateEvent(AuthState authState) {
@@ -643,11 +789,86 @@ final class SupabaseAuthAdapter implements AuthAdapter {
 
   @override
   Future<void> dispose() async {
+    ++_sessionGeneration;
+    _persistRefreshes = false;
     await _subscription?.cancel();
     await _eventController.close();
     if (_ownsClient) {
       await _client.dispose();
+      _ownedHttpClient?.close();
     }
+  }
+}
+
+/// Custom [http.BaseClient] that delegates normal Supabase requests to a shared
+/// [IOClient], while executing GoTrue `POST .../auth/v1/logout` on an isolated
+/// ephemeral [HttpClient] with hard transport-level cancellation at
+/// [logoutTimeout] (`rawClient.close(force: true)`).
+///
+/// Unlike Dart's `Future.timeout`, forcing the ephemeral `dart:io` [HttpClient]
+/// closed physically aborts the underlying TCP socket so blackholed requests
+/// terminate immediately and late responses cannot arrive after timeout.
+final class _BoundedLogoutHttpClient extends http.BaseClient {
+  _BoundedLogoutHttpClient({required this.logoutTimeout, http.Client? delegate})
+    : _delegate = delegate ?? IOClient();
+
+  final Duration logoutTimeout;
+  final http.Client _delegate;
+
+  bool _isLogoutRequest(http.BaseRequest request) =>
+      request.method.toUpperCase() == 'POST' &&
+      request.url.path.endsWith('/auth/v1/logout');
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) {
+    if (!_isLogoutRequest(request)) {
+      return _delegate.send(request);
+    }
+    return _sendBoundedLogout(request);
+  }
+
+  Future<http.StreamedResponse> _sendBoundedLogout(
+    http.BaseRequest request,
+  ) async {
+    final rawClient = HttpClient()..connectionTimeout = logoutTimeout;
+    final ephemeralClient = IOClient(rawClient);
+    var timedOut = false;
+    final timer = Timer(logoutTimeout, () {
+      timedOut = true;
+      rawClient.close(force: true);
+    });
+    try {
+      final response = await ephemeralClient.send(request);
+      final bodyBytes = await response.stream.toBytes();
+      timer.cancel();
+      rawClient.close(force: true);
+      return http.StreamedResponse(
+        Stream<List<int>>.value(bodyBytes),
+        response.statusCode,
+        contentLength: bodyBytes.length,
+        request: response.request,
+        headers: response.headers,
+        isRedirect: response.isRedirect,
+        persistentConnection: response.persistentConnection,
+        reasonPhrase: response.reasonPhrase,
+      );
+    } on Object {
+      timer.cancel();
+      rawClient.close(force: true);
+      if (timedOut) {
+        throw TimeoutException(
+          'Remote logout timed out after ${logoutTimeout.inMilliseconds}ms.',
+          logoutTimeout,
+        );
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  void close() {
+    _delegate.close();
+    super.close();
   }
 }
 

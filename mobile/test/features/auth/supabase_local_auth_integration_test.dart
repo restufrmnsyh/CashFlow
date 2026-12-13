@@ -771,12 +771,9 @@ void main() {
         );
         expect(restartContainer.read(activeOwnerIdentityProvider), isNull);
 
-        // Part C: Direct adapter-level race where a 200 OK refresh response
-        // arrives AFTER signOut completes. Encrypted storage MUST remain empty
-        // (no credential resurrection on disk), and cold-start restore MUST see
-        // no session. Note: direct adapter callers bypassing AuthController's
-        // serializer currently observe gotrue returning the discarded response
-        // payload (tracked as hardening finding M5B-FIN-01 in docs/M5B_FINAL_VERIFICATION.md).
+        // Part C: M5B-FIN-01 — Direct adapter-level race where a 200 OK refresh
+        // response arrives AFTER signOut completes. Must return AuthRefreshStale,
+        // keep encrypted storage empty, and never re-enable refresh persistence.
         final storeB = InMemorySecureKeyValueStore();
         final adapterB = _isolatedAdapter(proxyConfig, storeB);
         addTearDown(adapterB.dispose);
@@ -791,8 +788,9 @@ void main() {
         expect(await storeB.read(sessionKey), isNull);
 
         releaseDirectRefresh.complete();
-        await directRefreshFuture;
+        final directRefreshResult = await directRefreshFuture;
 
+        expect(directRefreshResult, isA<AuthRefreshStale>());
         expect(await storeB.read(sessionKey), isNull);
         expect(await adapterB.hasStoredSession(), isFalse);
         expect(await adapterB.restoreSession(), isA<AuthRestoreNone>());
@@ -1245,6 +1243,500 @@ void main() {
           1,
         );
       }, timeout: const Timeout(Duration(seconds: 90)));
+
+      test('7. M5B-FIN-01 real GoTrue races: delayed refresh 200 and delayed refresh 400 failure after account switch return AuthRefreshStale without disturbing Owner B', () async {
+        final runId = DateTime.now().toUtc().millisecondsSinceEpoch;
+        final emailA = 'm5b.fin01.a.$runId@cashflow.local';
+        final emailB = 'm5b.fin01.b.$runId@cashflow.local';
+        final passA = 'CashFlowF1A!$runId';
+        final passB = 'CashFlowF1B!$runId';
+
+        final ownerA = await _registerAndConfirmUser(
+          config: baseConfig,
+          mailpit: mailpit,
+          email: emailA,
+          password: passA,
+        );
+        final ownerB = await _registerAndConfirmUser(
+          config: baseConfig,
+          mailpit: mailpit,
+          email: emailB,
+          password: passB,
+        );
+        expect(ownerA, isNot(ownerB));
+
+        final proxy = await _LocalGoTrueProxy.start(baseConfig.url);
+        addTearDown(proxy.close);
+        final proxyConfig = SupabaseClientConfig(
+          environment: CashFlowEnvironment.local,
+          url: proxy.uri,
+          publishableKey: baseConfig.publishableKey,
+          authCallbackUri: cashFlowAuthCallbackUri,
+        );
+        final sessionKey = SecureSupabaseLocalStorage.sessionKeyForUrl(
+          proxyConfig.url,
+        );
+
+        // 7a. Delayed HTTP 200 refresh from Owner A arrives AFTER Owner B signs in.
+        final store = InMemorySecureKeyValueStore();
+        final adapter = _isolatedAdapter(proxyConfig, store);
+        addTearDown(adapter.dispose);
+
+        final sessionA = await adapter.signInWithPassword(
+          email: emailA,
+          password: passA,
+        );
+        expect(sessionA.user.owner, ownerA);
+
+        final releaseRefreshA200 = proxy.pauseNextRefreshResponse();
+        final staleRefreshA200 = adapter.refreshSession();
+        await proxy.refreshResponseReady.future;
+
+        // Switch directly to Owner B while Owner A's 200 OK refresh is still held.
+        final sessionB = await adapter.signInWithPassword(
+          email: emailB,
+          password: passB,
+        );
+        expect(sessionB.user.owner, ownerB);
+        final tokensB1 = _readStoredTokens(store, sessionKey);
+        expect(tokensB1.userId, ownerB.userId);
+
+        releaseRefreshA200.complete();
+        final resultA200 = await staleRefreshA200;
+        expect(resultA200, isA<AuthRefreshStale>());
+
+        // Owner B's persisted session must be completely undisturbed and refreshable.
+        final tokensBAfter200 = _readStoredTokens(store, sessionKey);
+        expect(tokensBAfter200.userId, ownerB.userId);
+        expect(tokensBAfter200.refreshToken == tokensB1.refreshToken, isTrue);
+
+        final refreshB = await adapter.refreshSession();
+        expect(refreshB, isA<AuthRefreshSucceeded>());
+        final tokensB2 = _readStoredTokens(store, sessionKey);
+        expect(tokensB2.userId, ownerB.userId);
+        expect(tokensB2.refreshToken != tokensB1.refreshToken, isTrue);
+
+        // 7b. Delayed HTTP 400 refresh failure from Owner A arrives AFTER Owner B signs in.
+        await adapter.signOut();
+        await adapter.signInWithPassword(email: emailA, password: passA);
+        final tokensAForRevoke = _readStoredTokens(store, sessionKey);
+
+        final releaseRefreshAFail = proxy.pauseNextRefreshRequest();
+        final staleRefreshAFail = adapter.refreshSession();
+        await proxy.refreshRequestArrived.future;
+
+        // Revoke Owner A remotely on GoTrue so its held refresh will return HTTP 400,
+        // then sign in Owner B on the adapter BEFORE releasing Owner A's failing refresh!
+        final remoteRevokeStatus = await directProbe.attemptRemoteLogout(
+          tokensAForRevoke.accessToken,
+        );
+        expect(remoteRevokeStatus, anyOf(200, 204));
+
+        final sessionB2 = await adapter.signInWithPassword(
+          email: emailB,
+          password: passB,
+        );
+        expect(sessionB2.user.owner, ownerB);
+        final tokensBActive = _readStoredTokens(store, sessionKey);
+        expect(tokensBActive.userId, ownerB.userId);
+
+        releaseRefreshAFail.complete();
+        final resultAFail = await staleRefreshAFail;
+        expect(
+          resultAFail,
+          isA<AuthRefreshStale>(),
+          reason: 'A delayed 400 refresh failure from Owner A must return AuthRefreshStale and never clear or revoke Owner B.',
+        );
+
+        // Owner B's stored session must still exist and refresh cleanly!
+        final tokensBStillIntact = _readStoredTokens(store, sessionKey);
+        expect(tokensBStillIntact.userId, ownerB.userId);
+        expect(
+          tokensBStillIntact.refreshToken == tokensBActive.refreshToken,
+          isTrue,
+        );
+        final postRaceRefreshB = await adapter.refreshSession();
+        expect(postRaceRefreshB, isA<AuthRefreshSucceeded>());
+
+        // Cold-start restore recovers Owner B cleanly.
+        final coldAdapterB = _isolatedAdapter(proxyConfig, store);
+        addTearDown(coldAdapterB.dispose);
+        final restoredB = await coldAdapterB.restoreSession();
+        expect(restoredB, isA<AuthRestoreAuthenticated>());
+        expect(
+          (restoredB as AuthRestoreAuthenticated).session.user.owner,
+          ownerB,
+        );
+      }, timeout: const Timeout(Duration(seconds: 90)));
+
+      test('8. M5B-FIN-02 real GoTrue blackholed logout aborts within bounded timeout, permits immediate Owner B login, handles deletion failure barrier, and preserves Owner A SQLite ledger/outbox', () async {
+        final runId = DateTime.now().toUtc().millisecondsSinceEpoch;
+        final emailA = 'm5b.fin02.a.$runId@cashflow.local';
+        final emailB = 'm5b.fin02.b.$runId@cashflow.local';
+        final passA = 'CashFlowF2A!$runId';
+        final passB = 'CashFlowF2B!$runId';
+
+        final ownerA = await _registerAndConfirmUser(
+          config: baseConfig,
+          mailpit: mailpit,
+          email: emailA,
+          password: passA,
+        );
+        final ownerB = await _registerAndConfirmUser(
+          config: baseConfig,
+          mailpit: mailpit,
+          email: emailB,
+          password: passB,
+        );
+
+        final proxy = await _LocalGoTrueProxy.start(baseConfig.url);
+        addTearDown(proxy.close);
+        final proxyConfig = SupabaseClientConfig(
+          environment: CashFlowEnvironment.local,
+          url: proxy.uri,
+          publishableKey: baseConfig.publishableKey,
+          authCallbackUri: cashFlowAuthCallbackUri,
+        );
+        final sessionKey = SecureSupabaseLocalStorage.sessionKeyForUrl(
+          proxyConfig.url,
+        );
+
+        final tempDir = await Directory.systemTemp.createTemp(
+          'cashflow_m5b_fin02_',
+        );
+        addTearDown(() async {
+          if (await tempDir.exists()) {
+            await tempDir.delete(recursive: true);
+          }
+        });
+
+        final store = _FaultableSecureStore();
+        final barrier = MemoryAuthTerminationBarrier();
+        final adapter = _isolatedAdapter(
+          proxyConfig,
+          store,
+          logoutTimeout: const Duration(milliseconds: 600),
+        );
+        addTearDown(adapter.dispose);
+        final container = _createAuthContainer(
+          secureStore: store,
+          barrier: barrier,
+          adapter: adapter,
+          dbDir: tempDir,
+        );
+        addTearDown(() async {
+          final db = container.read(ownerDatabaseProvider);
+          container.dispose();
+          if (db != null) await db.close();
+        });
+
+        await container.read(authControllerProvider.notifier).bootstrap();
+        expect(
+          await container
+              .read(authControllerProvider.notifier)
+              .signIn(email: emailA, password: passA),
+          isNull,
+        );
+        await container
+            .read(authControllerProvider.notifier)
+            .markLocalStoreInitialized();
+
+        final dbA = container.read(requiredOwnerDatabaseProvider);
+        await container
+            .read(walletRepositoryProvider)
+            .createWallet(
+              const CreateWalletCommand(
+                walletId: 'f1000000-0000-4000-8000-000000000001',
+                operationId: 'f2000000-0000-4000-8000-000000000001',
+                name: 'Dompet Blackhole A',
+                type: 'cash',
+                colorKey: 'indigo',
+                iconKey: 'wallet',
+                initialBalance: 640000,
+              ),
+            );
+
+        // Hold /auth/v1/logout open with zero response bytes (blackholed TCP).
+        final releaseBlackhole = proxy.blackholeNextLogoutRequest();
+        final sw = Stopwatch()..start();
+        final signOutResult = await container
+            .read(authControllerProvider.notifier)
+            .signOut();
+        sw.stop();
+
+        expect(proxy.logoutBlackholeArrived.isCompleted, isTrue);
+        expect(sw.elapsedMilliseconds, greaterThanOrEqualTo(500));
+        expect(sw.elapsedMilliseconds, lessThan(2500));
+        expect(signOutResult.localAccessBlocked, isTrue);
+        expect(signOutResult.localCleared, isTrue);
+        expect(signOutResult.remoteRevoked, isFalse);
+        expect(signOutResult.remoteFailure, isA<NetworkAuthFailure>());
+        expect(signOutResult.cleanupFailure, isNull);
+        expect(dbA.isClosed, isTrue);
+        expect(container.read(activeOwnerIdentityProvider), isNull);
+        expect(container.read(ownerDatabaseProvider), isNull);
+        expect(
+          container.read(authControllerProvider).status,
+          AuthStatus.unauthenticated,
+        );
+        expect(
+          container.read(authControllerProvider).remoteLogoutIncomplete,
+          isTrue,
+        );
+        expect(await store.read(sessionKey), isNull);
+        expect(
+          await AuthMetadataStore(store).readLifecycle(),
+          isA<NoStoredAuthLifecycle>(),
+        );
+        expect(await barrier.isActive(), isFalse);
+
+        // Immediately sign in Owner B BEFORE releasing the late server write.
+        expect(
+          await container
+              .read(authControllerProvider.notifier)
+              .signIn(email: emailB, password: passB),
+          isNull,
+        );
+        expect(container.read(activeOwnerIdentityProvider), ownerB);
+        expect(
+          await container.read(walletRepositoryProvider).watchWallets().first,
+          isEmpty,
+        );
+
+        // Now release the late blackholed response -> cannot touch Owner B!
+        releaseBlackhole.complete();
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect(container.read(activeOwnerIdentityProvider), ownerB);
+        expect(
+          container.read(authControllerProvider).status,
+          AuthStatus.authenticated,
+        );
+        expect(
+          await container
+              .read(authControllerProvider.notifier)
+              .refreshSession(),
+          isNull,
+        );
+
+        // Now test blackholed logout WITH local credential deletion failure:
+        // barrier must stay active across controller restart until retry succeeds.
+        final releaseBlackhole2 = proxy.blackholeNextLogoutRequest();
+        addTearDown(() {
+          if (!releaseBlackhole2.isCompleted) releaseBlackhole2.complete();
+        });
+        store.rejectDelete = (key) => key == sessionKey;
+        final failedResult = await container
+            .read(authControllerProvider.notifier)
+            .signOut();
+        expect(failedResult.localAccessBlocked, isTrue);
+        expect(failedResult.localCleared, isFalse);
+        expect(failedResult.remoteRevoked, isFalse);
+        expect(failedResult.cleanupFailure, isA<CredentialCleanupFailure>());
+        expect(await barrier.isActive(), isTrue);
+        expect(
+          container.read(authControllerProvider).status,
+          AuthStatus.bootstrapFailure,
+        );
+        expect(container.read(activeOwnerIdentityProvider), isNull);
+
+        // Restart clears deletion fault and completes cleanup deterministically.
+        store.rejectDelete = null;
+        final restartAdapter = _isolatedAdapter(proxyConfig, store);
+        addTearDown(restartAdapter.dispose);
+        final restartContainer = _createAuthContainer(
+          secureStore: store,
+          barrier: barrier,
+          adapter: restartAdapter,
+          dbDir: tempDir,
+        );
+        addTearDown(() async {
+          final db = restartContainer.read(ownerDatabaseProvider);
+          restartContainer.dispose();
+          if (db != null) await db.close();
+        });
+        await restartContainer
+            .read(authControllerProvider.notifier)
+            .bootstrap();
+        expect(await barrier.isActive(), isFalse);
+        expect(await store.read(sessionKey), isNull);
+        expect(
+          restartContainer.read(authControllerProvider).status,
+          AuthStatus.unauthenticated,
+        );
+
+        // Re-login Owner A -> SQLite ledger and pending outbox are 100% intact.
+        expect(
+          await restartContainer
+              .read(authControllerProvider.notifier)
+              .signIn(email: emailA, password: passA),
+          isNull,
+        );
+        expect(restartContainer.read(activeOwnerIdentityProvider), ownerA);
+        final walletsA = await restartContainer
+            .read(walletRepositoryProvider)
+            .watchWallets()
+            .first;
+        expect(walletsA, hasLength(1));
+        expect(walletsA.single.name, 'Dompet Blackhole A');
+        expect(walletsA.single.initialBalance, 640000);
+        expect(
+          await restartContainer
+              .read(financialQueryServiceProvider)
+              .watchPendingSyncCount()
+              .first,
+          1,
+        );
+      }, timeout: const Timeout(Duration(seconds: 90)));
+
+      test('9. M5B-FIN-03 real GoTrue explicit refresh revocation activates durable termination barrier on storage deletion failure, fences restart, and preserves ledger + outbox', () async {
+        final runId = DateTime.now().toUtc().millisecondsSinceEpoch;
+        final email = 'm5b.fin03.$runId@cashflow.local';
+        final password = 'CashFlowF3!$runId';
+
+        final owner = await _registerAndConfirmUser(
+          config: baseConfig,
+          mailpit: mailpit,
+          email: email,
+          password: password,
+        );
+
+        final tempDir = await Directory.systemTemp.createTemp(
+          'cashflow_m5b_fin03_',
+        );
+        addTearDown(() async {
+          if (await tempDir.exists()) {
+            await tempDir.delete(recursive: true);
+          }
+        });
+
+        final store = _FaultableSecureStore();
+        final barrier = MemoryAuthTerminationBarrier();
+        final sessionKey = SecureSupabaseLocalStorage.sessionKeyForUrl(
+          baseConfig.url,
+        );
+        final adapter = _isolatedAdapter(baseConfig, store);
+        addTearDown(adapter.dispose);
+        final container = _createAuthContainer(
+          secureStore: store,
+          barrier: barrier,
+          adapter: adapter,
+          dbDir: tempDir,
+        );
+        addTearDown(() async {
+          final db = container.read(ownerDatabaseProvider);
+          container.dispose();
+          if (db != null) await db.close();
+        });
+
+        await container.read(authControllerProvider.notifier).bootstrap();
+        expect(
+          await container
+              .read(authControllerProvider.notifier)
+              .signIn(email: email, password: password),
+          isNull,
+        );
+        await container
+            .read(authControllerProvider.notifier)
+            .markLocalStoreInitialized();
+
+        final dbBefore = container.read(requiredOwnerDatabaseProvider);
+        await container
+            .read(walletRepositoryProvider)
+            .createWallet(
+              const CreateWalletCommand(
+                walletId: 'e5000000-0000-4000-8000-000000000001',
+                operationId: 'e6000000-0000-4000-8000-000000000001',
+                name: 'Dompet FIN03 Live',
+                type: 'bank',
+                colorKey: 'green',
+                iconKey: 'bank',
+                initialBalance: 910000,
+              ),
+            );
+
+        // Revoke session directly on real GoTrue server.
+        final activeTokens = _readStoredTokens(store.inner, sessionKey);
+        final revokeStatus = await directProbe.attemptRemoteLogout(
+          activeTokens.accessToken,
+        );
+        expect(revokeStatus, anyOf(200, 204));
+
+        // Simulate secure storage deletion failure during revocation cleanup.
+        store.rejectDelete = (key) => key == sessionKey;
+        final refreshFailure = await container
+            .read(authControllerProvider.notifier)
+            .refreshSession();
+
+        expect(refreshFailure, isA<CredentialCleanupFailure>());
+        expect(dbBefore.isClosed, isTrue);
+        expect(container.read(activeOwnerIdentityProvider), isNull);
+        expect(container.read(ownerDatabaseProvider), isNull);
+        expect(
+          container.read(authControllerProvider).status,
+          AuthStatus.bootstrapFailure,
+        );
+        expect(await barrier.isActive(), isTrue);
+        expect(
+          await AuthMetadataStore(store).readLifecycle(),
+          isA<StoredSessionTermination>(),
+        );
+        expect(await store.read(sessionKey), isNotNull);
+
+        // Cold-start restart sees barrier, clears storage once fault recovers,
+        // and keeps ReturningOwnerRecord + SQLite ledger & outbox intact.
+        store.rejectDelete = null;
+        final restartAdapter = _isolatedAdapter(baseConfig, store);
+        addTearDown(restartAdapter.dispose);
+        final restartContainer = _createAuthContainer(
+          secureStore: store,
+          barrier: barrier,
+          adapter: restartAdapter,
+          dbDir: tempDir,
+        );
+        addTearDown(() async {
+          final db = restartContainer.read(ownerDatabaseProvider);
+          restartContainer.dispose();
+          if (db != null) await db.close();
+        });
+
+        await restartContainer
+            .read(authControllerProvider.notifier)
+            .bootstrap();
+        expect(await barrier.isActive(), isFalse);
+        expect(await store.read(sessionKey), isNull);
+        expect(
+          await AuthMetadataStore(store).readLifecycle(),
+          isA<NoStoredAuthLifecycle>(),
+        );
+        expect(await AuthMetadataStore(store).readReturningOwner(), isNotNull);
+        expect(
+          restartContainer.read(authControllerProvider).status,
+          AuthStatus.unauthenticated,
+        );
+
+        // Re-login restores Owner's wallet and durable pending outbox intact.
+        expect(
+          await restartContainer
+              .read(authControllerProvider.notifier)
+              .signIn(email: email, password: password),
+          isNull,
+        );
+        expect(restartContainer.read(activeOwnerIdentityProvider), owner);
+        final wallets = await restartContainer
+            .read(walletRepositoryProvider)
+            .watchWallets()
+            .first;
+        expect(wallets, hasLength(1));
+        expect(wallets.single.name, 'Dompet FIN03 Live');
+        expect(wallets.single.initialBalance, 910000);
+        expect(
+          await restartContainer
+              .read(financialQueryServiceProvider)
+              .watchPendingSyncCount()
+              .first,
+          1,
+        );
+      }, timeout: const Timeout(Duration(seconds: 90)));
     },
     skip: localStackConfigured ? false : 'Skipped offline: set CASHFLOW_LOCAL_SUPABASE_URL, CASHFLOW_LOCAL_SUPABASE_PUBLISHABLE_KEY, and CASHFLOW_LOCAL_MAILPIT_URL against local Supabase + Mailpit.',
   );
@@ -1254,11 +1746,13 @@ String passwordFor(String password) => password;
 
 SupabaseAuthAdapter _isolatedAdapter(
   SupabaseClientConfig config,
-  SecureKeyValueStore store,
-) => SupabaseAuthAdapter.isolated(
+  SecureKeyValueStore store, {
+  Duration logoutTimeout = SupabaseAuthAdapter.defaultLogoutTimeout,
+}) => SupabaseAuthAdapter.isolated(
   config: config,
   secureStore: store,
   callbackValidator: AuthCallbackValidator(hasPendingAuthContext: () => false),
+  logoutTimeout: logoutTimeout,
 );
 
 ProviderContainer _createAuthContainer({
@@ -1300,7 +1794,7 @@ Future<OwnerIdentity> _registerAndConfirmUser({
   }
 }
 
-({String accessToken, String refreshToken}) _readStoredTokens(
+({String accessToken, String refreshToken, String userId}) _readStoredTokens(
   InMemorySecureKeyValueStore store,
   String key,
 ) {
@@ -1309,10 +1803,31 @@ Future<OwnerIdentity> _registerAndConfirmUser({
     throw StateError('Expected persisted session JSON in secure storage.');
   }
   final map = jsonDecode(raw) as Map<String, dynamic>;
+  final userMap = map['user'] as Map<String, dynamic>? ?? const {};
   return (
     accessToken: map['access_token'] as String? ?? '',
     refreshToken: map['refresh_token'] as String? ?? '',
+    userId: userMap['id'] as String? ?? '',
   );
+}
+
+final class _FaultableSecureStore implements SecureKeyValueStore {
+  final InMemorySecureKeyValueStore inner = InMemorySecureKeyValueStore();
+  bool Function(String key)? rejectDelete;
+
+  @override
+  Future<String?> read(String key) => inner.read(key);
+
+  @override
+  Future<void> write(String key, String value) => inner.write(key, value);
+
+  @override
+  Future<void> delete(String key) async {
+    if (rejectDelete?.call(key) ?? false) {
+      throw StateError('Simulated secure storage delete failure.');
+    }
+    await inner.delete(key);
+  }
 }
 
 String _withExpiredJwtExp(String jwt) {
@@ -1355,6 +1870,16 @@ final class _GoTrueDirectProbe {
     req.headers.set('apikey', publishableKey);
     req.headers.contentType = ContentType.json;
     req.write(jsonEncode({'refresh_token': refreshToken}));
+    final res = await req.close();
+    await res.drain<void>();
+    return res.statusCode;
+  }
+
+  Future<int> attemptRemoteLogout(String accessToken) async {
+    final uri = baseUri.resolve('/auth/v1/logout?scope=local');
+    final req = await _http.postUrl(uri);
+    req.headers.set('apikey', publishableKey);
+    req.headers.set('Authorization', 'Bearer $accessToken');
     final res = await req.close();
     await res.drain<void>();
     return res.statusCode;
@@ -1467,7 +1992,7 @@ final class _EventInjectingAdapter implements AuthAdapter {
 }
 
 /// Minimal localhost HTTP forwarding proxy to real local GoTrue for deterministic
-/// concurrent refresh/logout coordination and real offline socket failures.
+/// concurrent refresh/logout coordination, blackholed logout, and offline socket failures.
 final class _LocalGoTrueProxy {
   _LocalGoTrueProxy._(this._server, this._target);
 
@@ -1476,8 +2001,10 @@ final class _LocalGoTrueProxy {
   final HttpClient _client = HttpClient();
   Completer<void>? _refreshGate;
   Completer<void>? _refreshResponseGate;
+  Completer<void>? _logoutBlackholeGate;
   Completer<void> refreshRequestArrived = Completer<void>();
   Completer<void> refreshResponseReady = Completer<void>();
+  Completer<void> logoutBlackholeArrived = Completer<void>();
 
   Uri get uri => Uri.parse('http://127.0.0.1:${_server.port}');
 
@@ -1502,8 +2029,35 @@ final class _LocalGoTrueProxy {
     return gate;
   }
 
+  Completer<void> blackholeNextLogoutRequest() {
+    logoutBlackholeArrived = Completer<void>();
+    final gate = Completer<void>();
+    _logoutBlackholeGate = gate;
+    return gate;
+  }
+
   Future<void> _handle(HttpRequest request) async {
     try {
+      final isLogout =
+          request.method.toUpperCase() == 'POST' &&
+          request.uri.path.endsWith('/auth/v1/logout');
+      if (isLogout && _logoutBlackholeGate != null) {
+        final gate = _logoutBlackholeGate!;
+        _logoutBlackholeGate = null;
+        await request.drain<void>();
+        if (!logoutBlackholeArrived.isCompleted) {
+          logoutBlackholeArrived.complete();
+        }
+        await gate.future;
+        try {
+          request.response.statusCode = HttpStatus.noContent;
+          await request.response.close();
+        } on Object {
+          // Expected when client aborted the blackholed socket at timeout.
+        }
+        return;
+      }
+
       final isRefresh =
           request.uri.path.endsWith('/token') &&
           request.uri.queryParameters['grant_type'] == 'refresh_token';

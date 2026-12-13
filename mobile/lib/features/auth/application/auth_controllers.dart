@@ -273,15 +273,10 @@ final class AuthController extends Notifier<AppAuthState> {
             ),
           );
         case AuthRestoreRevoked(:final failure):
-          await _terminateSession(reportRemote: false, notice: failure);
-          if (state.status != AuthStatus.bootstrapFailure) {
-            _emit(
-              AppAuthState(
-                status: AuthStatus.sessionRevoked,
-                lastFailure: failure,
-              ),
-            );
-          }
+          await _terminateRevokedSession(
+            failure: failure,
+            returningOwner: returning,
+          );
         case AuthRestoreNone():
           await _terminateSession(reportRemote: false);
         default:
@@ -410,15 +405,10 @@ final class AuthController extends Notifier<AppAuthState> {
           case AuthAdapterEventKind.sessionRevoked:
             if (!state.hasActiveOwnerSession) return;
             final failure = event.failure ?? const SessionRevokedFailure();
-            await _terminateSession(reportRemote: false, notice: failure);
-            if (state.status != AuthStatus.bootstrapFailure) {
-              _emit(
-                AppAuthState(
-                  status: AuthStatus.sessionRevoked,
-                  lastFailure: failure,
-                ),
-              );
-            }
+            await _terminateRevokedSession(
+              failure: failure,
+              returningOwner: state.returningOwner,
+            );
         }
       });
 
@@ -727,6 +717,7 @@ final class AuthController extends Notifier<AppAuthState> {
   /// retry from offline returning-owner state).
   Future<AuthFailure?> refreshSession() => _serialize(() async {
     if (!state.hasActiveOwnerSession || state.isDebugPreview) return null;
+    final previousStatus = state.status;
     final currentUser = state.user!;
     final previousInitialized = state.localStoreInitialized;
     final previousReturning = state.returningOwner;
@@ -744,6 +735,19 @@ final class AuthController extends Notifier<AppAuthState> {
             ),
           );
           return null;
+        case AuthRefreshStale():
+          // Superseded by logout, account switch, or concurrent SDK refresh.
+          // Never modify another owner's state, and never leave this owner
+          // permanently stuck in `sessionRefreshPending`.
+          if (state.status == AuthStatus.sessionRefreshPending &&
+              state.user?.owner == currentUser.owner) {
+            final restoredStatus =
+                previousStatus == AuthStatus.sessionRefreshPending
+                ? AuthStatus.authenticated
+                : previousStatus;
+            _emit(state.copyWith(status: restoredStatus));
+          }
+          return null;
         case AuthRefreshOffline(:final failure):
           // Network error MUST NOT sign out an initialized returning owner or
           // erase local ledger data.
@@ -758,28 +762,29 @@ final class AuthController extends Notifier<AppAuthState> {
           );
           return failure;
         case AuthRefreshRevoked(:final failure):
-          await _teardownActiveOwnerDatabase();
-          _emit(
-            AppAuthState(
-              status: AuthStatus.sessionRevoked,
-              returningOwner: previousReturning,
-              lastFailure: failure,
-            ),
+          return await _terminateRevokedSession(
+            failure: failure,
+            returningOwner: previousReturning,
           );
-          return failure;
       }
     } on Object catch (error) {
       final failure = mapSupabaseAuthError(error);
-      _emit(
-        AppAuthState(
-          status: AuthStatus.offlineReturningOwner,
-          user: currentUser,
-          returningOwner: previousReturning,
-          localStoreInitialized: previousInitialized,
-          lastFailure: failure,
-        ),
+      if (failure is NetworkAuthFailure) {
+        _emit(
+          AppAuthState(
+            status: AuthStatus.offlineReturningOwner,
+            user: currentUser,
+            returningOwner: previousReturning,
+            localStoreInitialized: previousInitialized,
+            lastFailure: failure,
+          ),
+        );
+        return failure;
+      }
+      return _terminateRevokedSession(
+        failure: failure,
+        returningOwner: previousReturning,
       );
-      return failure;
     }
   });
 
@@ -860,6 +865,33 @@ final class AuthController extends Notifier<AppAuthState> {
         }
         return _terminateSession(global: global);
       });
+
+  /// Terminates a revoked or storage-failed session through the exact same
+  /// durable barrier and SQLite teardown path as logout, preserving the
+  /// returning owner record, ledger, and pending outbox.
+  ///
+  /// Must only be called from within an already-serialized controller action.
+  Future<AuthFailure> _terminateRevokedSession({
+    required AuthFailure failure,
+    required ReturningOwnerRecord? returningOwner,
+  }) async {
+    final result = await _terminateSession(
+      reportRemote: false,
+      notice: failure,
+    );
+    if (result.cleanupFailure != null ||
+        state.status == AuthStatus.bootstrapFailure) {
+      return result.cleanupFailure ?? const CredentialCleanupFailure();
+    }
+    _emit(
+      AppAuthState(
+        status: AuthStatus.sessionRevoked,
+        returningOwner: returningOwner,
+        lastFailure: failure,
+      ),
+    );
+    return failure;
+  }
 
   Future<AuthSignOutResult> _terminateSession({
     bool global = false,

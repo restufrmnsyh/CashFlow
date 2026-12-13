@@ -35,6 +35,7 @@ final class FakeAuthAdapter implements AuthAdapter {
   AuthFailure? nextVerifyRecoveryFailure;
   AuthFailure? nextUpdatePasswordFailure;
   AuthRefreshResult? nextRefreshResult;
+  Object? nextRefreshException;
   AuthSignOutResult? nextSignOutResult;
 
   int signUpCalls = 0;
@@ -271,6 +272,11 @@ final class FakeAuthAdapter implements AuthAdapter {
   Future<AuthRefreshResult> refreshSession() async {
     refreshCalls++;
     await _awaitGate();
+    if (nextRefreshException != null) {
+      final error = nextRefreshException!;
+      nextRefreshException = null;
+      throw error;
+    }
     if (nextRefreshResult != null) {
       final result = nextRefreshResult!;
       nextRefreshResult = null;

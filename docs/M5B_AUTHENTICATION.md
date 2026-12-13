@@ -124,3 +124,13 @@ Verified locally against real GoTrue + Mailpit:
 - Recovery metadata persistence, pending/verified controller restart guards, post-OTP recovery cancellation with remote session revocation, and local Mailpit delivery of `[auth.email.notification.password_changed]` (`Kata sandi CashFlow telah diubah`).
 
 Hosted Gmail delivery of `password_changed`, Gmail sender display name, hosted wrong signup OTP rejection, hosted/native controlled refresh & revocation, Android offline logout completion, and native interruption between OTP verification and password update remain distinct pending items. [Final M5B verification record](M5B_FINAL_VERIFICATION.md)
+
+## 10. M5B Final Hardening (`M5B-FIN-01..03`, 13 December 2026)
+
+At checkpoint `c118baa3847c97707e5e0b823d64ca3264491fd0`, all three findings from Final M5B Integration Verification were resolved in `mobile/lib/features/auth/`:
+
+- **`M5B-FIN-01`**: Monotonic `_sessionGeneration` + `identical(_client.auth.currentSession, session)` + `AuthRefreshStale` prevent delayed refresh HTTP 200 or 400 responses from resurrecting persistence or modifying a newly signed-in owner's session.
+- **`M5B-FIN-02`**: Promoted already-locked `http 1.6.0` (zero version changes) to inject `_BoundedLogoutHttpClient` with a 5-second transport-level socket abort (`rawClient.close(force: true)`) on `POST .../auth/v1/logout`.
+- **`M5B-FIN-03`**: Unified revocation cleanup via `_terminateRevokedSession(...)` engaging `AuthTerminationBarrier` + `StoredSessionTermination`, and restricted `offlineReturningOwner` fallback strictly to `NetworkAuthFailure`.
+
+Verified locally with **9/9** real GoTrue/Mailpit tests, **70/70** live auth tests, **291 passed / 9 skipped** offline full regression, and **0** analysis issues. Targeted Android reverification on Codex is required for the updated auth source before full production sign-off. [M5B Final Hardening](M5B_FINAL_HARDENING.md)

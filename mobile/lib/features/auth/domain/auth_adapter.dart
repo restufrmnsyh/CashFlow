@@ -89,6 +89,12 @@ final class AuthRefreshRevoked extends AuthRefreshResult {
   final AuthFailure failure;
 }
 
+/// The refresh response or failure belonged to a session that was already
+/// terminated or replaced by a newer owner session.
+final class AuthRefreshStale extends AuthRefreshResult {
+  const AuthRefreshStale();
+}
+
 /// Outcome of signing out locally and attempting remote session revocation.
 @immutable
 final class AuthSignOutResult {
