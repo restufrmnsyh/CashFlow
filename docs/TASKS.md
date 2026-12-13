@@ -317,11 +317,11 @@ M5 is pending and ready to start as a separate milestone. Physical TalkBack and 
 
 ## M5: Authentication and Supabase integration
 
-**Status: in progress (M5A complete — local & hosted `cashflow-staging` verified; M5B implemented & locally verified with real local Supabase + Mailpit; M5B Stabilization passed the Windows gate; Post-M5B core hosted auth and Gmail OTP delivery verified, with full sign-off still open; M5C pending).** **Objective:** replace debug identity with real owner-scoped accounts. **Dependencies:** stable M0–M4 (`a2c090e`).
+**Status: in progress.** M5A is complete on local and hosted `cashflow-staging`. The M5B development gate passed on `673f176`. Hosted observations and physical-device release checks remain open. M5C is ready for user approval. **Objective:** replace debug identity with real owner-scoped accounts. **Dependencies:** stable M0–M4 (`a2c090e`).
 
 M5 is split into three sub-milestones:
 - **M5A — Supabase Database Foundation & Row-Level Security** (complete, 8 December 2026 — local & hosted `cashflow-staging` verified)
-- **M5B — Authentication & Session Management** (implementation and stabilization complete, 11 December 2026; core hosted SMTP/auth verified on Android API 30, full sign-off pending)
+- **M5B — Authentication & Session Management** (development gate passed, 13 December 2026. Production release sign-off remains open.)
 - **M5C — Onboarding Ownership, Staging Auth Verification & Security Hardening** (pending)
 
 ### M5A — Supabase Database Foundation & Row-Level Security
@@ -335,7 +335,7 @@ M5 is split into three sub-milestones:
 
 ### M5B — Authentication & Session Management
 
-**Status: implementation and M5B Stabilization complete (11 December 2026); authenticated native checks and hosted Quality Gate remain open. Dependencies:** M5A complete (`8f1b8c6`). [M5B authentication inventory & verification](M5B_AUTHENTICATION.md)
+**Status: M5B development gate passed on `673f176` (13 December 2026).** Hosted release observations and physical-device checks remain open. **Dependency:** M5A complete (`8f1b8c6`). [M5B authentication inventory & verification](M5B_AUTHENTICATION.md)
 
 - [x] Explicit build-time Supabase client configuration (`CASHFLOW_ENV`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`) separating `local`, `staging`, and `production` with zero production fallback to staging and client-side secret-key rejection.
 - [x] Permanent Android Application ID migrated from `com.example.cashflow` to **`com.restufrmnsyh.cashflow`**, `INTERNET` permission + `allowBackup="false"` configured, exact PKCE callback URI `com.restufrmnsyh.cashflow://auth-callback` registered in `AndroidManifest.xml` and `supabase/config.toml`, and strict `AuthCallbackValidator` blocking arbitrary URLs / implicit token injection.
@@ -352,9 +352,11 @@ The initial M5B handoff deferred hosted SMTP and Android runtime checks to the l
 - [x] Hosted registration and correct OTP verification, Gmail delivery for signup and password recovery, rejection of an incorrect login password, successful login and password reset, rejection of the old password and login with the new password. Read-only Android secure storage and local cleanup checks completed.
 - [x] Final M5B local real GoTrue/Mailpit rerun (13 December 2026, baseline `b042283`, `mobile/lib/` untouched): **6/6** real GoTrue `v2.199.0` + Mailpit `v1.31.3` integration tests passed (**60/60** live in `test/features/auth/`, **284 passed / 6 skipped** offline, zero analysis issues). Three low/operational hardening notes (`M5B-FIN-01..03`) recorded. [M5B Final Verification](M5B_FINAL_VERIFICATION.md)
 - [x] M5B Final Hardening (`M5B-FIN-01`, `M5B-FIN-02`, `M5B-FIN-03`, 13 December 2026, baseline `c118baa`): monotonic `_sessionGeneration` + `AuthRefreshStale`, 5s transport-cancelled `_BoundedLogoutHttpClient` (`http 1.6.0` classification-only promotion, 0 version changes), and unified `_terminateRevokedSession` durable barrier + strict `NetworkAuthFailure` offline classification. Local verification passed **9/9** real GoTrue/Mailpit integration tests (**70/70** live auth suite), **291 passed / 9 skipped** offline full suite, and 0 analysis issues. [M5B Final Hardening](M5B_FINAL_HARDENING.md)
-- [ ] Complete targeted Android reverification (Codex, required after `mobile/lib/features/auth/` hardening) plus remaining hosted/native observations: hosted signup wrong-OTP and Gmail sender display confirmation, hosted Gmail `password_changed` notification delivery, live hosted Android refresh/revocation/bounded offline-logout confirmation, and native Android restart between OTP verification and password update. Physical TalkBack and predictive Back remain deferred.
+- [x] Targeted Android reverification on `673f176` passed Windows regression (291 passed, 9 skipped, 0 analysis issues), 3/3 Windows E2E cleanup, staging APK update, online session restore, and offline logout with local credential cleanup, cold restart and Android Back. [Targeted Android results](M5B_FINAL_ANDROID_VERIFICATION.md)
+- [x] QA reauthentication after network recovery, background/resume, and session restore after two online cold starts. Secure session and lifecycle remained available, and the old PKCE and termination barrier markers remained absent. Startup latency on the API 30 emulator and debug APK size growth are recorded in the [targeted Android results](M5B_FINAL_ANDROID_VERIFICATION.md).
+- [ ] Remaining hosted and native observations include wrong signup OTP, Gmail sender display name, Gmail `password_changed` delivery, controlled hosted Android refresh and explicit revocation, and native restart between recovery OTP verification and password update. Physical TalkBack and newer Android predictive Back remain deferred.
 
-See [Post-M5B Android verification](M5B_ANDROID_VERIFICATION.md), [M5B Final Verification](M5B_FINAL_VERIFICATION.md), and [M5B Final Hardening](M5B_FINAL_HARDENING.md). M5C remains pending.
+M5C is ready to start with user approval. The native initialized returning-owner financial journey remains in M5C. [Post-M5B Android verification](M5B_ANDROID_VERIFICATION.md) · [M5B Final Verification](M5B_FINAL_VERIFICATION.md) · [M5B Final Hardening](M5B_FINAL_HARDENING.md)
 
 ### M5C — Onboarding Ownership, Staging Auth Verification & Security Hardening (Pending)
 

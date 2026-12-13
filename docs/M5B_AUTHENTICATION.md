@@ -67,7 +67,7 @@ Audit of `supabase_flutter 2.18.3` (`local_storage.dart`) confirmed that its def
 Remediation:
 
 - Added **`flutter_secure_storage 11.2.0`** (with zero upgrades to any previously locked dependency in `mobile/pubspec.lock`).
-- Implemented [`SecureSupabaseLocalStorage`](../mobile/lib/features/auth/data/secure_auth_storage.dart), [`SecureGotrueAsyncStorage`](../mobile/lib/features/auth/data/secure_auth_storage.dart), and [`AuthMetadataStore`](../mobile/lib/features/auth/data/secure_auth_storage.dart) backed by Android Keystore (`RSA/ECB/OAEPWithSHA-256AndMGF1Padding` key wrapping + `AES/GCM/NoPadding` data encryption, `storageNamespace: 'cashflow_auth_secure'`, `resetOnError: true`).
+- Implemented [`SecureSupabaseLocalStorage`](../mobile/lib/features/auth/data/secure_auth_storage.dart), [`SecureGotrueAsyncStorage`](../mobile/lib/features/auth/data/secure_auth_storage.dart), and [`AuthMetadataStore`](../mobile/lib/features/auth/data/secure_auth_storage.dart) backed by Android Keystore (`RSA/ECB/OAEPWithSHA-256AndMGF1Padding` key wrapping, `AES/GCM/NoPadding` data encryption, `storageNamespace: 'cashflow_auth_secure'`). The adapter sets `resetOnError: false` so initialization and storage failures can reach CashFlow's fail-closed handling.
 - `InMemorySecureKeyValueStore` is injected in automated tests for deterministic offline execution.
 
 ## 5. Auth Architecture, Fail-Closed Recovery & Owner Isolation
@@ -134,3 +134,9 @@ At checkpoint `c118baa3847c97707e5e0b823d64ca3264491fd0`, all three findings fro
 - **`M5B-FIN-03`**: Unified revocation cleanup via `_terminateRevokedSession(...)` engaging `AuthTerminationBarrier` + `StoredSessionTermination`, and restricted `offlineReturningOwner` fallback strictly to `NetworkAuthFailure`.
 
 Verified locally with **9/9** real GoTrue/Mailpit tests, **70/70** live auth tests, **291 passed / 9 skipped** offline full regression, and **0** analysis issues. Targeted Android reverification on Codex is required for the updated auth source before full production sign-off. [M5B Final Hardening](M5B_FINAL_HARDENING.md)
+
+## 11. Targeted Android reverification
+
+On API 30, an update to checkpoint `673f176` preserved and restored the existing session. With airplane mode on and no default network, logout returned to Welcome, Login showed the server revocation warning, and read-only checks showed the session, lifecycle and termination barrier cleared. An offline cold restart stayed signed out.
+
+After network recovery, the QA user signed in and the verified-account handoff returned after background/resume and force-stop. The session and lifecycle were present in secure storage after login and after both online cold starts. The PKCE and termination barrier markers remained absent. The M5B development gate passed. The remaining hosted observations and physical-device checks are tracked in the release gate. [Android results and evidence](M5B_FINAL_ANDROID_VERIFICATION.md)

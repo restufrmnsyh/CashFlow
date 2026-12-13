@@ -32,3 +32,19 @@ Tidak ada email pribadi, password, OTP, token atau ID akun pada gambar. `nama@co
 ## Hosted QA setelah stabilisasi
 
 Tujuh screenshot di atas tetap menjadi bukti visual. Hasil QA signup, OTP, handoff, penyimpanan sesi, logout lokal dan recovery dicatat sebagai konfirmasi pengguna serta indikator read-only. Capture yang memperlihatkan identitas akun atau kredensial tidak disalin ke direktori bukti. [Laporan hosted](../../../docs/M5B_ANDROID_VERIFICATION.md#hosted-qa-dengan-akun-terverifikasi)
+
+## Targeted Android reverification
+
+APK staging dari `673f176` diuji pada `CashFlow_M4_QA_API_30`, Android user 0. Bukti diambil dari area layar yang hanya memuat judul, tombol atau pesan status. Area identitas akun dan field kredensial berada di luar potongan. [Laporan dan metode pengukuran](../../../docs/M5B_FINAL_ANDROID_VERIFICATION.md)
+
+| Tangkapan | Hasil |
+| --- | --- |
+| [Handoff setelah cold start online](m5b-final-online-restore.png) | Sesi yang sudah ada pulih setelah update APK. |
+| [Konfirmasi Keluar](m5b-final-offline-confirmation.png) | Dialog masih aktif setelah Android kehilangan default network. |
+| [Welcome setelah logout offline](m5b-final-offline-signed-out.png) | Frame tanpa sesi pertama, terlihat dalam 2,429 detik dari pengiriman tap. |
+| [Banner revokasi belum terkonfirmasi](m5b-final-offline-revocation-warning.png) | Pesan pada layar Masuk yang dibuka saat Android masih offline. |
+| [Welcome setelah cold start offline](m5b-final-offline-cold-start.png) | Force-stop dan relaunch tetap membuka Welcome. |
+| [Masuk setelah koneksi pulih](m5b-final-online-login-ready.png) | Layar siap untuk login ulang langsung oleh pengguna QA. |
+| [Handoff setelah login ulang](m5b-final-online-reauthenticated.png) | Akun QA berhasil masuk kembali setelah koneksi dipulihkan. |
+| [Sampel awal cold start online](m5b-final-online-cold-start-splash.png) | Bagian atas splash indigo masih terlihat setelah timeout tunggu ADB pada percobaan pertama. |
+| [Handoff setelah pengulangan cold start online](m5b-final-online-cold-start-restored.png) | Sesi baru pulih setelah force-stop. Handoff teramati dalam batas atas 11,196 detik pada pengulangan. |

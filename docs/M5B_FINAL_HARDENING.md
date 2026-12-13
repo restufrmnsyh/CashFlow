@@ -76,11 +76,13 @@ Preserved immutable artifacts verified unchanged:
 
 1. **Targeted Android reverification (Codex on local Android workstation):** Required because `mobile/lib/features/auth/` changed after `b042283`:
    - Rebuild staging debug APK (`com.restufrmnsyh.cashflow`) with updated `SupabaseAuthAdapter` and `AuthController`.
-   - Re-verify online login, logout, and **offline/airplane-mode logout** completing promptly after the bounded 5-second remote logout transport timeout (plus local SQLite teardown and secure-storage cleanup) with `remoteLogoutIncomplete` banner and clean Android secure storage slots.
+   - Re-verify online login and **offline/airplane-mode logout**, including the `remoteLogoutIncomplete` banner and clean Android secure storage slots. The 5-second bound applies to the remote transport. A device without a default network can return a failure sooner.
    - Re-verify returning-owner offline launch vs revoked session handling and cold-start restore on API 30.
 2. **Remaining hosted `cashflow-staging` observations:** Hosted Gmail `password_changed` notification delivery, Gmail sender display name (`CashFlow`), hosted wrong signup OTP rejection, and native restart between recovery OTP verification and password update remain open from [M5B Android Verification](M5B_ANDROID_VERIFICATION.md) and [M5B Final Verification](M5B_FINAL_VERIFICATION.md).
 3. **Stateless JWT expiry boundary:** Refresh-token revocation immediately invalidates `/auth/v1/token` (`400`) and GoTrue `/auth/v1/user` (`401`/`403`), while unexpired JWTs remain cryptographically valid at stateless PostgREST endpoints until `exp` (verified empirically in Test 3).
 4. **Physical TalkBack & newer Android predictive Back:** Remain deferred to the physical-device gate.
+
+The Android API 30 follow-up on `673f176` passed the M5B development gate. The first Welcome frame appeared within 2.429 seconds of confirming offline logout. Credential cleanup was observed within 2.697 seconds, and an offline cold restart stayed signed out. After reconnecting, the QA user signed in and the new session survived background/resume and two online cold starts. ADB reported a launch timeout once, followed by a successful handoff. Hosted remote revocation remained unconfirmed during offline logout. [Targeted Android reverification](M5B_FINAL_ANDROID_VERIFICATION.md)
 
 ## 5. File Inventory
 
