@@ -268,6 +268,84 @@ final class FakeAuthAdapter implements AuthAdapter {
     account.password = newPassword;
   }
 
+  AuthFailure? nextReauthenticateFailure;
+  AuthFailure? nextChangePasswordFailure;
+  bool requireReauthNonceForChangePassword = false;
+  String validReauthNonce = '246810';
+  bool verifyCurrentPasswordOnChange = true;
+  CloudFootprintProbeResult nextFootprintProbeResult =
+      const CloudFootprintEmpty();
+  final Map<String, CloudFootprintProbeResult> footprintByOwnerId = {};
+  int reauthenticateCalls = 0;
+  int changePasswordCalls = 0;
+  int footprintProbeCalls = 0;
+
+  @override
+  Future<void> requestReauthentication() async {
+    reauthenticateCalls++;
+    await _awaitGate();
+    if (nextReauthenticateFailure != null) {
+      final failure = nextReauthenticateFailure!;
+      nextReauthenticateFailure = null;
+      throw failure;
+    }
+    if (activeSignedInEmail == null) {
+      throw const SessionRevokedFailure();
+    }
+  }
+
+  @override
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+    String? nonce,
+  }) async {
+    changePasswordCalls++;
+    await _awaitGate();
+    if (nextChangePasswordFailure != null) {
+      final failure = nextChangePasswordFailure!;
+      nextChangePasswordFailure = null;
+      throw failure;
+    }
+    final email = activeSignedInEmail;
+    final account = email == null ? null : _accounts[email];
+    if (account == null) {
+      throw const SessionRevokedFailure();
+    }
+    if (verifyCurrentPasswordOnChange && account.password != currentPassword) {
+      throw const CurrentPasswordIncorrectFailure();
+    }
+    if (requireReauthNonceForChangePassword) {
+      final trimmed = nonce?.trim() ?? '';
+      if (trimmed.isEmpty) {
+        throw const ReauthenticationRequiredFailure();
+      }
+      if (trimmed != validReauthNonce) {
+        throw const InvalidOrExpiredOtpFailure(
+          'Kode verifikasi reautentikasi tidak valid atau sudah kedaluwarsa. Minta kode baru.',
+        );
+      }
+    }
+    if (account.password == newPassword) {
+      throw const PasswordPolicyFailure();
+    }
+    account.password = newPassword;
+  }
+
+  @override
+  Future<CloudFootprintProbeResult> probeRemoteCloudFootprint({
+    required OwnerIdentity expectedOwner,
+  }) async {
+    footprintProbeCalls++;
+    await _awaitGate();
+    final email = activeSignedInEmail;
+    final account = email == null ? null : _accounts[email];
+    if (account == null || account.userId != expectedOwner.userId) {
+      return const CloudFootprintCheckFailed(SessionRevokedFailure());
+    }
+    return footprintByOwnerId[expectedOwner.userId] ?? nextFootprintProbeResult;
+  }
+
   @override
   Future<AuthRefreshResult> refreshSession() async {
     refreshCalls++;

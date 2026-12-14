@@ -1974,6 +1974,25 @@ final class _EventInjectingAdapter implements AuthAdapter {
       _inner.updatePassword(newPassword: newPassword);
 
   @override
+  Future<void> requestReauthentication() => _inner.requestReauthentication();
+
+  @override
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+    String? nonce,
+  }) => _inner.changePassword(
+    currentPassword: currentPassword,
+    newPassword: newPassword,
+    nonce: nonce,
+  );
+
+  @override
+  Future<CloudFootprintProbeResult> probeRemoteCloudFootprint({
+    required OwnerIdentity expectedOwner,
+  }) => _inner.probeRemoteCloudFootprint(expectedOwner: expectedOwner);
+
+  @override
   Future<AuthRefreshResult> refreshSession() => _inner.refreshSession();
 
   @override

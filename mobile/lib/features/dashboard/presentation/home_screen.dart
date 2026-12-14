@@ -16,6 +16,8 @@ import '../../../shared/widgets/feedback.dart';
 import '../../../shared/widgets/finance_widgets.dart';
 import '../../../shared/widgets/overlays.dart';
 import '../../../shared/widgets/screen_layout.dart';
+import '../../auth/application/auth_controllers.dart';
+import '../../auth/domain/auth_models.dart';
 import '../application/dashboard_controllers.dart';
 import 'dashboard_cards.dart';
 
@@ -71,8 +73,10 @@ class HomeScreen extends ConsumerWidget {
     final balanceVisible = ref.watch(dashboardBalanceVisibleProvider);
     final today = ref.watch(cashFlowClockProvider).todayJakarta();
     final c = CashFlowColors.of(context);
-    final offline =
-        ref.watch(previewScenarioProvider) == PreviewScenario.offline;
+    final auth = ref.watch(authControllerProvider);
+    final offline = auth.isDebugPreview
+        ? ref.watch(previewScenarioProvider) == PreviewScenario.offline
+        : auth.status == AuthStatus.offlineReturningOwner;
 
     return asyncDashboard.when(
       loading: () => MainScreenBody(

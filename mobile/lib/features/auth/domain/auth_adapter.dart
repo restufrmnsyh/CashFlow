@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/database/owner_identity.dart';
 import 'auth_failure.dart';
 import 'auth_models.dart';
 
@@ -113,6 +114,32 @@ final class AuthSignOutResult {
   final AuthFailure? remoteFailure;
 }
 
+/// Outcome of probing remote cloud tables (read-only, owner-scoped via RLS)
+/// to verify whether an authorized local/staging fixture has zero remote history.
+///
+/// Read-only probes are NEVER a substitute for transactional M6B initial cloud
+/// replay and fail closed on any error or non-empty table/tombstone/journal.
+@immutable
+sealed class CloudFootprintProbeResult {
+  const CloudFootprintProbeResult();
+}
+
+final class CloudFootprintEmpty extends CloudFootprintProbeResult {
+  const CloudFootprintEmpty();
+}
+
+final class CloudFootprintHasRemoteHistory extends CloudFootprintProbeResult {
+  const CloudFootprintHasRemoteHistory(this.detectedTables);
+
+  final List<String> detectedTables;
+}
+
+final class CloudFootprintCheckFailed extends CloudFootprintProbeResult {
+  const CloudFootprintCheckFailed(this.failure);
+
+  final AuthFailure failure;
+}
+
 /// Domain-level authentication contract decoupling Flutter & financial layers
 /// from Supabase SDK types.
 abstract interface class AuthAdapter {
@@ -156,6 +183,26 @@ abstract interface class AuthAdapter {
 
   /// Updates the user's password inside an active verified recovery session.
   Future<void> updatePassword({required String newPassword});
+
+  /// Requests a provider-issued reauthentication OTP/nonce for an active
+  /// authenticated session (required by Secure Password Change when login is
+  /// outside the recent-authentication window).
+  Future<void> requestReauthentication();
+
+  /// Changes the password for an active authenticated session using the
+  /// provider-supported `updateUser` contract (`currentPassword` and optional
+  /// reauthentication `nonce`). Never bypasses Secure Password Change.
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+    String? nonce,
+  });
+
+  /// Executes an owner-scoped read-only probe across all 11 cloud tables
+  /// (including tombstones and sync metadata) to detect existing remote history.
+  Future<CloudFootprintProbeResult> probeRemoteCloudFootprint({
+    required OwnerIdentity expectedOwner,
+  });
 
   /// Explicitly refreshes the current session with the auth provider.
   Future<AuthRefreshResult> refreshSession();

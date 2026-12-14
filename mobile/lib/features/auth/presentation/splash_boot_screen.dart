@@ -5,6 +5,8 @@ import '../../../app/bootstrap.dart';
 import '../../../core/theme/cashflow_colors.dart';
 import '../../../core/theme/foundations.dart';
 import '../../../shared/widgets/feedback.dart';
+import '../../onboarding/application/onboarding_controllers.dart';
+import '../../onboarding/domain/onboarding_models.dart';
 import '../../settings/application/appearance.dart';
 import '../application/auth_controllers.dart';
 import '../domain/auth_failure.dart';
@@ -20,12 +22,17 @@ class SplashBootScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final bootstrap = ref.watch(appGateStateProvider);
     final auth = ref.watch(authControllerProvider);
+    final ownerBootstrap = ref.watch(ownerBootstrapControllerProvider);
     final c = CashFlowColors.of(context);
 
     if (bootstrap.hasError) {
-      final errorMessage =
-          auth.lastFailure?.userMessage ??
-          'Pengaturan perangkat atau sesi akun belum dapat dibaca.';
+      final isOwnerDbFailure =
+          ownerBootstrap.status == OwnerBootstrapStatus.storageFailure;
+      final errorMessage = isOwnerDbFailure
+          ? (ownerBootstrap.storageFailure?.message ??
+                'Database lokal akun belum dapat dibuka. Coba lagi.')
+          : (auth.lastFailure?.userMessage ??
+                'Pengaturan perangkat atau sesi akun belum dapat dibaca.');
       return Scaffold(
         backgroundColor: c.canvas,
         body: SafeArea(
@@ -38,12 +45,19 @@ class SplashBootScreen extends ConsumerWidget {
                   CashFlowErrorState(
                     message: errorMessage,
                     onRetry: () {
-                      ref.invalidate(appearancePreferenceProvider);
-                      ref.invalidate(coldStartBootstrapProvider);
-                      ref.invalidate(applicationBootstrapProvider);
+                      if (isOwnerDbFailure) {
+                        ref
+                            .read(ownerBootstrapControllerProvider.notifier)
+                            .retryEvaluation();
+                      } else {
+                        ref.invalidate(appearancePreferenceProvider);
+                        ref.invalidate(coldStartBootstrapProvider);
+                        ref.invalidate(applicationBootstrapProvider);
+                      }
                     },
                   ),
-                  if (auth.lastFailure is AuthStorageFailure)
+                  if (auth.lastFailure is AuthStorageFailure ||
+                      isOwnerDbFailure)
                     TextButton(
                       onPressed: ref
                           .read(authControllerProvider.notifier)

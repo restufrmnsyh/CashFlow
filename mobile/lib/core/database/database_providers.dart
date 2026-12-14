@@ -31,26 +31,32 @@ final ownerDatabaseFactoryProvider = Provider<OwnerDatabaseFactory>(
 /// introducing a circular Riverpod provider dependency.
 final class ActiveDatabaseTracker {
   AppDatabase? _active;
+  void Function()? _onActiveClosed;
   Future<void>? _pendingClose;
 
   AppDatabase? get activeDatabase => _active;
 
-  void attach(AppDatabase database) {
+  void attach(AppDatabase database, {void Function()? onClosed}) {
     _active = database;
+    _onActiveClosed = onClosed;
   }
 
   void trackDisposalClose(AppDatabase database, Future<void> closeFuture) {
     if (identical(_active, database)) {
       _active = null;
+      _onActiveClosed = null;
     }
     _pendingClose = closeFuture;
   }
 
   Future<void> closeActive() async {
     final current = _active;
+    final onClosed = _onActiveClosed;
     _active = null;
+    _onActiveClosed = null;
     if (current != null) {
       await current.close();
+      onClosed?.call();
     }
     final pending = _pendingClose;
     if (pending != null) {
@@ -81,8 +87,17 @@ final ownerDatabaseProvider = Provider<AppDatabase?>((ref) {
   final factory = ref.watch(ownerDatabaseFactoryProvider);
   final tracker = ref.read(activeDatabaseTrackerProvider);
   final database = factory.open(owner);
-  tracker.attach(database);
+  var disposed = false;
+  tracker.attach(
+    database,
+    onClosed: () {
+      if (!disposed) {
+        ref.invalidateSelf();
+      }
+    },
+  );
   ref.onDispose(() {
+    disposed = true;
     final closeFuture = database.close();
     tracker.trackDisposalClose(database, closeFuture);
     unawaited(closeFuture);

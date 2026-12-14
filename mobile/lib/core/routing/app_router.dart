@@ -6,7 +6,6 @@ import '../../app/bootstrap.dart';
 import '../../app/foundation_screens.dart';
 import '../../app/navigation_shell.dart';
 import '../../app/preview/development_destination.dart';
-import '../../features/auth/presentation/auth_handoff_screen.dart';
 import '../../features/auth/presentation/forgot_password_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/register_screen.dart';
@@ -23,9 +22,16 @@ import '../../features/budgets/presentation/budget_screen.dart';
 import '../../features/activity/presentation/activity_screen.dart';
 import '../../features/categories/presentation/category_form_screen.dart';
 import '../../features/categories/presentation/category_list_screen.dart';
+import '../../features/onboarding/presentation/onboarding_complete_screen.dart';
+import '../../features/onboarding/presentation/onboarding_profile_screen.dart';
+import '../../features/onboarding/presentation/onboarding_wallet_screen.dart';
+import '../../features/onboarding/presentation/onboarding_welcome_screen.dart';
 import '../../features/safe_to_spend/presentation/safe_to_spend_detail_screen.dart';
 import '../../features/safe_to_spend/presentation/safe_to_spend_form_screen.dart';
 import '../../features/settings/presentation/account_screen.dart';
+import '../../features/settings/presentation/account_security_screen.dart';
+import '../../features/settings/presentation/change_password_screen.dart';
+import '../../features/settings/presentation/edit_profile_screen.dart';
 import '../../features/transactions/presentation/transaction_detail_screen.dart';
 import '../../features/transactions/presentation/transaction_form_screen.dart';
 import '../../features/transfers/application/transfer_controllers.dart';
@@ -58,6 +64,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     '/safe-to-spend/edit',
     '/account/profile',
     '/account/security',
+    '/account/security/password',
     '/account/sync',
     '/transactions/new',
     '/transfers/new',
@@ -94,9 +101,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         deferredPath = null;
         return destination;
       }
-      if (resolved != null && resolved != BootstrapState.previewReady) {
+      if (resolved != null &&
+          resolved != BootstrapState.previewReady &&
+          resolved != BootstrapState.ownerStoreLoading) {
         // Never replay one owner's deferred route after sign-out, revocation,
-        // email verification, or password recovery.
+        // email verification, password recovery, or onboarding block.
         deferredPath = null;
       }
       return navigationRedirect(bootstrap, path);
@@ -138,7 +147,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/onboarding',
-        builder: (context, state) => const AuthHandoffScreen(),
+        builder: (context, state) => const OnboardingEntryScreen(),
+      ),
+      GoRoute(
+        path: '/onboarding/profile',
+        pageBuilder: (context, state) =>
+            cashFlowPage(context, state, const OnboardingProfileScreen()),
+      ),
+      GoRoute(
+        path: '/onboarding/wallet',
+        pageBuilder: (context, state) =>
+            cashFlowPage(context, state, const OnboardingWalletScreen()),
+      ),
+      GoRoute(
+        path: '/onboarding/complete',
+        builder: (context, state) => const OnboardingCompleteScreen(),
       ),
       GoRoute(
         path: '/transactions/new',
@@ -269,19 +292,29 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) =>
             cashFlowPage(context, state, const SafeToSpendFormScreen()),
       ),
-      for (final item in const {
-        '/account/profile': 'Edit profil',
-        '/account/security': 'Keamanan dan privasi',
-        '/account/sync': 'Pusat sinkronisasi',
-      }.entries)
-        GoRoute(
-          path: item.key,
-          pageBuilder: (context, state) => cashFlowPage(
-            context,
-            state,
-            DevelopmentDestination(title: item.value),
-          ),
+      GoRoute(
+        path: '/account/profile',
+        pageBuilder: (context, state) =>
+            cashFlowPage(context, state, const EditProfileScreen()),
+      ),
+      GoRoute(
+        path: '/account/security',
+        pageBuilder: (context, state) =>
+            cashFlowPage(context, state, const AccountSecurityScreen()),
+      ),
+      GoRoute(
+        path: '/account/security/password',
+        pageBuilder: (context, state) =>
+            cashFlowPage(context, state, const ChangePasswordScreen()),
+      ),
+      GoRoute(
+        path: '/account/sync',
+        pageBuilder: (context, state) => cashFlowPage(
+          context,
+          state,
+          const DevelopmentDestination(title: 'Pusat sinkronisasi'),
         ),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) =>
             CashFlowNavigationShell(navigationShell: shell),

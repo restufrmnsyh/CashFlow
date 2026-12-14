@@ -205,6 +205,7 @@ final class AuthController extends Notifier<AppAuthState> {
     if (_initialized && state.status != AuthStatus.bootstrapFailure) return;
 
     _emit(const AppAuthState.bootstrapping());
+    final timer = kDebugMode ? (Stopwatch()..start()) : null;
     var stage = 'termination check';
     try {
       final metadata = ref.read(authMetadataStoreProvider);
@@ -286,6 +287,11 @@ final class AuthController extends Notifier<AppAuthState> {
           );
       }
       _initialized = state.status != AuthStatus.bootstrapFailure;
+      if (timer != null) {
+        debugPrint(
+          'CashFlow auth bootstrap completed in ${timer.elapsedMilliseconds}ms (${state.status.name}).',
+        );
+      }
     } on Object catch (error) {
       if (kDebugMode) {
         debugPrint('CashFlow auth bootstrap: $stage (${error.runtimeType}).');
@@ -837,7 +843,7 @@ final class AuthController extends Notifier<AppAuthState> {
   }
 
   /// Marks the active owner's local store as initialized (used by M5C/tests
-  /// once onboarding or initial cloud replay completes).
+  /// once authorized local onboarding completes).
   Future<void> markLocalStoreInitialized() => _serialize(() async {
     final currentUser = state.user;
     if (currentUser == null) return;
@@ -849,6 +855,224 @@ final class AuthController extends Notifier<AppAuthState> {
     );
     await ref.read(authMetadataStoreProvider).writeReturningOwner(record);
     _emit(state.copyWith(returningOwner: record, localStoreInitialized: true));
+  });
+
+  /// Reconciles `ReturningOwnerRecord(localStoreInitialized: true)` for an
+  /// active owner whose local SQLite store already has committed onboarding
+  /// (e.g., after Owner B logged in/out and Owner A re-authenticated).
+  ///
+  /// Best-effort on encrypted metadata write failure: SQLite remains the source
+  /// of truth for local onboarding completion and never marks cloud checkpoints
+  /// initialized.
+  Future<bool> syncReturningOwnerInitialized(OwnerIdentity expectedOwner) =>
+      _serialize(() async {
+        final currentUser = state.user;
+        if (!state.hasActiveOwnerSession ||
+            currentUser == null ||
+            currentUser.owner != expectedOwner) {
+          return false;
+        }
+        final record = ReturningOwnerRecord(
+          owner: currentUser.owner,
+          email: currentUser.email,
+          localStoreInitialized: true,
+          lastAuthenticatedAtUtc: ref.read(cashFlowClockProvider).nowUtc(),
+        );
+        var metadataPersisted = true;
+        try {
+          await ref.read(authMetadataStoreProvider).writeReturningOwner(record);
+        } on Object {
+          metadataPersisted = false;
+        }
+        if (state.hasActiveOwnerSession && state.user?.owner == expectedOwner) {
+          _emit(
+            state.copyWith(
+              returningOwner: metadataPersisted ? record : state.returningOwner,
+              localStoreInitialized: true,
+            ),
+          );
+        }
+        return metadataPersisted;
+      });
+
+  /// Requests a provider-issued 6-digit reauthentication nonce for an active
+  /// authenticated session (used when Secure Password Change requires recent
+  /// authentication). Respects resend cooldown.
+  Future<AuthFailure?> requestReauthentication() => _serialize(() async {
+    if (!state.hasActiveOwnerSession ||
+        state.isDebugPreview ||
+        state.status == AuthStatus.offlineReturningOwner) {
+      return const NetworkAuthFailure(
+        'Perubahan keamanan akun memerlukan sesi online yang aktif.',
+      );
+    }
+    final now = ref.read(cashFlowClockProvider).nowUtc();
+    final cooldown = state.resendCooldownUntilUtc;
+    if (cooldown != null && now.isBefore(cooldown)) {
+      final remaining = cooldown.difference(now).inSeconds.clamp(1, 60);
+      return RateLimitFailure(
+        retryAfterSeconds: remaining,
+        message: 'Tunggu $remaining detik sebelum meminta kode baru.',
+      );
+    }
+    final expectedOwner = state.activeOwner;
+    try {
+      final adapter = await ref.read(authAdapterProvider.future);
+      await adapter.requestReauthentication();
+      if (state.activeOwner != expectedOwner) {
+        return const SessionRevokedFailure();
+      }
+      _emit(
+        state.copyWith(
+          resendCooldownUntilUtc: ref
+              .read(cashFlowClockProvider)
+              .nowUtc()
+              .add(_resendCooldown),
+          lastFailure: null,
+        ),
+      );
+      return null;
+    } on Object catch (error) {
+      if (state.activeOwner != expectedOwner) {
+        return const SessionRevokedFailure();
+      }
+      final failure = mapSupabaseAuthError(error);
+      if (failure is SessionRevokedFailure) {
+        return await _terminateRevokedSession(
+          failure: failure,
+          returningOwner: state.returningOwner,
+        );
+      }
+      if (failure is RateLimitFailure) {
+        _emit(
+          state.copyWith(
+            resendCooldownUntilUtc: ref
+                .read(cashFlowClockProvider)
+                .nowUtc()
+                .add(Duration(seconds: failure.retryAfterSeconds)),
+            lastFailure: failure,
+          ),
+        );
+      }
+      return failure;
+    }
+  });
+
+  /// Updates the password for an active online authenticated session using the
+  /// provider's `updateUser(currentPassword, password, nonce)` contract.
+  ///
+  /// Never bypasses Secure Password Change policy, never stores passwords, and
+  /// preserves the active owner's local ledger and outbox on both success and
+  /// error. If the provider responds with [ReauthenticationRequiredFailure] on
+  /// an attempt without a nonce, triggers `reauthenticate()` once so the user
+  /// receives the 6-digit verification code.
+  Future<AuthFailure?> changePassword({
+    required String currentPassword,
+    required String newPassword,
+    String? nonce,
+  }) => _serialize(() async {
+    if (state.isDebugPreview) {
+      return const AuthConfigurationFailure(
+        'Ubah kata sandi hanya tersedia pada akun Supabase yang terautentikasi.',
+      );
+    }
+    if (!state.hasActiveOwnerSession || state.recoveryContext != null) {
+      return const SessionRevokedFailure();
+    }
+    if (state.status == AuthStatus.offlineReturningOwner) {
+      return const NetworkAuthFailure(
+        'Mengubah kata sandi memerlukan koneksi internet dan sesi aktif.',
+      );
+    }
+    if (currentPassword.isEmpty) {
+      return const CurrentPasswordIncorrectFailure(
+        'Masukkan kata sandi saat ini.',
+      );
+    }
+    final policyError = AuthValidators.validateNewPassword(newPassword);
+    if (policyError != null) {
+      return PasswordPolicyFailure(policyError);
+    }
+    if (currentPassword == newPassword) {
+      return const PasswordPolicyFailure(
+        'Kata sandi baru harus berbeda dari kata sandi saat ini.',
+      );
+    }
+    final trimmedNonce = nonce?.trim();
+    if (trimmedNonce != null && trimmedNonce.isNotEmpty) {
+      final otpError = AuthValidators.validateOtp(trimmedNonce);
+      if (otpError != null) {
+        return InvalidOrExpiredOtpFailure(otpError);
+      }
+    }
+
+    final expectedOwner = state.activeOwner;
+    final previousReturning = state.returningOwner;
+    try {
+      final adapter = await ref.read(authAdapterProvider.future);
+      await adapter.changePassword(
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+        nonce: trimmedNonce,
+      );
+      if (state.activeOwner != expectedOwner) {
+        return const SessionRevokedFailure();
+      }
+      _emit(state.copyWith(lastFailure: null, resendCooldownUntilUtc: null));
+      return null;
+    } on Object catch (error) {
+      if (state.activeOwner != expectedOwner) {
+        return const SessionRevokedFailure();
+      }
+      final failure = mapSupabaseAuthError(error);
+      if (failure is SessionRevokedFailure) {
+        return await _terminateRevokedSession(
+          failure: failure,
+          returningOwner: previousReturning,
+        );
+      }
+      if (failure is ReauthenticationRequiredFailure &&
+          (trimmedNonce == null || trimmedNonce.isEmpty)) {
+        // Automatically request a 6-digit reauthentication nonce once so the
+        // UI can prompt the user without bypassing Secure Password Change.
+        final now = ref.read(cashFlowClockProvider).nowUtc();
+        final cooldown = state.resendCooldownUntilUtc;
+        if (cooldown == null || !now.isBefore(cooldown)) {
+          try {
+            final adapter = await ref.read(authAdapterProvider.future);
+            await adapter.requestReauthentication();
+            if (state.activeOwner != expectedOwner) {
+              return const SessionRevokedFailure();
+            }
+            _emit(
+              state.copyWith(
+                resendCooldownUntilUtc: ref
+                    .read(cashFlowClockProvider)
+                    .nowUtc()
+                    .add(_resendCooldown),
+              ),
+            );
+          } on Object catch (reauthError) {
+            if (state.activeOwner != expectedOwner) {
+              return const SessionRevokedFailure();
+            }
+            final mappedReauth = mapSupabaseAuthError(reauthError);
+            if (mappedReauth is RateLimitFailure) {
+              _emit(
+                state.copyWith(
+                  resendCooldownUntilUtc: ref
+                      .read(cashFlowClockProvider)
+                      .nowUtc()
+                      .add(Duration(seconds: mappedReauth.retryAfterSeconds)),
+                ),
+              );
+              return mappedReauth;
+            }
+          }
+        }
+      }
+      return failure;
+    }
   });
 
   Future<AuthSignOutResult> signOut({bool global = false}) =>

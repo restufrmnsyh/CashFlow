@@ -12,6 +12,7 @@ import '../../auth/domain/auth_models.dart';
 import '../../auth/presentation/auth_shared_widgets.dart';
 import '../../wallets/application/wallet_controllers.dart';
 import '../application/appearance.dart';
+import '../application/profile_controllers.dart';
 import 'appearance_selector.dart';
 import 'settings_widgets.dart';
 
@@ -24,9 +25,14 @@ class AccountScreen extends ConsumerWidget {
     if (!auth.hasActiveOwnerSession && previewData == null) {
       return const SizedBox.shrink();
     }
+    final liveProfile = ref.watch(currentProfileProvider);
+    final profileName = liveProfile.asData?.value?.displayName;
     final displayName = auth.isDebugPreview
-        ? (previewData?.profileName ?? 'Pengguna CashFlow')
-        : 'Pengguna CashFlow';
+        ? (profileName ?? previewData?.profileName ?? 'Pengguna CashFlow')
+        : (profileName ??
+              (liveProfile.isLoading
+                  ? 'Memuat profil…'
+                  : 'Profil belum diatur'));
     final displayEmail = auth.isDebugPreview
         ? (previewData?.email ?? auth.user?.email ?? '')
         : (auth.user?.email ?? '');

@@ -226,3 +226,32 @@ class CashFlowOfflineBanner extends StatelessWidget {
     );
   }
 }
+
+class CashFlowValidationBanner extends StatelessWidget {
+  const CashFlowValidationBanner({super.key, required this.message});
+  final String message;
+  @override
+  Widget build(BuildContext context) {
+    final c = CashFlowColors.of(context);
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: c.expenseTint,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.error_outline, color: c.negativeInk, size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(message, style: TextStyle(color: c.negativeInk)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

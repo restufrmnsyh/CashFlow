@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/constants/cashflow_constants.dart';
 import '../../../core/utils/jakarta_date.dart';
+import '../../wallets/domain/wallet_models.dart';
 
 /// Immutable domain representation of an owner's profile row with its current
 /// local revision metadata.
@@ -111,4 +112,60 @@ final class CompleteOnboardingCommand {
   /// in the same atomic transaction with an outbox dependency from profile
   /// completion to wallet creation.
   final OnboardingFirstWalletInput? firstWallet;
+}
+
+/// Single-transaction multi-root onboarding command (M5C.3).
+///
+/// Atomically creates the owner's first active wallet and completes their
+/// profile (`onboarding_completed_at`) inside one SQLite transaction with a
+/// durable `outbox_dependencies` edge from the profile operation to the wallet
+/// creation operation. Never writes an incomplete profile draft beforehand and
+/// never marks `sync_checkpoints.initialized = true`.
+@immutable
+final class CompleteInitialOnboardingCommand {
+  const CompleteInitialOnboardingCommand({
+    required this.profileOperationId,
+    required this.walletOperationId,
+    this.profileId,
+    this.walletId,
+    required this.displayName,
+    this.currency = kCurrencyCodeIdr,
+    this.accountingTimezone = kAccountingTimezone,
+    this.appearance = ProfileAppearanceValues.light,
+    required this.walletName,
+    required this.walletType,
+    this.initialBalance = 0,
+    this.openedOn,
+    required this.iconKey,
+    required this.colorKey,
+  });
+
+  final String profileOperationId;
+  final String walletOperationId;
+  final String? profileId;
+  final String? walletId;
+  final String displayName;
+  final String currency;
+  final String accountingTimezone;
+  final String appearance;
+  final String walletName;
+  final String walletType;
+  final int initialBalance;
+  final JakartaDate? openedOn;
+  final String iconKey;
+  final String colorKey;
+}
+
+/// Result of [ProfileRepository.completeInitialOnboarding].
+@immutable
+final class CompletedOnboardingResult {
+  const CompletedOnboardingResult({
+    required this.profile,
+    required this.wallet,
+    this.alreadyCompleted = false,
+  });
+
+  final ProfileRecord profile;
+  final WalletRecord wallet;
+  final bool alreadyCompleted;
 }

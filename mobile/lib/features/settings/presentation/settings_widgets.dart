@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/cashflow_colors.dart';
 import '../../../shared/widgets/cashflow_icon.dart';
+import '../application/profile_controllers.dart';
 
 class ProfileHeader extends StatelessWidget {
   const ProfileHeader({
@@ -16,6 +17,7 @@ class ProfileHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = CashFlowColors.of(context);
+    final initials = computeDisplayInitials(name);
     return Material(
       color: c.surface,
       shape: RoundedRectangleBorder(
@@ -32,11 +34,13 @@ class ProfileHeader extends StatelessWidget {
               CircleAvatar(
                 radius: 24,
                 backgroundColor: c.brandTint,
-                child: Text(
-                  'NP',
-                  style: Theme.of(context).textTheme.titleSmall
-                      ?.copyWith(color: c.brand),
-                ),
+                child: initials != null
+                    ? Text(
+                        initials,
+                        style: Theme.of(context).textTheme.titleSmall
+                            ?.copyWith(color: c.brand),
+                      )
+                    : Icon(Icons.person_outline, color: c.brand, size: 22),
               ),
               const SizedBox(width: 16),
               Expanded(

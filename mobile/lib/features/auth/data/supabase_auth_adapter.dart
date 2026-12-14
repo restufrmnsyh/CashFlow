@@ -66,6 +66,21 @@ final class UnconfiguredAuthAdapter implements AuthAdapter {
   Future<void> updatePassword({required String newPassword}) async => _fail();
 
   @override
+  Future<void> requestReauthentication() async => _fail();
+
+  @override
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+    String? nonce,
+  }) async => _fail();
+
+  @override
+  Future<CloudFootprintProbeResult> probeRemoteCloudFootprint({
+    required OwnerIdentity expectedOwner,
+  }) async => CloudFootprintCheckFailed(AuthConfigurationFailure(message));
+
+  @override
   Future<AuthRefreshResult> refreshSession() async =>
       AuthRefreshRevoked(AuthConfigurationFailure(message));
 
@@ -209,6 +224,7 @@ final class SupabaseAuthAdapter implements AuthAdapter {
     required SecureKeyValueStore secureStore,
     required AuthCallbackValidator callbackValidator,
     Duration logoutTimeout = defaultLogoutTimeout,
+    bool autoRefreshToken = false,
   }) {
     final localStorage = SecureSupabaseLocalStorage(
       store: secureStore,
@@ -224,7 +240,7 @@ final class SupabaseAuthAdapter implements AuthAdapter {
       httpClient: httpClient,
       authOptions: AuthClientOptions(
         authFlowType: AuthFlowType.pkce,
-        autoRefreshToken: false,
+        autoRefreshToken: autoRefreshToken,
         pkceAsyncStorage: pkceStorage,
       ),
     );
@@ -522,6 +538,127 @@ final class SupabaseAuthAdapter implements AuthAdapter {
       await _client.auth.updateUser(UserAttributes(password: newPassword));
     } on Object catch (error) {
       throw mapSupabaseAuthError(error);
+    }
+  }
+
+  @override
+  Future<void> requestReauthentication() async {
+    final expectedGeneration = _sessionGeneration;
+    if (_client.auth.currentSession == null) {
+      throw const SessionRevokedFailure();
+    }
+    try {
+      await _client.auth.reauthenticate();
+      if (expectedGeneration != _sessionGeneration ||
+          _client.auth.currentSession == null) {
+        throw const SessionRevokedFailure();
+      }
+    } on Object catch (error) {
+      throw mapSupabaseAuthError(error);
+    }
+  }
+
+  @override
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+    String? nonce,
+  }) async {
+    final expectedGeneration = _sessionGeneration;
+    if (_client.auth.currentSession == null) {
+      throw const SessionRevokedFailure();
+    }
+    try {
+      // Provider-supported password update: sends `current_password` and
+      // optional reauthentication `nonce` without calling `signInWithPassword`
+      // or bypassing Secure Password Change policy.
+      final trimmedNonce = nonce?.trim();
+      await _client.auth.updateUser(
+        UserAttributes(
+          password: newPassword,
+          currentPassword: currentPassword.isEmpty ? null : currentPassword,
+          nonce: (trimmedNonce == null || trimmedNonce.isEmpty)
+              ? null
+              : trimmedNonce,
+        ),
+      );
+      if (expectedGeneration != _sessionGeneration ||
+          _client.auth.currentSession == null) {
+        throw const SessionRevokedFailure();
+      }
+    } on Object catch (error) {
+      throw mapSupabaseAuthError(error);
+    }
+  }
+
+  static const List<({String table, String column})> _cloudFootprintChecks = [
+    (table: 'profiles', column: 'id'),
+    (table: 'wallets', column: 'id'),
+    (table: 'categories', column: 'id'),
+    (table: 'transactions', column: 'id'),
+    (table: 'transfers', column: 'id'),
+    (table: 'budgets', column: 'id'),
+    (table: 'safe_to_spend_configs', column: 'id'),
+    (table: 'safe_to_spend_wallets', column: 'wallet_id'),
+    (table: 'sync_changes', column: 'seq'),
+    (table: 'sync_operation_receipts', column: 'operation_id'),
+  ];
+
+  @override
+  Future<CloudFootprintProbeResult> probeRemoteCloudFootprint({
+    required OwnerIdentity expectedOwner,
+  }) async {
+    final expectedGeneration = _sessionGeneration;
+    final current = _client.auth.currentSession;
+    if (current == null || current.user.id != expectedOwner.userId) {
+      return const CloudFootprintCheckFailed(SessionRevokedFailure());
+    }
+    try {
+      final detectedTables = <String>[];
+      // Check all domain tables (including tombstones — intentionally NO
+      // deleted_at IS NULL filter) plus sync journal and operation receipts.
+      for (final check in _cloudFootprintChecks) {
+        if (expectedGeneration != _sessionGeneration ||
+            _client.auth.currentSession?.user.id != expectedOwner.userId) {
+          return const CloudFootprintCheckFailed(SessionRevokedFailure());
+        }
+        final rows = await _client
+            .from(check.table)
+            .select(check.column)
+            .eq('user_id', expectedOwner.userId)
+            .limit(1);
+        if (rows.isNotEmpty) {
+          detectedTables.add(check.table);
+        }
+      }
+
+      // Check sync_counters for any committed sequence > 0.
+      if (expectedGeneration != _sessionGeneration ||
+          _client.auth.currentSession?.user.id != expectedOwner.userId) {
+        return const CloudFootprintCheckFailed(SessionRevokedFailure());
+      }
+      final counterRows = await _client
+          .from('sync_counters')
+          .select('last_seq')
+          .eq('user_id', expectedOwner.userId)
+          .gt('last_seq', 0)
+          .limit(1);
+      if (counterRows.isNotEmpty) {
+        detectedTables.add('sync_counters');
+      }
+
+      if (expectedGeneration != _sessionGeneration ||
+          _client.auth.currentSession?.user.id != expectedOwner.userId) {
+        return const CloudFootprintCheckFailed(SessionRevokedFailure());
+      }
+      if (detectedTables.isNotEmpty) {
+        return CloudFootprintHasRemoteHistory(
+          List<String>.unmodifiable(detectedTables),
+        );
+      }
+      return const CloudFootprintEmpty();
+    } on Object catch (error) {
+      return CloudFootprintCheckFailed(mapSupabaseAuthError(error));
     }
   }
 
@@ -893,6 +1030,16 @@ AuthFailure mapSupabaseAuthError(Object error) {
     return const CallbackRejectedFailure();
   }
 
+  if (error is PostgrestException) {
+    final code = (error.code ?? '').trim().toUpperCase();
+    if (code == 'PGRST301' || code == 'PGRST302' || code == '42501') {
+      return const SessionRevokedFailure();
+    }
+    return const NetworkAuthFailure(
+      'Tidak dapat memverifikasi data akun di server saat ini. Coba lagi saat koneksi tersedia.',
+    );
+  }
+
   if (error is AuthException) {
     final code = (error.code ?? '').trim().toLowerCase();
     final msg = error.message.trim().toLowerCase();
@@ -904,6 +1051,33 @@ AuthFailure mapSupabaseAuthError(Object error) {
         msg.contains('rate limit') ||
         msg.contains('for security purposes, you can only request this')) {
       return const RateLimitFailure();
+    }
+
+    if (code == 'reauthentication_needed' ||
+        (msg.contains('reauthentication') &&
+            !msg.contains('not valid') &&
+            !msg.contains('invalid') &&
+            !msg.contains('expired'))) {
+      return const ReauthenticationRequiredFailure();
+    }
+
+    if (code == 'reauthentication_not_valid' ||
+        (msg.contains('reauthentication') &&
+            (msg.contains('not valid') ||
+                msg.contains('invalid') ||
+                msg.contains('expired')))) {
+      return const InvalidOrExpiredOtpFailure(
+        'Kode verifikasi reautentikasi tidak valid atau sudah kedaluwarsa. Minta kode baru.',
+      );
+    }
+
+    if (code == 'current_password_mismatch' ||
+        msg.contains('current password') &&
+            (msg.contains('incorrect') ||
+                msg.contains('invalid') ||
+                msg.contains('mismatch') ||
+                msg.contains('required'))) {
+      return const CurrentPasswordIncorrectFailure();
     }
 
     if (code == 'email_not_confirmed' || msg.contains('email not confirmed')) {

@@ -96,3 +96,16 @@ final class CredentialCleanupFailure extends AuthFailure {
         'Akses akun diblokir di perangkat ini. Sesi belum dapat dibersihkan. Coba lagi.',
       );
 }
+
+final class CurrentPasswordIncorrectFailure extends AuthFailure {
+  const CurrentPasswordIncorrectFailure([
+    super.userMessage =
+        'Kata sandi saat ini tidak sesuai. Periksa kembali lalu coba lagi.',
+  ]);
+}
+
+final class ReauthenticationRequiredFailure extends AuthFailure {
+  const ReauthenticationRequiredFailure([
+    super.userMessage = 'Untuk keamanan, masukkan kode verifikasi 6 digit yang telah dikirim ke email akun Anda.',
+  ]);
+}
