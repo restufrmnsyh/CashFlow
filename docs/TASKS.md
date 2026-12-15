@@ -317,12 +317,12 @@ M5 is pending and ready to start as a separate milestone. Physical TalkBack and 
 
 ## M5: Authentication and Supabase integration
 
-**Status: in progress.** M5A is complete on local and hosted `cashflow-staging`. The M5B development gate passed on `673f176`. Hosted observations and physical-device release checks remain open. M5C is ready for user approval. **Objective:** replace debug identity with real owner-scoped accounts. **Dependencies:** stable M0–M4 (`a2c090e`).
+**Status: development milestone COMPLETE, 15 December 2026.** M5A, M5B and M5C development gates passed. M6A is READY and M6 implementation is NOT STARTED. Hosted limitations and physical-device release checks remain open. **Objective:** replace debug identity with real owner-scoped accounts. **Dependencies:** stable M0–M4 (`a2c090e`).
 
 M5 is split into three sub-milestones:
 - **M5A — Supabase Database Foundation & Row-Level Security** (complete, 8 December 2026 — local & hosted `cashflow-staging` verified)
 - **M5B — Authentication & Session Management** (development gate passed, 13 December 2026. Production release sign-off remains open.)
-- **M5C — Onboarding Ownership, Staging Auth Verification & Security Hardening** (pending)
+- **M5C — Onboarding Ownership, Profile Management & Account Security** (development gate passed, 15 December 2026)
 
 ### M5A — Supabase Database Foundation & Row-Level Security
 
@@ -360,7 +360,7 @@ M5C is ready to start with user approval. The native initialized returning-owner
 
 ### M5C — Onboarding Ownership, Profile Management & Account Security
 
-**Status: M5C implementation complete and verified on Linux VM / disposable Docker Supabase (14 December 2026); native Android & hosted `cashflow-staging` QA pending.** **Dependency:** M5B development gate (`be4cb2a`). [M5C inventory & verification](M5C_ONBOARDING_ACCOUNT_SECURITY.md) · [M5C headless widget captures](../design/implementation/m5c/README.md)
+**Status: M5C development gate PASSED, 15 December 2026.** M5 development milestone COMPLETE, M6A READY, M6 implementation NOT STARTED, and production release sign-off PENDING. **Dependency:** M5B development gate (`be4cb2a`). [M5C inventory & verification](M5C_ONBOARDING_ACCOUNT_SECURITY.md) · [Android and hosted results](M5C_ANDROID_HOSTED_VERIFICATION.md) · [Headless widget captures](../design/implementation/m5c/README.md)
 
 - [x] **M5C.1 Ownership & Bootstrap Guard:** Explicit fail-closed `LocalOnboardingAuthorizationPolicy` (`CASHFLOW_M5C_ALLOW_LOCAL_FIXTURES`, `CASHFLOW_M5C_LOCAL_ONBOARDING_OWNER_IDS`, unconditionally denied in `production`/`AppBuildMode.release`), `OwnerBootstrapController` separating auth, owner DB, local onboarding, cloud bootstrap (`sync_checkpoints.initialized` untouched), and staging fixture authorization, plus RLS-enforced read-only 11-table remote cloud footprint probe (including tombstones & sync metadata) with retryable `AuthHandoffScreen` diagnostics.
 - [x] **M5C.2 Onboarding UI:** Production onboarding routes (`/onboarding` `#1406`, `/onboarding/profile` `#1414`/`#1438`, `/onboarding/wallet` `#1422`/`#1446`, `/onboarding/complete` `#1430`) with honest local-only / M6-pending disclosures, `OnboardingDraftController` auto-reset on owner change, integer IDR validation (`Rp0` allowed), duplicate-submit lock, and Android Back replacement guard (`PopScope`).
@@ -369,7 +369,10 @@ M5C is ready to start with user approval. The native initialized returning-owner
 - [x] **M5C.5 Account Security:** `#2384` (`/account/security`) and `#2376` (`/account/security/password`) using Supabase `updateUser(password, currentPassword, nonce)` + on-demand `reauthenticate()` 6-digit nonce flow without bypassing `secure_password_change`; email change, Google Sign-In, MFA, and account deletion explicitly deferred with zero dead CTAs.
 - [x] **M5C.6 Authenticated Financial Journey & Lifecycle Hardening:** Completed real owners enter all four GoRouter branches and M0–M4 local financial features; `ActiveDatabaseTracker.closeActive()` invalidates `ownerDatabaseProvider` deterministically so same-owner logout -> re-login never reuses a closed SQLite handle.
 - [x] **M5C.7 Local Verification & Visual Captures:** **320 passed, 0 failed, 11 skipped** offline full suite (`291` M0–M5B + `29` offline M5C tests, including `17/17` ownership/bootstrap & pre-commit security audit regressions and `12/12` UI/a11y tests), **9/9** M5B + **2/2** M5C live local Docker Supabase GoTrue/PostgreSQL 17/PostgREST/Mailpit E2E tests (**101/101** combined live auth + onboarding suite), `0` static analysis issues, `11` headless Flutter widget PNG captures (`390 × 844 @2x`, light/dark), and frozen design / Drift v1 / migrations / `pubspec.lock` SHA-256 unchanged.
-- [ ] Native Android M5C runtime QA and approved hosted `cashflow-staging` QA (including enabling *Require current password when updating* and verifying *Reauthentication* + `password_changed` Gmail SMTP templates on `cashflow-staging`).
+- [x] Windows regression and Android staging APK update. One approved hosted owner passed the footprint check, atomic onboarding, native financial reconciliation, profile update, and an initialized returning-owner offline write and cold start.
+- [x] Hosted current-password enforcement passed after the user enabled the setting. The legitimate password change succeeded and the user confirmed the Gmail notification. The earlier failure with the setting OFF remains recorded.
+- [x] Previous password rejected, latest password accepted, hosted recovery passed with the current-password policy enabled, and reset-password login and final same-owner cold start restored the intact ledger and 13 pending operations.
+- [ ] Production checks retain the documented limits for the combined current-password/aged-session challenge, native hosted cross-owner QA, Gmail sender display name, controlled hosted refresh and explicit revocation, physical TalkBack and newer predictive Back.
 
 M5 is an integration milestone, not a claim that M6 bootstrap already works. While cloud financial replication is disabled, test identity against isolated staging fixtures. Before enabling accounts with existing remote financial data, implement and test M6's initial replay gate; do not route such an account into empty-wallet onboarding as a temporary shortcut.
 
