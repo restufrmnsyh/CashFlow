@@ -27,6 +27,7 @@ final class OutboxQueueSummary {
     required this.lastPushAtMs,
     required this.cloudBootstrapInitialized,
     required this.lastPullCursor,
+    this.hasServerAuthorizationDenial = false,
   });
 
   const OutboxQueueSummary.empty()
@@ -42,7 +43,8 @@ final class OutboxQueueSummary {
       nextRetryAtMs = null,
       lastPushAtMs = null,
       cloudBootstrapInitialized = false,
-      lastPullCursor = 0;
+      lastPullCursor = 0,
+      hasServerAuthorizationDenial = false;
 
   final int waitingCount;
   final int readyCount;
@@ -57,6 +59,7 @@ final class OutboxQueueSummary {
   final int? lastPushAtMs;
   final bool cloudBootstrapInitialized;
   final int lastPullCursor;
+  final bool hasServerAuthorizationDenial;
 
   int get totalPendingCount =>
       waitingCount +
@@ -195,9 +198,16 @@ final class OutboxStore {
     var rejected = 0;
     var acknowledged = 0;
     var superseded = 0;
+    var hasServerAuthDenial = false;
     int? earliestRetry;
 
     for (final row in rows) {
+      if ((row.status == OutboxStatusValues.ready ||
+              row.status == OutboxStatusValues.retry ||
+              row.status == OutboxStatusValues.waiting) &&
+          row.lastErrorCode == kSyncOwnerNotAuthorizedReason) {
+        hasServerAuthDenial = true;
+      }
       switch (row.status) {
         case OutboxStatusValues.waiting:
           waiting++;
@@ -236,6 +246,7 @@ final class OutboxStore {
       lastPushAtMs: checkpoint?.lastPushAt,
       cloudBootstrapInitialized: checkpoint?.initialized ?? false,
       lastPullCursor: checkpoint?.cursor ?? 0,
+      hasServerAuthorizationDenial: hasServerAuthDenial,
     );
   }
 

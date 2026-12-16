@@ -24,6 +24,7 @@
 
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 
 const baseUrl = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
 const publishableKey = process.env.SUPABASE_PUBLISHABLE_KEY || '';
@@ -188,6 +189,20 @@ async function createConfirmedUser(prefix) {
   return { id: created.body.id, jwt: signIn.body.access_token };
 }
 
+// Privileged DB-admin fixture (disposable local stack only). Mirrors the
+// documented admin procedure; never reachable from PostgREST roles.
+function adminSql(sql) {
+  return execFileSync(
+    'docker',
+    ['exec', '-i', 'supabase_db_cashflow', 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-At'],
+    { input: sql, encoding: 'utf8' },
+  );
+}
+const authorizeOwner = (id, note) =>
+  adminSql(`SELECT cashflow_sync.authorize_sync_owner('${id}', '${note}');`);
+const revokeOwner = (id, note) =>
+  adminSql(`SELECT cashflow_sync.revoke_sync_owner('${id}', '${note}');`);
+
 async function pushRpc(jwt, envelope) {
   return httpJson('/rest/v1/rpc/push_sync_operation', {
     method: 'POST',
@@ -280,6 +295,49 @@ async function main() {
       opened_on: '2026-10-01',
       type: 'cash',
     },
+  });
+
+  // 2b. Deny-by-default server allowlist (empty on a fresh stack)
+  await check('empty allowlist denies Owner A with sync_owner_not_authorized and zero side effects', async () => {
+    const res = await pushRpc(ownerA.jwt, w1Env);
+    assert.equal(res.body.outcome, 'rejected', JSON.stringify(res.body));
+    assert.equal(res.body.reason, 'sync_owner_not_authorized');
+    const counts = adminSql(
+      `SELECT (SELECT count(*) FROM public.sync_counters WHERE user_id='${ownerA.id}')
+            + (SELECT count(*) FROM public.sync_operation_receipts WHERE user_id='${ownerA.id}')
+            + (SELECT count(*) FROM public.sync_changes WHERE user_id='${ownerA.id}')
+            + (SELECT count(*) FROM public.wallets WHERE user_id='${ownerA.id}');`,
+    ).trim();
+    assert.equal(counts, '0');
+  });
+
+  await check('allowlist and admin helpers are not exposed over PostgREST', async () => {
+    for (const path of [
+      '/rest/v1/sync_authorized_owners',
+      '/rest/v1/rpc/authorize_sync_owner',
+      '/rest/v1/rpc/revoke_sync_owner',
+    ]) {
+      for (const headers of [userHeaders(ownerA.jwt), anonHeaders()]) {
+        const res = await httpJson(path, {
+          method: path.includes('/rpc/') ? 'POST' : 'GET',
+          headers,
+          body: path.includes('/rpc/') ? {} : undefined,
+        });
+        assert.ok([401, 403, 404].includes(res.status), `${path} -> ${res.status}`);
+      }
+    }
+    const hdr = { ...userHeaders(ownerA.jwt), 'Accept-Profile': 'cashflow_sync' };
+    const res = await httpJson('/rest/v1/sync_authorized_owners', { headers: hdr });
+    assert.ok([401, 403, 404, 406].includes(res.status), `private schema -> ${res.status}`);
+  });
+
+  await check('administrator authorizes disposable local owners', async () => {
+    authorizeOwner(ownerA.id, 'http-test-owner-a');
+    authorizeOwner(ownerB.id, 'http-test-owner-b');
+    assert.equal(
+      adminSql(`SELECT count(*) FROM cashflow_sync.sync_authorized_owners WHERE revoked_at IS NULL;`).trim().length > 0,
+      true,
+    );
   });
 
   await check('Owner A wallet 1 create accepted over HTTP with exact cross-runtime SHA-256', async () => {
@@ -659,6 +717,38 @@ async function main() {
     assert.equal(resRevive.body.outcome, 'conflict');
     assert.equal(resRevive.body.reason, 'deleted');
     assert.equal(resRevive.body.server_version, 3);
+  });
+
+  await check('revoked owner is denied for replay and new pushes; reauthorization restores replay', async () => {
+    revokeOwner(ownerA.id, 'http-test-revoke');
+    const replay = await pushRpc(ownerA.jwt, w1Env);
+    assert.equal(replay.body.reason, 'sync_owner_not_authorized');
+    const before = adminSql(`SELECT count(*) FROM public.sync_changes WHERE user_id='${ownerA.id}';`).trim();
+    const fresh = await pushRpc(ownerA.jwt, buildEnvelope({
+      ownerId: ownerA.id,
+      entityType: 'wallets',
+      entityId: crypto.randomUUID(),
+      action: 'create',
+      baseVersion: 0,
+      localRevision: 1,
+      payload: {
+        archived_at: null, color_key: 'indigo', deleted_at: null, icon_key: 'cash',
+        id: crypto.randomUUID(), initial_balance: 0, name: 'Ditolak', opened_on: '2026-10-01', type: 'cash',
+      },
+    }));
+    assert.equal(fresh.body.reason, 'sync_owner_not_authorized');
+    assert.equal(
+      adminSql(`SELECT count(*) FROM public.sync_changes WHERE user_id='${ownerA.id}';`).trim(),
+      before,
+    );
+    // Owner B stays independently authorized.
+    const bProbe = await pushRpc(ownerB.jwt, w1Env);
+    assert.notEqual(bProbe.body.reason, 'sync_owner_not_authorized');
+
+    authorizeOwner(ownerA.id, 'http-test-reauthorize');
+    const again = await pushRpc(ownerA.jwt, w1Env);
+    assert.equal(again.body.outcome, 'accepted', JSON.stringify(again.body));
+    assert.equal(again.body.seq, 1);
   });
 
   console.log(`\nM6A_HTTP_SECURITY_OK: ${passed}/${passed} checks passed.`);

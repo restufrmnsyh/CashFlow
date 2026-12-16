@@ -242,6 +242,96 @@ void main() {
       expect(summary.lastPushAtMs, isNotNull);
     });
 
+    test('sync_owner_not_authorized pauses without retry, keeps sealed outbox intact, and resends the identical envelope after admin authorization', () async {
+      final db = const InMemoryOwnerDatabaseFactory().open(ownerA);
+      addTearDown(db.close);
+      final clock = FixedCashFlowClock(DateTime.utc(2026, 11, 24, 5, 30));
+      final idGen = const UuidV4Generator();
+      final writer = AtomicMutationWriter(db);
+      final wallets = DriftWalletRepository(
+        db: db,
+        mutationWriter: writer,
+        queryService: FinancialQueryService(db),
+        clock: clock,
+        idGenerator: idGen,
+      );
+      await wallets.createWallet(
+        CreateWalletCommand(
+          operationId: idGen.newUuid(),
+          name: 'Tunai',
+          type: WalletTypeValues.cash,
+          initialBalance: 500000,
+          openedOn: JakartaDate.parse('2026-10-01'),
+          iconKey: WalletIconKeyValues.cash,
+          colorKey: ColorKeyValues.indigo,
+        ),
+      );
+
+      var authorized = false;
+      final transport = _FakePushTransport((env, _) async {
+        if (!authorized) {
+          return SyncPushReceipt(
+            protocolVersion: kSyncProtocolVersion,
+            outcome: SyncPushOutcome.rejected,
+            reason: kSyncOwnerNotAuthorizedReason,
+            operationId: env.operationId,
+            entityType: env.entityType,
+            entityId: env.entityId,
+            payloadHash: env.payloadHash,
+            serverVersion: 0,
+            seq: null,
+            serverSnapshot: null,
+            existingEntityId: null,
+            committedAtMs: null,
+          );
+        }
+        return _acceptedReceipt(
+          env,
+          serverVersion: 1,
+          seq: 1,
+          committedAtMs: clock.nowEpochMs(),
+        );
+      });
+
+      final store = OutboxStore(db);
+      final worker = SyncPushWorker(
+        owner: ownerA,
+        sessionGeneration: 1,
+        store: store,
+        transport: transport,
+        clock: clock,
+        idGenerator: idGen,
+        isSessionCurrent: (o, g) => o == ownerA && g == 1,
+      );
+
+      final denied = await worker.runManualPushPass();
+      expect(denied.status, SyncPushPassStatus.pausedServerUnauthorized);
+      expect(transport.sent, hasLength(1));
+
+      final rowsDenied = await db.select(db.syncOutbox).get();
+      expect(rowsDenied, hasLength(1));
+      expect(rowsDenied.single.status, OutboxStatusValues.ready);
+      expect(rowsDenied.single.lastErrorCode, kSyncOwnerNotAuthorizedReason);
+      expect(await store.listRejectedOperations(), isEmpty);
+      final deniedSummary = await store.readSummary();
+      expect(deniedSummary.hasServerAuthorizationDenial, isTrue);
+      expect(deniedSummary.totalPendingCount, 1);
+      expect(deniedSummary.cloudBootstrapInitialized, isFalse);
+
+      // Local financial data is untouched.
+      expect(await db.select(db.wallets).get(), hasLength(1));
+
+      // Admin authorizes the owner; manual retry resends the sealed envelope.
+      authorized = true;
+      final retry = await worker.runManualPushPass();
+      expect(retry.status, SyncPushPassStatus.completed);
+      expect(retry.acceptedCount, 1);
+      expect(transport.sent, hasLength(2));
+      expect(transport.sent[1].operationId, transport.sent[0].operationId);
+      expect(transport.sent[1].payloadHash, transport.sent[0].payloadHash);
+      expect((await store.readSummary()).totalPendingCount, 0);
+    });
+
     test('file-backed SQLite recovers abandoned sending lease after process restart keeping exact sealed operation_id, base_version, and payload_hash', () async {
       final tempDir = await Directory.systemTemp.createTemp(
         'cashflow_m6a_restart_',

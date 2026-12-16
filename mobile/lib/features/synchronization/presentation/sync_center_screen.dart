@@ -238,6 +238,7 @@ class SyncCenterScreen extends ConsumerWidget {
       SyncPushPassStatus.pausedAuthRequired =>
         report.lastErrorMessage ??
             'Sesi kedaluwarsa. Masuk ulang untuk melanjutkan unggah.',
+      SyncPushPassStatus.pausedServerUnauthorized => report.lastErrorMessage ?? 'Akun belum diotorisasi server untuk unggah M6A. Data lokal dan antrean tetap aman di perangkat.',
       SyncPushPassStatus.pausedRetriableError =>
         report.lastErrorMessage ??
             'Unggah gagal sementara. Perubahan tetap tersimpan di perangkat.',
@@ -298,6 +299,14 @@ class SyncCenterScreen extends ConsumerWidget {
           title: 'Sesi perlu diperbarui',
           subtitle: 'Unggah dijeda tanpa menghapus antrean lokal',
           guidance: 'Sesi autentikasi kedaluwarsa atau dicabut. Masuk kembali dengan akun yang sama untuk melanjutkan unggah.',
+          badgeBg: c.warningTint,
+          badgeInk: c.warningInk,
+        );
+      case SyncUiStatus.serverUnauthorized:
+        return _SyncStatusPresentation(
+          title: 'Belum diotorisasi server',
+          subtitle: '$pending perubahan tetap tersimpan aman di perangkat',
+          guidance: syncState.lastReport?.lastErrorMessage ?? 'Akun ini belum diotorisasi di server untuk unggah sinkronisasi M6A. Tidak ada percobaan ulang otomatis; hubungi administrator untuk otorisasi lalu unggah ulang secara manual.',
           badgeBg: c.warningTint,
           badgeInk: c.warningInk,
         );

@@ -247,6 +247,10 @@ enum SyncPushOutcome {
   }
 }
 
+/// Stable sanitized server rejection code returned when the authenticated
+/// caller is not authorized in `cashflow_sync.sync_authorized_owners`.
+const String kSyncOwnerNotAuthorizedReason = 'sync_owner_not_authorized';
+
 /// Strictly validated server receipt returned by `public.push_sync_operation`.
 @immutable
 final class SyncPushReceipt {
@@ -277,6 +281,10 @@ final class SyncPushReceipt {
   final Map<String, Object?>? serverSnapshot;
   final String? existingEntityId;
   final int? committedAtMs;
+
+  bool get isServerOwnerNotAuthorized =>
+      outcome == SyncPushOutcome.rejected &&
+      reason == kSyncOwnerNotAuthorizedReason;
 
   /// Parses and strictly validates the server JSON response against [expected].
   ///

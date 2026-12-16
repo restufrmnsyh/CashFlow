@@ -52,10 +52,12 @@ BEGIN
 END
 $$;
 
+-- Keep private schema `cashflow_sync` owned by the database administrator
+-- (never owned by `cashflow_sync_writer`) so `cashflow_sync_writer` cannot
+-- create, drop, or alter private rollout-authorization objects.
 CREATE SCHEMA IF NOT EXISTS cashflow_sync;
-ALTER SCHEMA cashflow_sync OWNER TO cashflow_sync_writer;
-REVOKE ALL ON SCHEMA cashflow_sync FROM PUBLIC, anon, authenticated;
-GRANT USAGE ON SCHEMA cashflow_sync TO cashflow_sync_writer;
+REVOKE ALL ON SCHEMA cashflow_sync FROM PUBLIC, anon, authenticated, cashflow_sync_writer;
+GRANT USAGE, CREATE ON SCHEMA cashflow_sync TO cashflow_sync_writer;
 
 GRANT USAGE ON SCHEMA public TO cashflow_sync_writer;
 
@@ -105,6 +107,113 @@ $$;
 
 ALTER FUNCTION cashflow_sync.current_auth_uid() OWNER TO cashflow_sync_writer;
 REVOKE ALL ON FUNCTION cashflow_sync.current_auth_uid() FROM PUBLIC, anon, authenticated;
+
+-- ============================================================================
+-- 1b. Server-Side Rollout Authorization Allowlist (Deny-by-Default)
+-- ============================================================================
+-- Owned by the database administrator (never `cashflow_sync_writer`, `anon`,
+-- or `authenticated`). Default state is EMPTY with ZERO hardcoded owner UUIDs.
+-- `cashflow_sync_writer` receives ONLY column-scoped SELECT (user_id, revoked_at)
+-- under FORCE ROW LEVEL SECURITY so it can verify the caller's own row and can
+-- NEVER insert, update, delete, or read other owners' authorization records.
+CREATE TABLE IF NOT EXISTS cashflow_sync.sync_authorized_owners (
+  user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE RESTRICT,
+  authorized_at timestamptz(3) NOT NULL DEFAULT pg_catalog.date_trunc('milliseconds', pg_catalog.clock_timestamp()),
+  revoked_at timestamptz(3) NULL,
+  note text NOT NULL DEFAULT '',
+  CONSTRAINT chk_sync_authorized_owners_note_len
+    CHECK (pg_catalog.char_length(note) <= 200),
+  CONSTRAINT chk_sync_authorized_owners_revoked_order
+    CHECK (revoked_at IS NULL OR revoked_at >= authorized_at)
+);
+
+ALTER TABLE cashflow_sync.sync_authorized_owners ENABLE ROW LEVEL SECURITY;
+ALTER TABLE cashflow_sync.sync_authorized_owners FORCE ROW LEVEL SECURITY;
+
+REVOKE ALL PRIVILEGES ON TABLE cashflow_sync.sync_authorized_owners
+  FROM PUBLIC, anon, authenticated, cashflow_sync_writer;
+GRANT SELECT (user_id, revoked_at) ON TABLE cashflow_sync.sync_authorized_owners
+  TO cashflow_sync_writer;
+
+CREATE POLICY sync_authorized_owners_writer_select
+  ON cashflow_sync.sync_authorized_owners
+  FOR SELECT TO cashflow_sync_writer
+  USING (
+    (SELECT cashflow_sync.current_auth_uid()) IS NOT NULL
+    AND user_id = (SELECT cashflow_sync.current_auth_uid())
+  );
+
+-- Admin-only (SECURITY INVOKER) helpers to grant/re-grant and revoke owner
+-- authorization cleanly without exposing any modification path to anon,
+-- authenticated, or cashflow_sync_writer.
+CREATE OR REPLACE FUNCTION cashflow_sync.authorize_sync_owner(
+  p_user_id uuid,
+  p_note text DEFAULT ''
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = pg_catalog, cashflow_sync
+AS $$
+DECLARE
+  v_now timestamptz(3) := pg_catalog.date_trunc('milliseconds', pg_catalog.clock_timestamp())::timestamptz(3);
+  v_note text := COALESCE(p_note, '');
+BEGIN
+  IF p_user_id IS NULL THEN
+    RAISE EXCEPTION 'p_user_id is required.' USING ERRCODE = '22004';
+  END IF;
+  IF pg_catalog.char_length(v_note) > 200 THEN
+    RAISE EXCEPTION 'p_note exceeds 200 characters.' USING ERRCODE = '22001';
+  END IF;
+  INSERT INTO cashflow_sync.sync_authorized_owners (
+    user_id,
+    authorized_at,
+    revoked_at,
+    note
+  )
+  VALUES (
+    p_user_id,
+    v_now,
+    NULL,
+    v_note
+  )
+  ON CONFLICT (user_id) DO UPDATE
+    SET authorized_at = v_now,
+        revoked_at = NULL,
+        note = EXCLUDED.note;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION cashflow_sync.authorize_sync_owner(uuid, text)
+  FROM PUBLIC, anon, authenticated, cashflow_sync_writer;
+
+CREATE OR REPLACE FUNCTION cashflow_sync.revoke_sync_owner(
+  p_user_id uuid,
+  p_note text DEFAULT NULL
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = pg_catalog, cashflow_sync
+AS $$
+DECLARE
+  v_now timestamptz(3) := pg_catalog.date_trunc('milliseconds', pg_catalog.clock_timestamp())::timestamptz(3);
+BEGIN
+  IF p_user_id IS NULL THEN
+    RAISE EXCEPTION 'p_user_id is required.' USING ERRCODE = '22004';
+  END IF;
+  IF p_note IS NOT NULL AND pg_catalog.char_length(p_note) > 200 THEN
+    RAISE EXCEPTION 'p_note exceeds 200 characters.' USING ERRCODE = '22001';
+  END IF;
+  UPDATE cashflow_sync.sync_authorized_owners
+     SET revoked_at = GREATEST(v_now, authorized_at),
+         note = COALESCE(p_note, note)
+   WHERE user_id = p_user_id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION cashflow_sync.revoke_sync_owner(uuid, text)
+  FROM PUBLIC, anon, authenticated, cashflow_sync_writer;
 
 -- Minimal per-table privileges for the internal sync writer role:
 -- - Domain root tables & sync_counters: SELECT, INSERT, UPDATE (never DELETE;
@@ -960,6 +1069,10 @@ $$;
 ALTER FUNCTION cashflow_sync.ephemeral_rejection(text, text, text, text, text) OWNER TO cashflow_sync_writer;
 REVOKE ALL ON FUNCTION cashflow_sync.ephemeral_rejection(text, text, text, text, text) FROM PUBLIC, anon, authenticated;
 
+-- Remove temporary CREATE privilege on private schema `cashflow_sync` now that
+-- helper function ownership transfer is complete.
+REVOKE CREATE ON SCHEMA cashflow_sync FROM cashflow_sync_writer;
+
 -- ============================================================================
 -- 5. Narrow Authenticated Push RPC: public.push_sync_operation(jsonb)
 -- ============================================================================
@@ -1046,6 +1159,7 @@ DECLARE
   v_new_version bigint;
   v_has_active_wallet boolean;
   v_is_referenced boolean;
+  v_owner_authorized boolean;
 BEGIN
   -- --------------------------------------------------------------------------
   -- Step 1: Strict Caller Authentication (verified JWT sub; never client input)
@@ -1084,6 +1198,58 @@ BEGIN
       RAISE EXCEPTION 'Owner identity mismatch.'
         USING ERRCODE = '42501';
     END IF;
+  END IF;
+  IF p_envelope ? 'payload'
+     AND pg_catalog.jsonb_typeof(p_envelope->'payload') = 'object'
+     AND (p_envelope->'payload') ? 'user_id' THEN
+    RAISE EXCEPTION 'Owner field must not be supplied in payload.'
+      USING ERRCODE = '42501';
+  END IF;
+
+  -- --------------------------------------------------------------------------
+  -- Step 1b: Server-Side Rollout Authorization (Deny-by-Default)
+  -- --------------------------------------------------------------------------
+  -- Runs BEFORE counter provisioning, owner locking, receipt lookup/creation,
+  -- domain mutations, or journal writes. Revocation immediately blocks both
+  -- new pushes and retries / idempotent replays.
+  SELECT EXISTS (
+    SELECT 1
+      FROM cashflow_sync.sync_authorized_owners a
+     WHERE a.user_id = v_uid
+       AND a.revoked_at IS NULL
+  ) INTO v_owner_authorized;
+
+  IF NOT v_owner_authorized THEN
+    RETURN cashflow_sync.ephemeral_rejection(
+      'sync_owner_not_authorized',
+      CASE
+        WHEN pg_catalog.jsonb_typeof(p_envelope->'operation_id') = 'string'
+             AND cashflow_sync.is_canonical_uuid(p_envelope->>'operation_id')
+        THEN p_envelope->>'operation_id'
+        ELSE NULL
+      END,
+      CASE
+        WHEN pg_catalog.jsonb_typeof(p_envelope->'entity_type') = 'string'
+             AND (p_envelope->>'entity_type') IN (
+               'profiles', 'wallets', 'categories', 'transactions',
+               'transfers', 'budgets', 'safe_to_spend_configs'
+             )
+        THEN p_envelope->>'entity_type'
+        ELSE NULL
+      END,
+      CASE
+        WHEN pg_catalog.jsonb_typeof(p_envelope->'entity_id') = 'string'
+             AND cashflow_sync.is_canonical_uuid(p_envelope->>'entity_id')
+        THEN p_envelope->>'entity_id'
+        ELSE NULL
+      END,
+      CASE
+        WHEN pg_catalog.jsonb_typeof(p_envelope->'payload_hash') = 'string'
+             AND (p_envelope->>'payload_hash') ~ '^[0-9a-f]{64}$'
+        THEN p_envelope->>'payload_hash'
+        ELSE NULL
+      END
+    );
   END IF;
 
   -- Envelope allowlist check (reject unexpected top-level fields).

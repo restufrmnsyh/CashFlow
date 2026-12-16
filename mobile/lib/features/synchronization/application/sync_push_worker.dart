@@ -65,6 +65,11 @@ enum SyncPushPassStatus {
   /// Paused because authentication expired or was revoked; outbox preserved.
   pausedAuthRequired,
 
+  /// Paused because the authenticated owner is not authorized in the server's
+  /// rollout allowlist (`sync_owner_not_authorized`). Local ledger and sealed
+  /// outbox remain intact and recoverable after administrator authorization.
+  pausedServerUnauthorized,
+
   /// Paused because of transient network/timeout/rate-limit failure; retry
   /// scheduled with persisted backoff.
   pausedRetriableError,
@@ -431,6 +436,21 @@ final class SyncPushWorker {
             );
             conflictCount++;
           case SyncPushOutcome.rejected:
+            if (receipt.isServerOwnerNotAuthorized) {
+              await store.releaseLeaseToReady(
+                claimed: claimed,
+                errorCode: kSyncOwnerNotAuthorizedReason,
+              );
+              return SyncPushPassReport(
+                status: SyncPushPassStatus.pausedServerUnauthorized,
+                acceptedCount: acceptedCount,
+                conflictCount: conflictCount,
+                rejectedCount: rejectedCount,
+                retriableErrorCount: retriableErrorCount,
+                recoveredLeaseCount: recoveredLeaseCount,
+                lastErrorMessage: 'Akun ini belum diotorisasi di server untuk unggah sinkronisasi M6A. Data lokal dan antrean tetap aman di perangkat; hubungi administrator untuk otorisasi lalu unggah ulang secara manual.',
+              );
+            }
             await store.recordRejectedReceipt(
               claimed: claimed,
               receipt: receipt,
@@ -664,6 +684,10 @@ enum SyncUiStatus {
 
   /// Auth session expired/revoked during push; reauthenticate to continue.
   authRequired,
+
+  /// Server rollout allowlist denied push (`sync_owner_not_authorized`).
+  /// Local ledger and outbox remain intact and recoverable after admin grant.
+  serverUnauthorized,
 
   /// All local outbox operations were acknowledged by server, while full
   /// two-way sync / cloud replay (M6B) is not yet available.
@@ -1048,6 +1072,11 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
     }
     if (lastReport?.status == SyncPushPassStatus.pausedAuthRequired) {
       return SyncUiStatus.authRequired;
+    }
+    if (lastReport?.status == SyncPushPassStatus.pausedServerUnauthorized ||
+        (summary.hasServerAuthorizationDenial &&
+            summary.totalPendingCount > 0)) {
+      return SyncUiStatus.serverUnauthorized;
     }
     if (summary.openConflictCount > 0 || summary.conflictCount > 0) {
       return SyncUiStatus.conflict;

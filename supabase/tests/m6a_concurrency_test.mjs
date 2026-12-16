@@ -136,6 +136,10 @@ async function createConfirmedUser(tag) {
     body: { email, password },
   });
   assert.equal(signIn.status, 200);
+  // Privileged local fixture: deny-by-default allowlist requires admin authorization.
+  await runPsql(
+    `SELECT cashflow_sync.authorize_sync_owner('${created.body.id}', 'concurrency-test-${tag}');`,
+  );
   return { id: created.body.id, jwt: signIn.body.access_token };
 }
 
@@ -727,6 +731,15 @@ async function main() {
           type: 'bank',
         },
       });
+      const pushSql = `SET ROLE authenticated;
+         SELECT set_config('request.jwt.claims', '{"sub":"${uid}","role":"authenticated"}', false);
+         SELECT (public.push_sync_operation('${JSON.stringify(updateEnv).replace(/'/g, "''")}'::jsonb))->>'reason';`;
+      const denied = await runPsql(pushSql, { database: scratchDb });
+      assert.equal(denied.split('\n').pop(), 'sync_owner_not_authorized');
+      await runPsql(
+        `SELECT cashflow_sync.authorize_sync_owner('${uid}', 'upgrade-test');`,
+        { database: scratchDb },
+      );
       const out = await runPsql(
         `SET ROLE authenticated;
          SELECT set_config('request.jwt.claims', '{"sub":"${uid}","role":"authenticated"}', false);

@@ -117,6 +117,27 @@ Future<List<Map<String, dynamic>>> _restSelect({
   }
 }
 
+/// Privileged DB-administrator fixture against the disposable local stack only.
+/// Mirrors the documented admin authorize/revoke procedure.
+void _adminSql(String sql) {
+  final result = Process.runSync('docker', <String>[
+    'exec',
+    '-i',
+    'supabase_db_cashflow',
+    'psql',
+    '-U',
+    'postgres',
+    '-v',
+    'ON_ERROR_STOP=1',
+    '-At',
+    '-c',
+    sql,
+  ]);
+  if (result.exitCode != 0) {
+    throw StateError('Local admin SQL fixture failed: ${result.stderr}');
+  }
+}
+
 void main() {
   test(
     'Real end-to-end M6A push sync: 13-op M5C financial fixture -> PostgreSQL 17 verification -> lost-ack replay -> Owner B isolation',
@@ -394,6 +415,26 @@ void main() {
       final db = container.read(requiredOwnerDatabaseProvider);
       final initialSummary = await OutboxStore(db).readSummary();
       expect(initialSummary.totalPendingCount, 13);
+
+      // 2b. Deny-by-default server allowlist: unauthorized owner keeps all 13
+      // local operations, with an honest pause and no retry/rejection.
+      final deniedReport = await container
+          .read(syncCenterControllerProvider.notifier)
+          .pushNow();
+      expect(deniedReport.status, SyncPushPassStatus.pausedServerUnauthorized);
+      final deniedSummary = await OutboxStore(db).readSummary();
+      expect(deniedSummary.totalPendingCount, 13);
+      expect(deniedSummary.hasServerAuthorizationDenial, isTrue);
+      expect(deniedSummary.acknowledgedCount, 0);
+      expect(
+        container.read(syncCenterControllerProvider).uiStatus,
+        SyncUiStatus.serverUnauthorized,
+      );
+
+      // Privileged local fixture authorizes the disposable owner.
+      _adminSql(
+        "SELECT cashflow_sync.authorize_sync_owner('${ownerA.userId}', 'flutter-live-e2e');",
+      );
 
       // 3. Execute explicit foreground manual push via SyncCenterController!
       final pushReport = await container

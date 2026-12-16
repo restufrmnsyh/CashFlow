@@ -6,7 +6,7 @@
 
 BEGIN;
 
-SELECT plan(70);
+SELECT plan(94);
 
 -- ============================================================================
 -- 1. Least-Privilege Definer Role, Private Schema & Function Grants Posture
@@ -110,6 +110,111 @@ SELECT is(
   has_table_privilege('cashflow_sync_writer', 'public.transactions', 'DELETE'),
   false,
   'cashflow_sync_writer has no physical DELETE privilege on public.transactions'
+);
+
+-- Server-side rollout authorization allowlist posture (deny-by-default)
+SELECT is(
+  (SELECT count(*)::integer FROM cashflow_sync.sync_authorized_owners),
+  0,
+  'cashflow_sync.sync_authorized_owners is empty by default (no hardcoded UUIDs)'
+);
+
+SELECT is(
+  (
+    SELECT count(*)::integer
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'cashflow_sync'
+      AND c.relname = 'sync_authorized_owners'
+      AND c.relrowsecurity = true
+      AND c.relforcerowsecurity = true
+  ),
+  1,
+  'cashflow_sync.sync_authorized_owners has RLS enabled and forced'
+);
+
+SELECT is(
+  (
+    SELECT pg_get_userbyid(nspowner) <> 'cashflow_sync_writer'
+    FROM pg_namespace
+    WHERE nspname = 'cashflow_sync'
+  ),
+  true,
+  'private schema cashflow_sync is owned by admin, never cashflow_sync_writer'
+);
+
+SELECT is(
+  has_schema_privilege('cashflow_sync_writer', 'cashflow_sync', 'CREATE'),
+  false,
+  'cashflow_sync_writer has no CREATE privilege on private schema cashflow_sync'
+);
+
+SELECT is(
+  has_table_privilege('anon', 'cashflow_sync.sync_authorized_owners', 'SELECT')
+  OR has_table_privilege('anon', 'cashflow_sync.sync_authorized_owners', 'INSERT')
+  OR has_table_privilege('anon', 'cashflow_sync.sync_authorized_owners', 'UPDATE')
+  OR has_table_privilege('anon', 'cashflow_sync.sync_authorized_owners', 'DELETE'),
+  false,
+  'anon has zero privileges on cashflow_sync.sync_authorized_owners'
+);
+
+SELECT is(
+  has_table_privilege('authenticated', 'cashflow_sync.sync_authorized_owners', 'SELECT')
+  OR has_table_privilege('authenticated', 'cashflow_sync.sync_authorized_owners', 'INSERT')
+  OR has_table_privilege('authenticated', 'cashflow_sync.sync_authorized_owners', 'UPDATE')
+  OR has_table_privilege('authenticated', 'cashflow_sync.sync_authorized_owners', 'DELETE'),
+  false,
+  'authenticated has zero privileges on cashflow_sync.sync_authorized_owners'
+);
+
+SELECT is(
+  has_table_privilege('cashflow_sync_writer', 'cashflow_sync.sync_authorized_owners', 'INSERT')
+  OR has_table_privilege('cashflow_sync_writer', 'cashflow_sync.sync_authorized_owners', 'UPDATE')
+  OR has_table_privilege('cashflow_sync_writer', 'cashflow_sync.sync_authorized_owners', 'DELETE'),
+  false,
+  'cashflow_sync_writer has zero write privileges on cashflow_sync.sync_authorized_owners'
+);
+
+SELECT is(
+  has_column_privilege('cashflow_sync_writer', 'cashflow_sync.sync_authorized_owners', 'user_id', 'SELECT')
+  AND has_column_privilege('cashflow_sync_writer', 'cashflow_sync.sync_authorized_owners', 'revoked_at', 'SELECT')
+  AND NOT has_column_privilege('cashflow_sync_writer', 'cashflow_sync.sync_authorized_owners', 'note', 'SELECT'),
+  true,
+  'cashflow_sync_writer has column-scoped SELECT ONLY on (user_id, revoked_at)'
+);
+
+SELECT is(
+  has_function_privilege('anon', 'cashflow_sync.authorize_sync_owner(uuid, text)', 'EXECUTE')
+  OR has_function_privilege('authenticated', 'cashflow_sync.authorize_sync_owner(uuid, text)', 'EXECUTE')
+  OR has_function_privilege('cashflow_sync_writer', 'cashflow_sync.authorize_sync_owner(uuid, text)', 'EXECUTE'),
+  false,
+  'anon, authenticated, and cashflow_sync_writer denied EXECUTE on authorize_sync_owner'
+);
+
+SELECT is(
+  has_function_privilege('anon', 'cashflow_sync.revoke_sync_owner(uuid, text)', 'EXECUTE')
+  OR has_function_privilege('authenticated', 'cashflow_sync.revoke_sync_owner(uuid, text)', 'EXECUTE')
+  OR has_function_privilege('cashflow_sync_writer', 'cashflow_sync.revoke_sync_owner(uuid, text)', 'EXECUTE'),
+  false,
+  'anon, authenticated, and cashflow_sync_writer denied EXECUTE on revoke_sync_owner'
+);
+
+DO $$
+BEGIN
+  SET LOCAL ROLE cashflow_sync_writer;
+  BEGIN
+    INSERT INTO cashflow_sync.sync_authorized_owners (user_id, note)
+    VALUES ('11111111-1111-4111-8111-111111111111', 'escalation');
+    PERFORM set_config('m6a.writer_insert', 'allowed', true);
+  EXCEPTION WHEN insufficient_privilege THEN
+    PERFORM set_config('m6a.writer_insert', 'denied', true);
+  END;
+  RESET ROLE;
+END $$;
+SELECT is(
+  current_setting('m6a.writer_insert'),
+  'denied',
+  'cashflow_sync_writer cannot self-authorize into sync_authorized_owners'
 );
 
 -- ============================================================================
@@ -530,7 +635,7 @@ SELECT set_config(
   true
 );
 
--- Forged owner_id rejected with 42501
+-- Forged owner_id rejected with 42501 even while allowlist is empty
 SELECT throws_ok(
   $$ SELECT public.push_sync_operation(
        (SELECT envelope FROM _m6a_hashes WHERE k = 'owner_b_cross_wallet_tx')
@@ -538,6 +643,50 @@ SELECT throws_ok(
   '42501',
   'Owner identity mismatch.',
   'Owner A cannot forge Owner B owner_id in envelope'
+);
+
+-- Empty allowlist denies authenticated Owner A with matching JWT & owner_id
+SELECT is(
+  (public.push_sync_operation((SELECT envelope FROM _m6a_hashes WHERE k = 'w1_create')))->>'reason',
+  'sync_owner_not_authorized',
+  'empty allowlist rejects authenticated Owner A with sync_owner_not_authorized'
+);
+
+SELECT is(
+  (SELECT count(*)::integer FROM public.sync_counters WHERE user_id = '11111111-1111-4111-8111-111111111111'),
+  0,
+  'unauthorized push creates zero sync_counters rows'
+);
+
+SELECT is(
+  (SELECT count(*)::integer FROM public.sync_operation_receipts WHERE user_id = '11111111-1111-4111-8111-111111111111'),
+  0,
+  'unauthorized push creates zero sync_operation_receipts rows'
+);
+
+SELECT is(
+  (SELECT count(*)::integer FROM public.sync_changes WHERE user_id = '11111111-1111-4111-8111-111111111111'),
+  0,
+  'unauthorized push creates zero sync_changes rows'
+);
+
+SELECT is(
+  (SELECT count(*)::integer FROM public.wallets WHERE user_id = '11111111-1111-4111-8111-111111111111'),
+  0,
+  'unauthorized push creates zero domain wallet rows'
+);
+
+-- Database administrator authorizes disposable local Owner A
+RESET ROLE;
+SELECT cashflow_sync.authorize_sync_owner(
+  '11111111-1111-4111-8111-111111111111',
+  'pgtap-disposable-owner-a'
+);
+SET LOCAL ROLE authenticated;
+SELECT set_config(
+  'request.jwt.claims',
+  '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated"}',
+  true
 );
 
 -- Unsupported protocol version rejected without mutating counters
@@ -819,6 +968,35 @@ SELECT set_config(
   true
 );
 
+-- Unauthorized Owner B (not in allowlist) denied even with matching own JWT & owner_id
+SELECT is(
+  (public.push_sync_operation((SELECT envelope FROM _m6a_hashes WHERE k = 'owner_b_profile_without_wallet')))->>'reason',
+  'sync_owner_not_authorized',
+  'unauthorized Owner B is rejected with sync_owner_not_authorized'
+);
+
+SELECT is(
+  (
+    (SELECT count(*)::integer FROM public.sync_counters WHERE user_id = '22222222-2222-4222-8222-222222222222')
+    + (SELECT count(*)::integer FROM public.sync_operation_receipts WHERE user_id = '22222222-2222-4222-8222-222222222222')
+  ),
+  0,
+  'unauthorized Owner B creates zero counters and zero receipts'
+);
+
+-- Authorize disposable Owner B to verify cross-owner FK & validation isolation
+RESET ROLE;
+SELECT cashflow_sync.authorize_sync_owner(
+  '22222222-2222-4222-8222-222222222222',
+  'pgtap-disposable-owner-b'
+);
+SET LOCAL ROLE authenticated;
+SELECT set_config(
+  'request.jwt.claims',
+  '{"sub":"22222222-2222-4222-8222-222222222222","role":"authenticated"}',
+  true
+);
+
 -- Owner B cannot reference Owner A wallet/category via RPC
 SELECT is(
   (public.push_sync_operation((SELECT envelope FROM _m6a_hashes WHERE k = 'owner_b_cross_wallet_tx')))->>'reason',
@@ -866,6 +1044,87 @@ SELECT throws_ok(
   '42501',
   NULL,
   'authenticated direct UPDATE on sync_counters remains denied in M6A'
+);
+
+-- Authenticated clients cannot read the allowlist
+SELECT throws_ok(
+  $$ SELECT count(*) FROM cashflow_sync.sync_authorized_owners $$,
+  '42501',
+  NULL,
+  'authenticated cannot read cashflow_sync.sync_authorized_owners'
+);
+
+-- Revocation: admin revokes Owner A; replay and new pushes are denied
+RESET ROLE;
+SELECT set_config(
+  'm6a.journal_before',
+  (SELECT count(*)::text FROM public.sync_changes WHERE user_id = '11111111-1111-4111-8111-111111111111'),
+  true
+);
+SELECT cashflow_sync.revoke_sync_owner('11111111-1111-4111-8111-111111111111', 'pgtap-revoke');
+SET LOCAL ROLE authenticated;
+SELECT set_config(
+  'request.jwt.claims',
+  '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated"}',
+  true
+);
+
+SELECT is(
+  (public.push_sync_operation((SELECT envelope FROM _m6a_hashes WHERE k = 'w1_create')))->>'reason',
+  'sync_owner_not_authorized',
+  'revoked Owner A idempotent replay is denied with sync_owner_not_authorized'
+);
+
+SELECT is(
+  (public.push_sync_operation((SELECT envelope FROM _m6a_hashes WHERE k = 'op_id_reused_diff_payload')))->>'reason',
+  'sync_owner_not_authorized',
+  'revoked Owner A new push is denied with sync_owner_not_authorized'
+);
+
+RESET ROLE;
+SELECT is(
+  (SELECT count(*)::text FROM public.sync_changes WHERE user_id = '11111111-1111-4111-8111-111111111111'),
+  current_setting('m6a.journal_before'),
+  'revoked pushes leave the sync journal unchanged'
+);
+
+-- Writer cannot revoke or authorize
+DO $$
+BEGIN
+  SET LOCAL ROLE cashflow_sync_writer;
+  BEGIN
+    PERFORM cashflow_sync.revoke_sync_owner('22222222-2222-4222-8222-222222222222', 'escalation');
+    PERFORM set_config('m6a.writer_revoke', 'allowed', true);
+  EXCEPTION WHEN insufficient_privilege THEN
+    PERFORM set_config('m6a.writer_revoke', 'denied', true);
+  END;
+  RESET ROLE;
+END $$;
+SELECT is(
+  current_setting('m6a.writer_revoke'),
+  'denied',
+  'cashflow_sync_writer cannot revoke owners'
+);
+
+-- Reauthorization restores replay with the identical receipt and no new seq
+SELECT cashflow_sync.authorize_sync_owner('11111111-1111-4111-8111-111111111111', 'pgtap-reauthorize');
+SET LOCAL ROLE authenticated;
+SELECT set_config(
+  'request.jwt.claims',
+  '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated"}',
+  true
+);
+
+SELECT is(
+  (public.push_sync_operation((SELECT envelope FROM _m6a_hashes WHERE k = 'w1_create')))->>'seq',
+  '1',
+  'reauthorized Owner A replay returns the original receipt seq 1'
+);
+
+SELECT set_config(
+  'request.jwt.claims',
+  '{"sub":"22222222-2222-4222-8222-222222222222","role":"authenticated"}',
+  true
 );
 
 -- Envelope byte-size cap (> 64 KiB) rejected before recursive canonical hashing
