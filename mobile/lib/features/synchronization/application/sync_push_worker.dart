@@ -1,0 +1,1073 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../app/build_mode.dart';
+import '../../../core/config/supabase_config.dart';
+import '../../../core/config/sync_push_policy.dart';
+import '../../../core/database/app_database.dart';
+import '../../../core/database/database_providers.dart';
+import '../../../core/database/owner_identity.dart';
+import '../../../core/sync/sync_protocol.dart';
+import '../../../core/utils/clock.dart';
+import '../../../core/utils/id_generator.dart';
+import '../../../shared/providers/repository_providers.dart';
+import '../../auth/application/auth_controllers.dart';
+import '../../auth/domain/auth_adapter.dart';
+import '../../auth/domain/auth_models.dart';
+import '../data/outbox_store.dart';
+import '../data/supabase_sync_push_transport.dart';
+
+/// Exponential backoff with full jitter matching `docs/SYNC_SPECIFICATION.md`:
+/// `random[0, min(300 seconds, 2 seconds * 2^attempt)]`.
+final class SyncBackoffCalculator {
+  static const Duration baseDelay = Duration(seconds: 2);
+  static const Duration maxDelay = Duration(seconds: 300);
+
+  SyncBackoffCalculator({double Function()? nextRandomDouble})
+    : _nextRandomDouble = nextRandomDouble ?? math.Random().nextDouble;
+
+  final double Function() _nextRandomDouble;
+
+  /// Computes the next retry delay in milliseconds.
+  ///
+  /// When [retryAfter] is supplied by the server (`Retry-After` header),
+  /// respects it (clamped safely to `[0, 300s]`).
+  Duration computeDelay({required int attempt, Duration? retryAfter}) {
+    if (retryAfter != null) {
+      if (retryAfter.isNegative) return Duration.zero;
+      if (retryAfter > maxDelay) return maxDelay;
+      return retryAfter;
+    }
+    final clampedAttempt = attempt < 0 ? 0 : (attempt > 8 ? 8 : attempt);
+    final capMs = math.min(
+      maxDelay.inMilliseconds,
+      baseDelay.inMilliseconds * (1 << clampedAttempt),
+    );
+    final raw = _nextRandomDouble();
+    final factor = raw.isNaN || raw < 0.0 ? 0.0 : (raw > 1.0 ? 1.0 : raw);
+    final jitteredMs = (capMs * factor).floor();
+    return Duration(milliseconds: jitteredMs);
+  }
+}
+
+/// Terminal or intermediate status of a single foreground manual push pass.
+enum SyncPushPassStatus {
+  /// All currently eligible operations were pushed and acknowledged.
+  completed,
+
+  /// Push pass processed eligible work; some operations remain blocked by
+  /// conflicts, rejections, dependency cycles, or future backoff timers.
+  completedWithBlockedWork,
+
+  /// Paused because authentication expired or was revoked; outbox preserved.
+  pausedAuthRequired,
+
+  /// Paused because of transient network/timeout/rate-limit failure; retry
+  /// scheduled with persisted backoff.
+  pausedRetriableError,
+
+  /// Paused fail-closed because of malformed/unsupported protocol response or
+  /// dependency cycle.
+  pausedProtocolError,
+
+  /// Cancelled cleanly because the owner logged out, switched accounts, or
+  /// disposed the worker.
+  cancelled,
+
+  /// Blocked by fail-closed rollout policy (e.g. production/release/disabled).
+  deniedByPolicy,
+}
+
+/// Detailed summary of one foreground manual push pass.
+@immutable
+final class SyncPushPassReport {
+  const SyncPushPassReport({
+    required this.status,
+    this.acceptedCount = 0,
+    this.conflictCount = 0,
+    this.rejectedCount = 0,
+    this.retriableErrorCount = 0,
+    this.recoveredLeaseCount = 0,
+    this.nextRetryAtMs,
+    this.lastErrorMessage,
+    this.blockReason,
+  });
+
+  final SyncPushPassStatus status;
+  final int acceptedCount;
+  final int conflictCount;
+  final int rejectedCount;
+  final int retriableErrorCount;
+  final int recoveredLeaseCount;
+  final int? nextRetryAtMs;
+  final String? lastErrorMessage;
+  final SyncPushBlockReason? blockReason;
+}
+
+/// Leaf lifecycle tracker allowing [AuthController] to cancel and await any
+/// active foreground push worker BEFORE closing the owner's SQLite handle on
+/// logout, session revocation, or account switching (zero circular Riverpod
+/// provider dependencies).
+final class ActiveSyncWorkerTracker {
+  final Set<SyncPushWorker> _activeWorkers = <SyncPushWorker>{};
+
+  void register(SyncPushWorker worker) {
+    _activeWorkers.add(worker);
+  }
+
+  void unregister(SyncPushWorker worker) {
+    _activeWorkers.remove(worker);
+  }
+
+  bool get hasActiveWorker => _activeWorkers.isNotEmpty;
+
+  /// Cancels every registered worker's in-flight transport socket and awaits
+  /// completion of all active runs before returning.
+  Future<void> cancelAndWaitActive() async {
+    final snapshot = List<SyncPushWorker>.of(_activeWorkers);
+    for (final worker in snapshot) {
+      await worker.cancelAndWait();
+    }
+  }
+}
+
+/// Leaf provider tracking active foreground push workers for deterministic
+/// session teardown.
+final activeSyncWorkerTrackerProvider = Provider<ActiveSyncWorkerTracker>(
+  (ref) => ActiveSyncWorkerTracker(),
+);
+
+/// Optional test/integration override for [SyncPushTransport].
+final syncPushTransportOverrideProvider = Provider<SyncPushTransport?>(
+  (ref) => null,
+);
+
+/// Optional test override for random jitter source (`[0.0, 1.0)`).
+final syncJitterRandomProvider = Provider<double Function()>(
+  (ref) => math.Random().nextDouble,
+);
+
+/// Optional test override for request timeout (default 30 seconds).
+final syncRequestTimeoutProvider = Provider<Duration>(
+  (ref) => SupabaseSyncPushTransport.defaultRequestTimeout,
+);
+
+/// Single owner-scoped serialized manual foreground push worker (M6A.5/M6A.6).
+///
+/// Guarantees:
+/// - Never starts automatically on startup, login, reconnect, or app resume.
+/// - Serializes all manual pushes per owner (at most one active pass at once).
+/// - Recovers abandoned `sending` leases before claiming new work.
+/// - Re-verifies `(owner, sessionGeneration)` and cancellation BEFORE every
+///   local SQLite write so stale responses after logout/account switch can
+///   never touch any local database.
+/// - Preserves durable outbox and ledger across network/auth/timeout errors.
+final class SyncPushWorker {
+  static const Duration defaultLeaseDuration = Duration(seconds: 45);
+
+  SyncPushWorker({
+    required this.owner,
+    required this.sessionGeneration,
+    required this.store,
+    required this.transport,
+    required this.clock,
+    required this.idGenerator,
+    required this.isSessionCurrent,
+    SyncBackoffCalculator? backoffCalculator,
+    this.tryRefreshSession,
+    this.leaseDuration = defaultLeaseDuration,
+    this.maxOperationsPerPass = 200,
+    this.onProgress,
+  }) : _backoff = backoffCalculator ?? SyncBackoffCalculator();
+
+  final OwnerIdentity owner;
+  final int sessionGeneration;
+  final OutboxStore store;
+  final SyncPushTransport transport;
+  final CashFlowClock clock;
+  final IdGenerator idGenerator;
+
+  /// Returns `true` iff this worker's `(owner, sessionGeneration)` is still
+  /// the active authenticated session and its database handle is still open.
+  final bool Function(OwnerIdentity owner, int sessionGeneration)
+  isSessionCurrent;
+
+  /// Optional controlled single-shot token refresh callback on 401/403.
+  final Future<bool> Function()? tryRefreshSession;
+
+  final SyncBackoffCalculator _backoff;
+  final Duration leaseDuration;
+  final int maxOperationsPerPass;
+  final void Function(OutboxQueueSummary summary)? onProgress;
+
+  Future<SyncPushPassReport>? _inFlightPass;
+  SyncCancelToken? _activeCancelToken;
+  bool _disposed = false;
+
+  bool get isRunning => _inFlightPass != null;
+  bool get isDisposed => _disposed;
+
+  bool _stillValid(SyncCancelToken token) =>
+      !_disposed &&
+      !token.isCancelled &&
+      !store.db.isClosed &&
+      isSessionCurrent(owner, sessionGeneration);
+
+  /// Cancels any active HTTP transport socket immediately and awaits clean
+  /// exit of the in-flight pass so no SQLite write can race with DB closure.
+  Future<void> cancelAndWait() async {
+    _disposed = true;
+    _activeCancelToken?.cancel();
+    final active = _inFlightPass;
+    if (active != null) {
+      try {
+        await active;
+      } on Object {
+        // Cancellation path must always resolve cleanly.
+      }
+    }
+  }
+
+  /// Runs one serialized foreground manual push pass.
+  ///
+  /// If a pass is already running, awaits and returns that in-flight pass
+  /// rather than starting a concurrent duplicate worker.
+  Future<SyncPushPassReport> runManualPushPass({
+    bool scheduleImmediateRetry = false,
+  }) {
+    if (_disposed) {
+      return Future<SyncPushPassReport>.value(
+        const SyncPushPassReport(status: SyncPushPassStatus.cancelled),
+      );
+    }
+    final existing = _inFlightPass;
+    if (existing != null) {
+      return existing;
+    }
+
+    final token = SyncCancelToken();
+    _activeCancelToken = token;
+    final passFuture = _executePass(
+      token: token,
+      scheduleImmediateRetry: scheduleImmediateRetry,
+    );
+    _inFlightPass = passFuture;
+    return passFuture.whenComplete(() {
+      if (identical(_inFlightPass, passFuture)) {
+        _inFlightPass = null;
+      }
+      if (identical(_activeCancelToken, token)) {
+        _activeCancelToken = null;
+      }
+    });
+  }
+
+  Future<SyncPushPassReport> _executePass({
+    required SyncCancelToken token,
+    required bool scheduleImmediateRetry,
+  }) async {
+    var acceptedCount = 0;
+    var conflictCount = 0;
+    var rejectedCount = 0;
+    var retriableErrorCount = 0;
+    var recoveredLeaseCount = 0;
+    var refreshedSessionOnce = false;
+    int? nextRetryAtMs;
+    String? lastErrorMessage;
+
+    if (!_stillValid(token)) {
+      return const SyncPushPassReport(status: SyncPushPassStatus.cancelled);
+    }
+
+    try {
+      recoveredLeaseCount = await store.recoverAbandonedLeases(
+        nowMs: clock.nowEpochMs(),
+        recoverAllInFlight: true,
+      );
+      if (scheduleImmediateRetry && _stillValid(token)) {
+        await store.scheduleImmediateManualRetry();
+      }
+    } on Object {
+      if (!_stillValid(token)) {
+        return const SyncPushPassReport(status: SyncPushPassStatus.cancelled);
+      }
+      return const SyncPushPassReport(
+        status: SyncPushPassStatus.pausedProtocolError,
+        lastErrorMessage:
+            'Gagal menyiapkan antrean outbox lokal sebelum mengunggah.',
+      );
+    }
+
+    for (var step = 0; step < maxOperationsPerPass; step++) {
+      if (!_stillValid(token)) {
+        return SyncPushPassReport(
+          status: SyncPushPassStatus.cancelled,
+          acceptedCount: acceptedCount,
+          conflictCount: conflictCount,
+          rejectedCount: rejectedCount,
+          retriableErrorCount: retriableErrorCount,
+          recoveredLeaseCount: recoveredLeaseCount,
+        );
+      }
+
+      final OutboxClaimResult claimResult;
+      try {
+        claimResult = await store.claimNextEligibleOperation(
+          nowMs: clock.nowEpochMs(),
+          leaseDuration: leaseDuration,
+        );
+      } on SyncProtocolFailure catch (error) {
+        return SyncPushPassReport(
+          status: SyncPushPassStatus.pausedProtocolError,
+          acceptedCount: acceptedCount,
+          conflictCount: conflictCount,
+          rejectedCount: rejectedCount,
+          retriableErrorCount: retriableErrorCount,
+          recoveredLeaseCount: recoveredLeaseCount,
+          lastErrorMessage: error.message,
+        );
+      } on Object {
+        if (!_stillValid(token)) {
+          return SyncPushPassReport(
+            status: SyncPushPassStatus.cancelled,
+            acceptedCount: acceptedCount,
+            conflictCount: conflictCount,
+            rejectedCount: rejectedCount,
+            retriableErrorCount: retriableErrorCount,
+            recoveredLeaseCount: recoveredLeaseCount,
+          );
+        }
+        return SyncPushPassReport(
+          status: SyncPushPassStatus.pausedProtocolError,
+          acceptedCount: acceptedCount,
+          conflictCount: conflictCount,
+          rejectedCount: rejectedCount,
+          retriableErrorCount: retriableErrorCount,
+          recoveredLeaseCount: recoveredLeaseCount,
+          lastErrorMessage: 'Gagal mengklaim operasi outbox lokal.',
+        );
+      }
+
+      if (claimResult is OutboxNoEligibleOperation) {
+        if (claimResult.hasDependencyCycle) {
+          return SyncPushPassReport(
+            status: SyncPushPassStatus.pausedProtocolError,
+            acceptedCount: acceptedCount,
+            conflictCount: conflictCount,
+            rejectedCount: rejectedCount,
+            retriableErrorCount: retriableErrorCount,
+            recoveredLeaseCount: recoveredLeaseCount,
+            nextRetryAtMs: claimResult.nextRetryAtMs,
+            lastErrorMessage: 'Siklus dependensi outbox terdeteksi; unggah dihentikan secara aman.',
+          );
+        }
+        final hasBlocked =
+            claimResult.hasBlockedWork ||
+            claimResult.nextRetryAtMs != null ||
+            conflictCount > 0 ||
+            rejectedCount > 0;
+        return SyncPushPassReport(
+          status: hasBlocked
+              ? SyncPushPassStatus.completedWithBlockedWork
+              : SyncPushPassStatus.completed,
+          acceptedCount: acceptedCount,
+          conflictCount: conflictCount,
+          rejectedCount: rejectedCount,
+          retriableErrorCount: retriableErrorCount,
+          recoveredLeaseCount: recoveredLeaseCount,
+          nextRetryAtMs: claimResult.nextRetryAtMs,
+          lastErrorMessage: lastErrorMessage,
+        );
+      }
+
+      final claimed = (claimResult as OutboxClaimed).operation;
+      if (!_stillValid(token)) {
+        return SyncPushPassReport(
+          status: SyncPushPassStatus.cancelled,
+          acceptedCount: acceptedCount,
+          conflictCount: conflictCount,
+          rejectedCount: rejectedCount,
+          retriableErrorCount: retriableErrorCount,
+          recoveredLeaseCount: recoveredLeaseCount,
+        );
+      }
+
+      try {
+        final receipt = await transport.pushOperation(
+          envelope: claimed.envelope,
+          cancelToken: token,
+        );
+
+        // Critical stale-response fence: verify session & DB before writing.
+        if (!_stillValid(token)) {
+          return SyncPushPassReport(
+            status: SyncPushPassStatus.cancelled,
+            acceptedCount: acceptedCount,
+            conflictCount: conflictCount,
+            rejectedCount: rejectedCount,
+            retriableErrorCount: retriableErrorCount,
+            recoveredLeaseCount: recoveredLeaseCount,
+          );
+        }
+
+        final nowMs = clock.nowEpochMs();
+        switch (receipt.outcome) {
+          case SyncPushOutcome.accepted:
+            await store.recordAcceptedReceipt(
+              claimed: claimed,
+              receipt: receipt,
+              nowMs: nowMs,
+            );
+            acceptedCount++;
+          case SyncPushOutcome.conflict:
+            await store.recordConflictReceipt(
+              claimed: claimed,
+              receipt: receipt,
+              nowMs: nowMs,
+              conflictId: idGenerator.newUuid(),
+            );
+            conflictCount++;
+          case SyncPushOutcome.rejected:
+            await store.recordRejectedReceipt(
+              claimed: claimed,
+              receipt: receipt,
+              nowMs: nowMs,
+            );
+            rejectedCount++;
+        }
+
+        if (onProgress != null && _stillValid(token)) {
+          try {
+            onProgress!(await store.readSummary());
+          } on Object {
+            // Non-fatal UI progress notification error.
+          }
+        }
+      } on SyncCancelledException {
+        if (!store.db.isClosed && isSessionCurrent(owner, sessionGeneration)) {
+          try {
+            await store.releaseLeaseToReady(
+              claimed: claimed,
+              errorCode: 'cancelled',
+            );
+          } on Object {
+            // DB may already be closing during logout.
+          }
+        }
+        return SyncPushPassReport(
+          status: SyncPushPassStatus.cancelled,
+          acceptedCount: acceptedCount,
+          conflictCount: conflictCount,
+          rejectedCount: rejectedCount,
+          retriableErrorCount: retriableErrorCount,
+          recoveredLeaseCount: recoveredLeaseCount,
+        );
+      } on SyncAuthExpiredException catch (error) {
+        if (!_stillValid(token)) {
+          return SyncPushPassReport(
+            status: SyncPushPassStatus.cancelled,
+            acceptedCount: acceptedCount,
+            conflictCount: conflictCount,
+            rejectedCount: rejectedCount,
+            retriableErrorCount: retriableErrorCount,
+            recoveredLeaseCount: recoveredLeaseCount,
+          );
+        }
+        await store.releaseLeaseToReady(
+          claimed: claimed,
+          errorCode: error.code,
+        );
+        if (!refreshedSessionOnce && tryRefreshSession != null) {
+          refreshedSessionOnce = true;
+          final refreshed = await tryRefreshSession!();
+          if (refreshed && _stillValid(token)) {
+            continue;
+          }
+        }
+        return SyncPushPassReport(
+          status: SyncPushPassStatus.pausedAuthRequired,
+          acceptedCount: acceptedCount,
+          conflictCount: conflictCount,
+          rejectedCount: rejectedCount,
+          retriableErrorCount: retriableErrorCount,
+          recoveredLeaseCount: recoveredLeaseCount,
+          lastErrorMessage: error.message,
+        );
+      } on SyncRateLimitedException catch (error) {
+        if (!_stillValid(token)) {
+          return SyncPushPassReport(
+            status: SyncPushPassStatus.cancelled,
+            acceptedCount: acceptedCount,
+            conflictCount: conflictCount,
+            rejectedCount: rejectedCount,
+            retriableErrorCount: retriableErrorCount,
+            recoveredLeaseCount: recoveredLeaseCount,
+          );
+        }
+        final nowMs = clock.nowEpochMs();
+        final delay = _backoff.computeDelay(
+          attempt: claimed.attemptCount,
+          retryAfter: error.retryAfter,
+        );
+        await store.recordRetryableFailure(
+          claimed: claimed,
+          nowMs: nowMs,
+          backoffDelay: delay,
+          errorCode: error.code,
+        );
+        retriableErrorCount++;
+        nextRetryAtMs = nowMs + delay.inMilliseconds;
+        lastErrorMessage = error.message;
+        return SyncPushPassReport(
+          status: SyncPushPassStatus.pausedRetriableError,
+          acceptedCount: acceptedCount,
+          conflictCount: conflictCount,
+          rejectedCount: rejectedCount,
+          retriableErrorCount: retriableErrorCount,
+          recoveredLeaseCount: recoveredLeaseCount,
+          nextRetryAtMs: nextRetryAtMs,
+          lastErrorMessage: lastErrorMessage,
+        );
+      } on SyncTimeoutException catch (error) {
+        if (!_stillValid(token)) {
+          return SyncPushPassReport(
+            status: SyncPushPassStatus.cancelled,
+            acceptedCount: acceptedCount,
+            conflictCount: conflictCount,
+            rejectedCount: rejectedCount,
+            retriableErrorCount: retriableErrorCount,
+            recoveredLeaseCount: recoveredLeaseCount,
+          );
+        }
+        final nowMs = clock.nowEpochMs();
+        final delay = _backoff.computeDelay(attempt: claimed.attemptCount);
+        await store.recordRetryableFailure(
+          claimed: claimed,
+          nowMs: nowMs,
+          backoffDelay: delay,
+          errorCode: error.code,
+        );
+        retriableErrorCount++;
+        nextRetryAtMs = nowMs + delay.inMilliseconds;
+        lastErrorMessage = error.message;
+        return SyncPushPassReport(
+          status: SyncPushPassStatus.pausedRetriableError,
+          acceptedCount: acceptedCount,
+          conflictCount: conflictCount,
+          rejectedCount: rejectedCount,
+          retriableErrorCount: retriableErrorCount,
+          recoveredLeaseCount: recoveredLeaseCount,
+          nextRetryAtMs: nextRetryAtMs,
+          lastErrorMessage: lastErrorMessage,
+        );
+      } on SyncNetworkException catch (error) {
+        if (!_stillValid(token)) {
+          return SyncPushPassReport(
+            status: SyncPushPassStatus.cancelled,
+            acceptedCount: acceptedCount,
+            conflictCount: conflictCount,
+            rejectedCount: rejectedCount,
+            retriableErrorCount: retriableErrorCount,
+            recoveredLeaseCount: recoveredLeaseCount,
+          );
+        }
+        final nowMs = clock.nowEpochMs();
+        final delay = _backoff.computeDelay(attempt: claimed.attemptCount);
+        await store.recordRetryableFailure(
+          claimed: claimed,
+          nowMs: nowMs,
+          backoffDelay: delay,
+          errorCode: error.code,
+        );
+        retriableErrorCount++;
+        nextRetryAtMs = nowMs + delay.inMilliseconds;
+        lastErrorMessage = error.message;
+        return SyncPushPassReport(
+          status: SyncPushPassStatus.pausedRetriableError,
+          acceptedCount: acceptedCount,
+          conflictCount: conflictCount,
+          rejectedCount: rejectedCount,
+          retriableErrorCount: retriableErrorCount,
+          recoveredLeaseCount: recoveredLeaseCount,
+          nextRetryAtMs: nextRetryAtMs,
+          lastErrorMessage: lastErrorMessage,
+        );
+      } on SyncProtocolFailure catch (error) {
+        if (!_stillValid(token)) {
+          return SyncPushPassReport(
+            status: SyncPushPassStatus.cancelled,
+            acceptedCount: acceptedCount,
+            conflictCount: conflictCount,
+            rejectedCount: rejectedCount,
+            retriableErrorCount: retriableErrorCount,
+            recoveredLeaseCount: recoveredLeaseCount,
+          );
+        }
+        await store.releaseLeaseToReady(
+          claimed: claimed,
+          errorCode: error.code,
+        );
+        return SyncPushPassReport(
+          status: SyncPushPassStatus.pausedProtocolError,
+          acceptedCount: acceptedCount,
+          conflictCount: conflictCount,
+          rejectedCount: rejectedCount,
+          retriableErrorCount: retriableErrorCount,
+          recoveredLeaseCount: recoveredLeaseCount,
+          lastErrorMessage: error.message,
+        );
+      }
+    }
+
+    return SyncPushPassReport(
+      status: SyncPushPassStatus.completedWithBlockedWork,
+      acceptedCount: acceptedCount,
+      conflictCount: conflictCount,
+      rejectedCount: rejectedCount,
+      retriableErrorCount: retriableErrorCount,
+      recoveredLeaseCount: recoveredLeaseCount,
+      nextRetryAtMs: nextRetryAtMs,
+      lastErrorMessage: lastErrorMessage,
+    );
+  }
+}
+
+/// Honest M6A synchronization status derived strictly from persisted local
+/// state, rollout gate, and active push worker activity.
+///
+/// NEVER emits global `Tersinkron` while M6B initial cloud replay/pull is
+/// unimplemented (`cloudBootstrapInitialized == false`).
+enum SyncUiStatus {
+  /// Local-only mode (M6A push disabled by policy or debug preview).
+  localOnly,
+
+  /// Authenticated owner is offline; local ledger & outbox are safe on device.
+  offline,
+
+  /// Foreground manual push is currently in flight.
+  syncing,
+
+  /// Open durable conflicts require review (full resolution UI in M6C).
+  conflict,
+
+  /// Durable server validation rejections require data correction.
+  rejected,
+
+  /// Retriable failure occurred; explicit manual Retry is available.
+  retryAvailable,
+
+  /// Pending local operations are waiting for explicit manual push.
+  pendingUpload,
+
+  /// Auth session expired/revoked during push; reauthenticate to continue.
+  authRequired,
+
+  /// All local outbox operations were acknowledged by server, while full
+  /// two-way sync / cloud replay (M6B) is not yet available.
+  uploadedPendingFullSync,
+}
+
+@immutable
+final class SyncCenterState {
+  const SyncCenterState({
+    required this.uiStatus,
+    required this.summary,
+    required this.policyDecision,
+    required this.isPushing,
+    this.lastReport,
+    this.openConflicts = const <SyncConflict>[],
+    this.rejectedOperations = const <SyncOutboxData>[],
+  });
+
+  final SyncUiStatus uiStatus;
+  final OutboxQueueSummary summary;
+  final SyncPushAuthorizationDecision policyDecision;
+  final bool isPushing;
+  final SyncPushPassReport? lastReport;
+  final List<SyncConflict> openConflicts;
+  final List<SyncOutboxData> rejectedOperations;
+
+  bool get canManuallyPush => policyDecision.isAuthorized && !isPushing;
+}
+
+/// Owner-scoped reactive outbox summary stream provider.
+final outboxSummaryProvider = StreamProvider.autoDispose<OutboxQueueSummary>((
+  ref,
+) {
+  final db = ref.watch(ownerDatabaseProvider);
+  if (db == null) {
+    return Stream<OutboxQueueSummary>.value(const OutboxQueueSummary.empty());
+  }
+  return OutboxStore(db).watchSummary();
+});
+
+/// Active owner's fail-closed M6A manual push authorization decision.
+final syncPushAuthorizationProvider = Provider<SyncPushAuthorizationDecision>((
+  ref,
+) {
+  final buildMode = ref.watch(appBuildModeProvider);
+  final config = ref.watch(supabaseConfigProvider);
+  final auth = ref.watch(authControllerProvider);
+  final policy = ref.watch(syncPushPolicyProvider);
+  final transportOverride = ref.watch(syncPushTransportOverrideProvider);
+
+  return policy.evaluate(
+    buildMode: buildMode,
+    environment: config.environment,
+    owner: auth.activeOwner,
+    isDebugPreview: auth.isDebugPreview,
+    isOnlineAuthenticated: auth.status == AuthStatus.authenticated,
+    hasValidSupabaseConfig:
+        config is SupabaseConfigReady || transportOverride != null,
+  );
+});
+
+/// Dedicated Riverpod 3 lifecycle scope binding a [SyncPushWorker] strictly to
+/// `(owner, db, isOnlineAuthenticated)` — decoupled from reactive
+/// [outboxSummaryProvider] rebuilds so in-flight outbox status transitions
+/// never trigger `ref.onDispose` cancellation mid-push.
+final class _SyncPushWorkerScope {
+  _SyncPushWorkerScope({
+    required this.owner,
+    required this.db,
+    required this.generation,
+    required this.tracker,
+  });
+
+  final OwnerIdentity owner;
+  final AppDatabase db;
+  final int generation;
+  final ActiveSyncWorkerTracker tracker;
+
+  SyncPushWorker? worker;
+  Future<SyncPushPassReport>? inFlightPushNow;
+  bool isDisposed = false;
+
+  void attachWorker(SyncPushWorker created) {
+    final old = worker;
+    if (old != null && !identical(old, created)) {
+      tracker.unregister(old);
+      unawaited(old.cancelAndWait());
+    }
+    worker = created;
+    tracker.register(created);
+  }
+
+  void dispose() {
+    if (isDisposed) return;
+    isDisposed = true;
+    inFlightPushNow = null;
+    final active = worker;
+    worker = null;
+    if (active != null) {
+      tracker.unregister(active);
+      unawaited(active.cancelAndWait());
+    }
+  }
+}
+
+int _nextSyncWorkerScopeGeneration = 0;
+
+final _syncPushWorkerScopeProvider = Provider<_SyncPushWorkerScope?>((ref) {
+  final owner = ref.watch(activeOwnerIdentityProvider);
+  final db = ref.watch(ownerDatabaseProvider);
+  final isOnlineAuthenticated = ref.watch(
+    authControllerProvider.select((s) => s.status == AuthStatus.authenticated),
+  );
+  final tracker = ref.read(activeSyncWorkerTrackerProvider);
+
+  if (!isOnlineAuthenticated || owner == null || db == null || db.isClosed) {
+    return null;
+  }
+
+  final scope = _SyncPushWorkerScope(
+    owner: owner,
+    db: db,
+    generation: ++_nextSyncWorkerScopeGeneration,
+    tracker: tracker,
+  );
+  ref.onDispose(scope.dispose);
+  return scope;
+});
+
+/// Controller driving manual foreground M6A push and honest Sync Center UI.
+///
+/// Strictly manual: never triggers network calls in `build()`.
+final syncCenterControllerProvider =
+    NotifierProvider<SyncCenterController, SyncCenterState>(
+      SyncCenterController.new,
+    );
+
+final class SyncCenterController extends Notifier<SyncCenterState> {
+  _SyncPushWorkerScope? _boundScope;
+  bool _isPushing = false;
+  SyncPushPassReport? _lastReport;
+  List<SyncConflict> _openConflicts = const <SyncConflict>[];
+  List<SyncOutboxData> _rejectedOperations = const <SyncOutboxData>[];
+
+  @override
+  SyncCenterState build() {
+    final auth = ref.watch(authControllerProvider);
+    final scope = ref.watch(_syncPushWorkerScopeProvider);
+    final summary =
+        ref.watch(outboxSummaryProvider).asData?.value ??
+        const OutboxQueueSummary.empty();
+    final decision = ref.watch(syncPushAuthorizationProvider);
+
+    if (!identical(scope, _boundScope)) {
+      _boundScope = scope;
+      _isPushing = false;
+      _lastReport = null;
+      _openConflicts = const <SyncConflict>[];
+      _rejectedOperations = const <SyncOutboxData>[];
+    }
+
+    if (scope != null &&
+        !scope.db.isClosed &&
+        (summary.openConflictCount > 0 || summary.rejectedCount > 0)) {
+      unawaited(_refreshIssueDetails(scope));
+    }
+
+    return SyncCenterState(
+      uiStatus: _deriveUiStatus(
+        auth: auth,
+        summary: summary,
+        decision: decision,
+        isPushing: _isPushing,
+        lastReport: _lastReport,
+      ),
+      summary: summary,
+      policyDecision: decision,
+      isPushing: _isPushing,
+      lastReport: _lastReport,
+      openConflicts: _openConflicts,
+      rejectedOperations: _rejectedOperations,
+    );
+  }
+
+  Future<void> _refreshIssueDetails(_SyncPushWorkerScope scope) async {
+    if (scope.isDisposed || scope.db.isClosed) return;
+    try {
+      final store = OutboxStore(scope.db);
+      final conflicts = await store.listOpenConflicts();
+      final rejected = await store.listRejectedOperations();
+      if (scope.isDisposed || !identical(_boundScope, scope)) {
+        return;
+      }
+      _openConflicts = conflicts;
+      _rejectedOperations = rejected;
+      if (ref.mounted) {
+        state = SyncCenterState(
+          uiStatus: state.uiStatus,
+          summary: state.summary,
+          policyDecision: state.policyDecision,
+          isPushing: state.isPushing,
+          lastReport: state.lastReport,
+          openConflicts: _openConflicts,
+          rejectedOperations: _rejectedOperations,
+        );
+      }
+    } on Object {
+      // Ignore transient teardown reads.
+    }
+  }
+
+  /// Explicitly triggered foreground manual push pass.
+  ///
+  /// Serialized per active session scope so duplicate taps (even during async
+  /// transport resolution) never spawn concurrent workers.
+  Future<SyncPushPassReport> pushNow({bool scheduleImmediateRetry = false}) {
+    final decision = ref.read(syncPushAuthorizationProvider);
+    if (!decision.isAuthorized) {
+      final denied = SyncPushPassReport(
+        status: SyncPushPassStatus.deniedByPolicy,
+        blockReason: decision.blockReason,
+      );
+      _lastReport = denied;
+      _emitCurrent();
+      return Future<SyncPushPassReport>.value(denied);
+    }
+
+    final scope = ref.read(_syncPushWorkerScopeProvider);
+    if (scope == null || scope.isDisposed || scope.db.isClosed) {
+      return Future<SyncPushPassReport>.value(
+        const SyncPushPassReport(status: SyncPushPassStatus.pausedAuthRequired),
+      );
+    }
+
+    final existing = scope.inFlightPushNow;
+    if (existing != null) {
+      return existing;
+    }
+
+    final future = _runPushNow(
+      scope: scope,
+      scheduleImmediateRetry: scheduleImmediateRetry,
+    );
+    scope.inFlightPushNow = future;
+    return future.whenComplete(() {
+      if (identical(scope.inFlightPushNow, future)) {
+        scope.inFlightPushNow = null;
+      }
+    });
+  }
+
+  Future<SyncPushPassReport> _runPushNow({
+    required _SyncPushWorkerScope scope,
+    required bool scheduleImmediateRetry,
+  }) async {
+    final transport = await _resolveTransport();
+    if (transport == null) {
+      return const SyncPushPassReport(
+        status: SyncPushPassStatus.deniedByPolicy,
+        blockReason: SyncPushBlockReason.unconfiguredSupabase,
+      );
+    }
+
+    // Re-verify scope, DB handle, and auth status after awaiting transport
+    // resolution so logout/switch/re-login cannot launch stale work.
+    if (!ref.mounted ||
+        scope.isDisposed ||
+        !identical(ref.read(_syncPushWorkerScopeProvider), scope) ||
+        scope.db.isClosed) {
+      return const SyncPushPassReport(status: SyncPushPassStatus.cancelled);
+    }
+
+    final needsFreshWorker =
+        scope.worker == null ||
+        scope.worker!.isDisposed ||
+        scope.worker!.owner != scope.owner ||
+        !identical(scope.worker!.store.db, scope.db);
+    if (needsFreshWorker) {
+      final created = SyncPushWorker(
+        owner: scope.owner,
+        sessionGeneration: scope.generation,
+        store: OutboxStore(scope.db),
+        transport: transport,
+        clock: ref.read(cashFlowClockProvider),
+        idGenerator: ref.read(idGeneratorProvider),
+        backoffCalculator: SyncBackoffCalculator(
+          nextRandomDouble: ref.read(syncJitterRandomProvider),
+        ),
+        isSessionCurrent: (o, gen) =>
+            !scope.isDisposed &&
+            scope.generation == gen &&
+            scope.owner == o &&
+            !scope.db.isClosed &&
+            ref.mounted &&
+            identical(ref.read(_syncPushWorkerScopeProvider), scope),
+        tryRefreshSession: () async {
+          final result = await ref
+              .read(authControllerProvider.notifier)
+              .refreshSession();
+          return result is AuthRefreshSucceeded &&
+              !scope.isDisposed &&
+              ref.mounted &&
+              identical(ref.read(_syncPushWorkerScopeProvider), scope);
+        },
+      );
+      scope.attachWorker(created);
+    }
+
+    _isPushing = true;
+    _emitCurrent();
+    try {
+      final report = await scope.worker!.runManualPushPass(
+        scheduleImmediateRetry: scheduleImmediateRetry,
+      );
+      if (ref.mounted && !scope.isDisposed && identical(_boundScope, scope)) {
+        _lastReport = report;
+        if (!scope.db.isClosed) {
+          final store = OutboxStore(scope.db);
+          _openConflicts = await store.listOpenConflicts();
+          _rejectedOperations = await store.listRejectedOperations();
+        }
+      }
+      return report;
+    } finally {
+      if (ref.mounted && !scope.isDisposed && identical(_boundScope, scope)) {
+        _isPushing = false;
+        _emitCurrent();
+      }
+    }
+  }
+
+  Future<SyncPushTransport?> _resolveTransport() async {
+    final override = ref.read(syncPushTransportOverrideProvider);
+    if (override != null) return override;
+    final configRes = ref.read(supabaseConfigProvider);
+    if (configRes is! SupabaseConfigReady) return null;
+    final adapter = await ref.read(authAdapterProvider.future);
+    if (adapter is! SyncAccessTokenSource) return null;
+    final tokenSource = adapter as SyncAccessTokenSource;
+    return SupabaseSyncPushTransport(
+      config: configRes.config,
+      readAccessToken: tokenSource.readActiveAccessTokenForOwner,
+      requestTimeout: ref.read(syncRequestTimeoutProvider),
+    );
+  }
+
+  void _emitCurrent() {
+    if (!ref.mounted) return;
+    final auth = ref.read(authControllerProvider);
+    final summary =
+        ref.read(outboxSummaryProvider).asData?.value ?? state.summary;
+    final decision = ref.read(syncPushAuthorizationProvider);
+    state = SyncCenterState(
+      uiStatus: _deriveUiStatus(
+        auth: auth,
+        summary: summary,
+        decision: decision,
+        isPushing: _isPushing,
+        lastReport: _lastReport,
+      ),
+      summary: summary,
+      policyDecision: decision,
+      isPushing: _isPushing,
+      lastReport: _lastReport,
+      openConflicts: _openConflicts,
+      rejectedOperations: _rejectedOperations,
+    );
+  }
+
+  static SyncUiStatus _deriveUiStatus({
+    required AppAuthState auth,
+    required OutboxQueueSummary summary,
+    required SyncPushAuthorizationDecision decision,
+    required bool isPushing,
+    required SyncPushPassReport? lastReport,
+  }) {
+    if (isPushing || summary.sendingCount > 0) {
+      return SyncUiStatus.syncing;
+    }
+    if (auth.status == AuthStatus.offlineReturningOwner) {
+      return SyncUiStatus.offline;
+    }
+    if (lastReport?.status == SyncPushPassStatus.pausedAuthRequired) {
+      return SyncUiStatus.authRequired;
+    }
+    if (summary.openConflictCount > 0 || summary.conflictCount > 0) {
+      return SyncUiStatus.conflict;
+    }
+    if (summary.rejectedCount > 0) {
+      return SyncUiStatus.rejected;
+    }
+    if (!decision.isAuthorized) {
+      return SyncUiStatus.localOnly;
+    }
+    if (summary.retryCount > 0 ||
+        lastReport?.status == SyncPushPassStatus.pausedRetriableError) {
+      return SyncUiStatus.retryAvailable;
+    }
+    if (summary.totalPendingCount > 0) {
+      return SyncUiStatus.pendingUpload;
+    }
+    if (summary.acknowledgedCount > 0 || summary.lastPushAtMs != null) {
+      return SyncUiStatus.uploadedPendingFullSync;
+    }
+    return SyncUiStatus.localOnly;
+  }
+}

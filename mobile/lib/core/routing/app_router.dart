@@ -32,6 +32,7 @@ import '../../features/settings/presentation/account_screen.dart';
 import '../../features/settings/presentation/account_security_screen.dart';
 import '../../features/settings/presentation/change_password_screen.dart';
 import '../../features/settings/presentation/edit_profile_screen.dart';
+import '../../features/synchronization/presentation/sync_center_screen.dart';
 import '../../features/transactions/presentation/transaction_detail_screen.dart';
 import '../../features/transactions/presentation/transaction_form_screen.dart';
 import '../../features/transfers/application/transfer_controllers.dart';
@@ -309,11 +310,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/account/sync',
-        pageBuilder: (context, state) => cashFlowPage(
-          context,
-          state,
-          const DevelopmentDestination(title: 'Pusat sinkronisasi'),
-        ),
+        pageBuilder: (context, state) =>
+            cashFlowPage(context, state, const SyncCenterScreen()),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) =>

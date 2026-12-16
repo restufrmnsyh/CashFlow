@@ -9,6 +9,7 @@ import '../../../core/config/supabase_config.dart';
 import '../../../core/database/database_providers.dart';
 import '../../../core/database/owner_identity.dart';
 import '../../../shared/providers/repository_providers.dart';
+import '../../synchronization/application/sync_push_worker.dart';
 import '../data/secure_auth_storage.dart';
 import '../data/supabase_auth_adapter.dart';
 import '../domain/auth_adapter.dart';
@@ -1234,9 +1235,11 @@ final class AuthController extends Notifier<AppAuthState> {
     );
   }
 
-  /// Deterministically awaits closure of the active owner SQLite handle via
-  /// the leaf [activeDatabaseTrackerProvider] (zero circular dependencies).
+  /// Deterministically cancels any active foreground sync worker and awaits
+  /// closure of the active owner SQLite handle via leaf trackers (zero circular
+  /// dependencies).
   Future<void> _teardownActiveOwnerDatabase() async {
+    await ref.read(activeSyncWorkerTrackerProvider).cancelAndWaitActive();
     // Yield one microtask so Riverpod dependents detach before awaiting shared
     // SQLite close completion without introducing a Timer dependency.
     await Future<void>.microtask(() {});

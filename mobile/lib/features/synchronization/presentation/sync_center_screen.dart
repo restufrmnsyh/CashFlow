@@ -1,0 +1,438 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/config/sync_push_policy.dart';
+import '../../../core/theme/cashflow_colors.dart';
+import '../../../shared/widgets/cashflow_icon.dart';
+import '../../../shared/widgets/feedback.dart';
+import '../../../shared/widgets/screen_layout.dart';
+import '../../auth/application/auth_controllers.dart';
+import '../application/sync_push_worker.dart';
+
+/// Honest M6A Sync Center screen (`/account/sync`).
+///
+/// Clearly distinguishes:
+/// - Durable local storage on device (`Tersimpan di perangkat`),
+/// - Explicit manual M6A push status (when enabled on non-production builds),
+/// - Durable conflict/rejection visibility, and
+/// - Pending M6B initial cloud replay & incremental pull (NEVER displays
+///   global `Tersinkron` or an invented full-sync timestamp in M6A).
+class SyncCenterScreen extends ConsumerWidget {
+  const SyncCenterScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = CashFlowColors.of(context);
+    final syncState = ref.watch(syncCenterControllerProvider);
+    final auth = ref.watch(authControllerProvider);
+    final summary = syncState.summary;
+
+    final statusVisual = _resolveStatusPresentation(context, syncState);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Pusat sinkronisasi')),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+          children: [
+            Material(
+              color: c.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(color: c.border),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: statusVisual.badgeBg,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Center(
+                            child: CashFlowIcon(
+                              CashFlowGlyph.cloud,
+                              color: statusVisual.badgeInk,
+                              size: 20,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                statusVisual.title,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                statusVisual.subtitle,
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(color: c.mutedInk),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: c.canvas,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: c.border),
+                      ),
+                      child: Text(
+                        statusVisual.guidance,
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: c.ink),
+                      ),
+                    ),
+                    if (syncState.policyDecision.isAuthorized) ...[
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton(
+                          onPressed: syncState.canManuallyPush
+                              ? () => _handleManualPush(
+                                  context,
+                                  ref,
+                                  scheduleImmediateRetry:
+                                      summary.retryCount > 0,
+                                )
+                              : null,
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
+                          ),
+                          child: syncState.isPushing
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : Text(
+                                  summary.retryCount > 0
+                                      ? 'Coba unggah ulang'
+                                      : 'Unggah perubahan ke server',
+                                ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 24),
+            const SectionHeading(title: 'Ringkasan antrean lokal'),
+            const SizedBox(height: 12),
+            SurfaceGroup(
+              children: [
+                _MetricRow(
+                  label: 'Perubahan tertunda',
+                  value: '${summary.totalPendingCount}',
+                ),
+                _MetricRow(
+                  label: 'Siap diunggah / menunggu',
+                  value: '${summary.readyCount + summary.waitingCount}',
+                ),
+                _MetricRow(
+                  label: 'Menunggu coba ulang',
+                  value: '${summary.retryCount}',
+                ),
+                _MetricRow(
+                  label: 'Konflik terbuka',
+                  value: '${summary.openConflictCount}',
+                ),
+                _MetricRow(
+                  label: 'Ditolak validasi server',
+                  value: '${summary.rejectedCount}',
+                ),
+                _MetricRow(
+                  label: 'Terkonfirmasi server (unggah)',
+                  value: '${summary.acknowledgedCount}',
+                ),
+                _MetricRow(
+                  label: 'Sinkronisasi penuh (pull M6B)',
+                  value: summary.cloudBootstrapInitialized
+                      ? 'Aktif'
+                      : 'Belum tersedia',
+                  divider: false,
+                ),
+              ],
+            ),
+            if (syncState.openConflicts.isNotEmpty) ...[
+              const SizedBox(height: 24),
+              const SectionHeading(title: 'Konflik terdeteksi'),
+              const SizedBox(height: 12),
+              SurfaceGroup(
+                children: [
+                  for (var i = 0; i < syncState.openConflicts.length; i++)
+                    _IssueRow(
+                      title:
+                          '${syncState.openConflicts[i].entityType} (${syncState.openConflicts[i].reason})',
+                      subtitle:
+                          'Versi dasar ${syncState.openConflicts[i].baseVersion} vs server ${syncState.openConflicts[i].serverVersion}. Penyelesaian konflik penuh tersedia pada tahap M6C.',
+                      divider: i < syncState.openConflicts.length - 1,
+                    ),
+                ],
+              ),
+            ],
+            if (syncState.rejectedOperations.isNotEmpty) ...[
+              const SizedBox(height: 24),
+              const SectionHeading(title: 'Operasi ditolak server'),
+              const SizedBox(height: 12),
+              SurfaceGroup(
+                children: [
+                  for (var i = 0; i < syncState.rejectedOperations.length; i++)
+                    _IssueRow(
+                      title:
+                          '${syncState.rejectedOperations[i].entityType} (${syncState.rejectedOperations[i].action})',
+                      subtitle:
+                          'Kode: ${syncState.rejectedOperations[i].lastErrorCode ?? 'validation_rejected'}. Data lokal tetap aman di perangkat.',
+                      divider: i < syncState.rejectedOperations.length - 1,
+                    ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 24),
+            if (!auth.isDebugPreview)
+              Text(
+                'Catatan: CashFlow belum menampilkan status "Tersinkron" penuh sebelum sinkronisasi dua arah dan pemulihan awal cloud (M6B) selesai diverifikasi.',
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: c.mutedInk),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _handleManualPush(
+    BuildContext context,
+    WidgetRef ref, {
+    required bool scheduleImmediateRetry,
+  }) async {
+    final report = await ref
+        .read(syncCenterControllerProvider.notifier)
+        .pushNow(scheduleImmediateRetry: scheduleImmediateRetry);
+    if (!context.mounted) return;
+    final message = switch (report.status) {
+      SyncPushPassStatus.completed =>
+        report.acceptedCount > 0
+            ? '${report.acceptedCount} perubahan berhasil diunggah ke server (sinkronisasi penuh M6B belum aktif).'
+            : 'Tidak ada perubahan tertunda untuk diunggah.',
+      SyncPushPassStatus.completedWithBlockedWork =>
+        '${report.acceptedCount} perubahan diunggah; sebagian operasi masih tertahan oleh konflik, penolakan, atau jadwal coba ulang.',
+      SyncPushPassStatus.pausedAuthRequired =>
+        report.lastErrorMessage ??
+            'Sesi kedaluwarsa. Masuk ulang untuk melanjutkan unggah.',
+      SyncPushPassStatus.pausedRetriableError =>
+        report.lastErrorMessage ??
+            'Unggah gagal sementara. Perubahan tetap tersimpan di perangkat.',
+      SyncPushPassStatus.pausedProtocolError =>
+        report.lastErrorMessage ??
+            'Respons server tidak dikenali. Unggah dihentikan secara aman.',
+      SyncPushPassStatus.cancelled =>
+        'Unggah dibatalkan karena perubahan sesi.',
+      SyncPushPassStatus.deniedByPolicy =>
+        'Unggah cloud belum diaktifkan pada build ini.',
+    };
+    showCashFlowFeedback(context, message);
+  }
+
+  _SyncStatusPresentation _resolveStatusPresentation(
+    BuildContext context,
+    SyncCenterState syncState,
+  ) {
+    final c = CashFlowColors.of(context);
+    final pending = syncState.summary.totalPendingCount;
+    switch (syncState.uiStatus) {
+      case SyncUiStatus.syncing:
+        return _SyncStatusPresentation(
+          title: 'Sedang mengunggah…',
+          subtitle: 'Mengirim operasi tertunda satu per satu secara aman',
+          guidance: 'Jangan menutup aplikasi saat unggah berlangsung. Data lokal tetap menjadi sumber tampilan utama.',
+          badgeBg: c.brandTint,
+          badgeInk: c.brand,
+        );
+      case SyncUiStatus.offline:
+        return _SyncStatusPresentation(
+          title: 'Luring — tersimpan di perangkat',
+          subtitle: '$pending perubahan tertunda di perangkat',
+          guidance: 'Anda tetap dapat mencatat transaksi secara lokal. Sambungkan internet dan masuk ulang daring saat sinkronisasi tersedia.',
+          badgeBg: c.warningTint,
+          badgeInk: c.warningInk,
+        );
+      case SyncUiStatus.conflict:
+        return _SyncStatusPresentation(
+          title: 'Konflik terdeteksi',
+          subtitle:
+              '${syncState.summary.openConflictCount} konflik menunggu tinjauan',
+          guidance: 'CashFlow tidak pernah menimpa catatan keuangan yang berkonflik secara diam-diam. Operasi independen tetap dapat diproses.',
+          badgeBg: c.expenseTint,
+          badgeInk: c.negativeInk,
+        );
+      case SyncUiStatus.rejected:
+        return _SyncStatusPresentation(
+          title: 'Perlu perbaikan data',
+          subtitle:
+              '${syncState.summary.rejectedCount} operasi ditolak validasi server',
+          guidance: 'Operasi yang ditolak tidak diulang terus-menerus. Periksa daftar di bawah; catatan lokal tetap tersimpan.',
+          badgeBg: c.expenseTint,
+          badgeInk: c.negativeInk,
+        );
+      case SyncUiStatus.authRequired:
+        return _SyncStatusPresentation(
+          title: 'Sesi perlu diperbarui',
+          subtitle: 'Unggah dijeda tanpa menghapus antrean lokal',
+          guidance: 'Sesi autentikasi kedaluwarsa atau dicabut. Masuk kembali dengan akun yang sama untuk melanjutkan unggah.',
+          badgeBg: c.warningTint,
+          badgeInk: c.warningInk,
+        );
+      case SyncUiStatus.retryAvailable:
+        return _SyncStatusPresentation(
+          title: 'Sinkronisasi gagal sementara',
+          subtitle:
+              '${syncState.summary.retryCount} operasi menunggu coba ulang',
+          guidance: syncState.lastReport?.lastErrorMessage ?? 'Koneksi ke server terganggu. Ketuk "Coba unggah ulang" saat jaringan stabil.',
+          badgeBg: c.warningTint,
+          badgeInk: c.warningInk,
+        );
+      case SyncUiStatus.pendingUpload:
+        return _SyncStatusPresentation(
+          title: 'Menunggu sinkronisasi',
+          subtitle: '$pending perubahan siap diunggah secara manual',
+          guidance: syncState.policyDecision.reasonLabel ?? 'Unggah berjalan manual saat Anda menekan tombol di bawah. Tidak ada sinkronisasi latar belakang otomatis.',
+          badgeBg: c.warningTint,
+          badgeInk: c.warningInk,
+        );
+      case SyncUiStatus.uploadedPendingFullSync:
+        return _SyncStatusPresentation(
+          title: 'Unggah lokal selesai (M6A)',
+          subtitle: 'Sinkronisasi penuh dua arah (M6B) belum tersedia',
+          guidance: 'Seluruh antrean lokal telah terkonfirmasi server, namun pemulihan awal dan sinkronisasi tarik (pull) baru tersedia pada M6B.',
+          badgeBg: c.brandTint,
+          badgeInk: c.brand,
+        );
+      case SyncUiStatus.localOnly:
+        final reasonText = switch (syncState.policyDecision.blockReason) {
+          SyncPushBlockReason.productionDisabled ||
+          SyncPushBlockReason.releaseBuildDisabled => 'Sinkronisasi cloud dinonaktifkan pada build rilis/produksi hingga seluruh tahap M6 selesai diverifikasi.',
+          SyncPushBlockReason.debugPreviewDisabled =>
+            'Mode pratinjau lokal tidak terhubung ke server Supabase.',
+          _ => 'Seluruh data keuangan Anda tersimpan aman di perangkat. Unggah manual cloud belum diaktifkan pada build ini.',
+        };
+        return _SyncStatusPresentation(
+          title: 'Lokal — tersimpan di perangkat',
+          subtitle: pending > 0
+              ? '$pending perubahan tersimpan di antrean lokal'
+              : 'Belum ada sinkronisasi cloud penuh',
+          guidance: reasonText,
+          badgeBg: c.incomeTint,
+          badgeInk: c.positiveInk,
+        );
+    }
+  }
+}
+
+final class _SyncStatusPresentation {
+  const _SyncStatusPresentation({
+    required this.title,
+    required this.subtitle,
+    required this.guidance,
+    required this.badgeBg,
+    required this.badgeInk,
+  });
+
+  final String title;
+  final String subtitle;
+  final String guidance;
+  final Color badgeBg;
+  final Color badgeInk;
+}
+
+class _MetricRow extends StatelessWidget {
+  const _MetricRow({
+    required this.label,
+    required this.value,
+    this.divider = true,
+  });
+
+  final String label;
+  final String value;
+  final bool divider;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = CashFlowColors.of(context);
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 14),
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      constraints: const BoxConstraints(minHeight: 48),
+      decoration: BoxDecoration(
+        border: divider ? Border(bottom: BorderSide(color: c.border)) : null,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
+          ),
+          const SizedBox(width: 12),
+          Text(
+            value,
+            style: Theme.of(context).textTheme.titleSmall
+                ?.copyWith(color: c.ink),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _IssueRow extends StatelessWidget {
+  const _IssueRow({
+    required this.title,
+    required this.subtitle,
+    required this.divider,
+  });
+
+  final String title;
+  final String subtitle;
+  final bool divider;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = CashFlowColors.of(context);
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 14),
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      decoration: BoxDecoration(
+        border: divider ? Border(bottom: BorderSide(color: c.border)) : null,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: c.mutedInk),
+          ),
+        ],
+      ),
+    );
+  }
+}

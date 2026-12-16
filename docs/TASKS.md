@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-M0–M4 (including M3 Stabilization and M4 Stabilization) are complete and verified on Android API 30. M5 (Authentication & Supabase Integration) is in progress: **M5A (Supabase Database Foundation & RLS)** is fully complete and verified on both local PostgreSQL 17 and hosted `cashflow-staging`, with **M5B** implemented and core hosted QA verified. Full M5B sign-off and **M5C** remain pending. [M3 Stabilization](M3_STABILIZATION.md) · [M4 Stabilization](M4_STABILIZATION.md) · [M5A Supabase Foundation](M5A_SUPABASE_FOUNDATION.md) · [M5A Hosted Verification](M5A_HOSTED_VERIFICATION.md)
+M0–M5 development gates are complete and verified on Android API 30. **M6A (Server Protocol & Push Synchronization)** is implemented and verified on disposable local PostgreSQL 17 / GoTrue / PostgREST / Mailpit (`287/287` pgTAP, `46/46` M5A HTTP, `13/13` M6A RPC HTTP, `8/8` concurrency/upgrade, `12/12` live Flutter E2E, `336 passed / 12 skipped` offline Flutter regression). M6A hosted staging deployment, Android QA, **M6B** (pull & initial cloud replay), **M6C** (conflict resolution UI), and production release sign-off remain pending. [M3 Stabilization](M3_STABILIZATION.md) · [M4 Stabilization](M4_STABILIZATION.md) · [M5A Supabase Foundation](M5A_SUPABASE_FOUNDATION.md) · [M5A Hosted Verification](M5A_HOSTED_VERIFICATION.md) · [M5C Onboarding & Account Security](M5C_ONBOARDING_ACCOUNT_SECURITY.md) · [M6A Server Protocol & Push Sync](M6A_SERVER_PROTOCOL_PUSH_SYNC.md)
 
 ## M0: Flutter environment and project setup
 
@@ -378,18 +378,28 @@ M5 is an integration milestone, not a claim that M6 bootstrap already works. Whi
 
 ## M6: Offline-first synchronization
 
-**Objective:** add recoverable cloud replication without data loss. **Dependencies:** M5 plus stable local mutation/outbox behavior.
+**Status: M6A implementation & disposable local verification COMPLETE (16 December 2026); hosted staging deployment, Android QA, M6B (pull & initial cloud replay), M6C (manual conflict resolution UI), and M6D remain pending.** **Objective:** add recoverable cloud replication without data loss. **Dependencies:** M5 complete (`a2ac562`) plus stable local mutation/outbox behavior.
 
-Implement in this order: (1) server counter/receipt/journal and versioned RPC, (2) local sealing/dependencies/retries, (3) initial and incremental pull, (4) acknowledgements with concurrent local edits, (5) tombstones and manual conflicts, (6) UI status mapping, (7) adversarial multi-client tests. Use manual foreground sync initially. No silent LWW, unprotected REST upsert or timestamp-only cursor.
+Implement in this order: (1) server counter/receipt/journal and versioned RPC (**M6A**), (2) local sealing/dependencies/retries (**M6A**), (3) initial and incremental pull (**M6B**), (4) acknowledgements with concurrent local edits (**M6A/M6B**), (5) tombstones and manual conflicts (**M6C**), (6) UI status mapping (**M6A–M6C**), (7) adversarial multi-client tests (**M6A–M6C**). Use manual foreground sync initially. No silent LWW, unprotected REST upsert or timestamp-only cursor.
 
-**Expected output:** safely restartable manual sync, durable conflict handling and accurate cloud status. **Acceptance:** duplicates have one effect; concurrent commits never disappear; rejected/conflicted records remain recoverable; a lost response does not duplicate payments; switching accounts cannot apply a stale response to the wrong DB. **Tests:** every sync/concurrency/isolation case in [TESTING](TESTING.md), including two real staging clients and fault injection.
+### M6A — Server Protocol & Push Synchronization
+
+**Status: local implementation & verification COMPLETE, 16 December 2026 (baseline `a2ac562`); hosted staging migration deployment and native Android QA pending.** **Dependencies:** M5 complete (`a2ac562`). [M6A server protocol & push sync inventory](M6A_SERVER_PROTOCOL_PUSH_SYNC.md)
+
+- [x] **M6A.1 Versioned Protocol & Cross-Runtime Canonical Hashing:** `protocol_version = 1`, pure-Dart FIPS 180-4 SHA-256 + UTF-8 byte-order (`COLLATE "C"`) canonical JSON (`lib/core/sync/sync_crypto.dart`, `lib/core/sync/sync_protocol.dart`) verified byte-for-byte against PostgreSQL 17 `cashflow_sync.canonical_json` & `pg_catalog.sha256` with zero `pubspec.lock` changes.
+- [x] **M6A.2–M6A.3 Narrow PostgreSQL 17 Push RPC & Transactional Guarantees:** Additive migration `supabase/migrations/20261216000001_m6a_sync_push_rpc.sql` adding least-privilege `NOLOGIN` role `cashflow_sync_writer` (no `BYPASSRLS`/`SUPERUSER`), private non-exposed `cashflow_sync` schema, and `public.push_sync_operation(jsonb)` (`EXECUTE` only to `authenticated`), with `sync_counters` `FOR UPDATE` per-owner locking, immutable `sync_operation_receipts`, ordered `sync_changes` journal, version/deleted/unique/reference conflict snapshots, full 7-root + `safe_to_spend_wallets` validation, and ±`1,000,000,000,000,000` `numeric` overflow protection.
+- [x] **M6A.4–M6A.6 Outbox Sealing, Foreground Manual Push Worker, Cancellation & Honest UI:** `SyncPushPolicy` (fail-closed in `production` & `AppBuildMode.release`), `OutboxStore` (lease recovery, dependency/predecessor ordering, cycle detection, immutable sealing, edit-during-send preservation, `sync_checkpoints.initialized = false`), socket-cancellable 30s `SupabaseSyncPushTransport` (`Retry-After`, full-jitter backoff), `ActiveSyncWorkerTracker` hooked into `AuthController._teardownActiveOwnerDatabase()` before SQLite closure, and honest `/account/sync` UI (`SyncCenterScreen`) never displaying global `Tersinkron`.
+- [x] **Local Disposable Verification (16 December 2026):** `287/287` pgTAP (`01..04`), `46/46` M5A REST HTTP, `13/13` M6A RPC HTTP, `8/8` real PG 17 concurrency/lock-barrier/M5A->M6A upgrade checks, `16/16` Flutter M6A offline unit/worker/UI tests, `12/12` live local Docker Supabase Flutter integration tests (`1` M6A 13-op push E2E + `9` M5B + `2` M5C), `1/1` M4 file-backed E2E, `0` static analysis issues, and `336 passed / 0 failed / 12 skipped` offline full Flutter regression after `npx supabase stop --no-backup`.
+- [ ] Hosted `cashflow-staging` migration deployment (`20261216000001_m6a_sync_push_rpc.sql`), hosted security verification, and native Android runtime QA remain pending explicit approval.
+
+**Expected output (M6 overall):** safely restartable manual sync, durable conflict handling and accurate cloud status. **Acceptance:** duplicates have one effect; concurrent commits never disappear; rejected/conflicted records remain recoverable; a lost response does not duplicate payments; switching accounts cannot apply a stale response to the wrong DB. **Tests:** every sync/concurrency/isolation case in [TESTING](TESTING.md), including two real staging clients and fault injection.
 
 If the deadline is short, keep cloud features disabled rather than shipping partial conflict protection. Background jobs, realtime, automatic scheduling, receipt/journal pruning and scalable snapshot bootstrap remain deferred. Do not claim multi-device readiness until the gate passes.
 
-- [ ] Server atomicity, idempotency and reliable cursor verified.
-- [ ] Local worker recovery and initial pull verified.
-- [ ] Manual conflict/tombstone flows preserve all evidence.
-- [ ] Failure/concurrency/isolation suite and staged two-device test pass.
+- [x] Server atomicity, idempotency and reliable push cursor verified on disposable local PostgreSQL 17 (M6A; hosted staging deployment pending).
+- [ ] Local worker recovery and initial pull verified (M6A push recovery done; M6B initial & incremental pull pending).
+- [ ] Manual conflict/tombstone flows preserve all evidence (M6A durable recording done; M6C resolution UI & `accept_remote` pending).
+- [ ] Failure/concurrency/isolation suite and staged two-device test pass (M6A local concurrency/E2E done; M6B/M6C staged two-device pending).
 
 ## M7: Testing, UI polish and Android build
 

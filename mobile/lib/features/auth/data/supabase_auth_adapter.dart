@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' hide AuthUser;
 
 import '../../../core/config/supabase_config.dart';
 import '../../../core/database/owner_identity.dart';
+import '../../synchronization/data/supabase_sync_push_transport.dart';
 import '../domain/auth_adapter.dart';
 import '../domain/auth_failure.dart';
 import '../domain/auth_models.dart';
@@ -109,7 +110,7 @@ final class UnconfiguredAuthAdapter implements AuthAdapter {
 ///   local logout cleanup indefinitely (`M5B-FIN-02`).
 /// - Strict canonical UUID owner validation (`OwnerIdentity.parse`).
 /// - Typed Indonesian [AuthFailure] mapping with zero token/password leakage.
-final class SupabaseAuthAdapter implements AuthAdapter {
+final class SupabaseAuthAdapter implements AuthAdapter, SyncAccessTokenSource {
   /// Default upper bound for remote GoTrue `/auth/v1/logout` revocation before
   /// forcibly closing the ephemeral transport socket and finishing local cleanup.
   static const Duration defaultLogoutTimeout = Duration(seconds: 5);
@@ -660,6 +661,24 @@ final class SupabaseAuthAdapter implements AuthAdapter {
     } on Object catch (error) {
       return CloudFootprintCheckFailed(mapSupabaseAuthError(error));
     }
+  }
+
+  @override
+  OwnerAccessTokenSnapshot? readActiveAccessTokenForOwner(
+    OwnerIdentity expectedOwner,
+  ) {
+    final session = _client.auth.currentSession;
+    if (session == null ||
+        !_persistRefreshes ||
+        session.user.id != expectedOwner.userId ||
+        session.accessToken.isEmpty) {
+      return null;
+    }
+    return OwnerAccessTokenSnapshot(
+      owner: expectedOwner,
+      accessToken: session.accessToken,
+      sessionGeneration: _sessionGeneration,
+    );
   }
 
   @override

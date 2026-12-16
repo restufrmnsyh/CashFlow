@@ -47,9 +47,10 @@ SELECT is(
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'public'
       AND p.prosecdef = true
+      AND p.proname <> 'push_sync_operation'
   ),
   0,
-  'no SECURITY DEFINER functions exposed in public schema during M5A'
+  'only allowlisted SECURITY DEFINER RPC (push_sync_operation) exists in public schema'
 );
 
 -- ============================================================================
@@ -112,7 +113,8 @@ SELECT is(
 );
 
 -- ============================================================================
--- 7. Policy posture: exactly 11 SELECT policies for authenticated; 0 anon/DML
+-- 7. Policy posture: exactly 11 SELECT policies for authenticated; 0 anon/public
+--    or direct client DML policies (only internal NOLOGIN cashflow_sync_writer)
 -- ============================================================================
 SELECT is(
   (
@@ -131,10 +133,14 @@ SELECT is(
     SELECT count(*)::integer
     FROM pg_policies
     WHERE schemaname = 'public'
-      AND (cmd <> 'SELECT' OR 'anon' = ANY(roles) OR 'public' = ANY(roles))
+      AND (
+        'anon' = ANY(roles)
+        OR 'public' = ANY(roles)
+        OR ('authenticated' = ANY(roles) AND cmd <> 'SELECT')
+      )
   ),
   0,
-  'zero anon, public, or DML RLS policies exist on public tables'
+  'zero anon, public, or authenticated-DML RLS policies exist on public tables'
 );
 
 -- ============================================================================
