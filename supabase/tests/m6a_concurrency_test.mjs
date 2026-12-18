@@ -747,6 +747,27 @@ async function main() {
         { database: scratchDb },
       );
       assert.equal(out.split('\n').pop(), '2');
+      if (process.env.CASHFLOW_TEST_M6B === '1') {
+        const migration = fs.readFileSync(path.join(migDir, '20261218000001_m6b_sync_pull_rpc.sql'), 'utf8');
+        await runPsql(migration, { database: scratchDb });
+        const result = await runPsql(
+          `SET ROLE authenticated;
+           SELECT set_config('request.jwt.claim.sub', '${uid}', false);
+           SELECT public.pull_sync_changes(jsonb_build_object(
+             'protocol_version', 1, 'owner_id', '${uid}', 'cursor', 0,
+             'high_water', NULL, 'page_size', 200));`,
+          { database: scratchDb },
+        );
+        const page = JSON.parse(result.split('\n').pop());
+        assert.equal(page.high_water, 1);
+        assert.equal(page.entries[0].version, 2);
+        assert.equal(page.entries[0].snapshot.initial_balance, 1500000);
+        const preserved = await runPsql(
+          "SELECT count(*) FROM public.sync_operation_receipts;", { database: scratchDb },
+        );
+        assert.equal(preserved.split('\n').pop(), '1');
+        console.log('M6B_UPGRADE_OK: seeded wallet, receipt and journal preserved');
+      }
     } finally {
       await runPsql(`DROP DATABASE IF EXISTS ${scratchDb} WITH (FORCE);`);
     }

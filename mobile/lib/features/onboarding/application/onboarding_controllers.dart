@@ -8,15 +8,18 @@ import '../../../app/build_mode.dart';
 import '../../../core/config/onboarding_bootstrap_policy.dart';
 import '../../../core/config/supabase_config.dart';
 import '../../../core/constants/cashflow_constants.dart';
+import '../../../core/database/app_database.dart';
 import '../../../core/database/database_providers.dart';
 import '../../../core/database/owner_identity.dart';
 import '../../../core/errors/financial_failure.dart';
 import '../../../shared/providers/repository_providers.dart';
 import '../../auth/application/auth_controllers.dart';
 import '../../auth/domain/auth_adapter.dart';
+import '../../auth/domain/auth_failure.dart';
 import '../../auth/domain/auth_models.dart';
 import '../../settings/application/appearance.dart';
 import '../../settings/domain/profile_models.dart';
+import '../../synchronization/application/sync_push_worker.dart';
 import '../domain/onboarding_models.dart';
 
 /// Transient in-memory onboarding draft scoped to [activeOwnerIdentityProvider].
@@ -114,6 +117,8 @@ final class OwnerBootstrapController extends Notifier<OwnerBootstrapState> {
   LocalOnboardingAuthorizationPolicy? _lastPolicy;
   CashFlowEnvironment? _lastEnvironment;
   AppBuildMode? _lastBuildMode;
+  AppDatabase? _lastPullDb;
+  bool _lastPullEnabled = false;
 
   @override
   OwnerBootstrapState build() {
@@ -130,6 +135,7 @@ final class OwnerBootstrapController extends Notifier<OwnerBootstrapState> {
           isDebugPreview: s.isDebugPreview,
           hasJustRegistered: s.hasJustRegistered,
           isOffline: s.status == AuthStatus.offlineReturningOwner,
+          isOnline: s.status == AuthStatus.authenticated,
           localStoreInitialized: s.localStoreInitialized,
           returningOwnerInitialized:
               s.returningOwner != null &&
@@ -141,13 +147,19 @@ final class OwnerBootstrapController extends Notifier<OwnerBootstrapState> {
     final policy = ref.watch(localOnboardingAuthorizationPolicyProvider);
     final environment = ref.watch(supabaseConfigProvider).environment;
     final buildMode = ref.watch(appBuildModeProvider);
+    final pullEnabled = ref.watch(syncPullEnabledProvider);
+    final pullDb = pullEnabled ? ref.watch(ownerDatabaseProvider) : null;
     final policyContextChanged =
+        pullEnabled != _lastPullEnabled ||
+        !identical(pullDb, _lastPullDb) ||
         policy != _lastPolicy ||
         environment != _lastEnvironment ||
         buildMode != _lastBuildMode;
     _lastPolicy = policy;
     _lastEnvironment = environment;
     _lastBuildMode = buildMode;
+    _lastPullDb = pullDb;
+    _lastPullEnabled = pullEnabled;
 
     final owner = watched.owner;
     if (owner == null || watched.isDebugPreview || watched.hasJustRegistered) {
@@ -171,7 +183,8 @@ final class OwnerBootstrapController extends Notifier<OwnerBootstrapState> {
       }
       // If an M5B test helper explicitly marked the owner initialized, unlock
       // immediately without re-probing remote tables.
-      if (watched.localStoreInitialized &&
+      if (!pullEnabled &&
+          watched.localStoreInitialized &&
           prev.status == OwnerBootstrapStatus.bootstrapBlocked) {
         return OwnerBootstrapState(
           status: OwnerBootstrapStatus.ready,
@@ -184,6 +197,12 @@ final class OwnerBootstrapController extends Notifier<OwnerBootstrapState> {
     }
 
     final generation = ++_evaluationGeneration;
+    if (pullEnabled && !watched.isOffline && !watched.isOnline) {
+      return OwnerBootstrapState(
+        status: OwnerBootstrapStatus.loading,
+        owner: owner,
+      );
+    }
     unawaited(
       _evaluateOwner(
         owner: owner,
@@ -254,6 +273,11 @@ final class OwnerBootstrapController extends Notifier<OwnerBootstrapState> {
     try {
       final db = ref.read(ownerDatabaseProvider);
       if (db == null || db.owner != owner || db.isClosed) {
+        return;
+      }
+
+      if (ref.read(syncPullEnabledProvider)) {
+        await _evaluateCloudOwner(db, owner, generation, isOffline);
         return;
       }
 
@@ -483,6 +507,126 @@ final class OwnerBootstrapController extends Notifier<OwnerBootstrapState> {
     }
   }
 
+  Future<void> _evaluateCloudOwner(
+    AppDatabase db,
+    OwnerIdentity owner,
+    int generation,
+    bool offline,
+  ) async {
+    bool current() =>
+        !_disposed && generation == _evaluationGeneration && !db.isClosed;
+    Future<SyncCheckpoint?> checkpoint() =>
+        (db.select(db.syncCheckpoints)..where(
+              (t) =>
+                  t.userId.equals(owner.userId) &
+                  t.stream.equals(SyncStreamValues.domain),
+            ))
+            .getSingleOrNull();
+    void blocked(BootstrapBlockReason reason, [String? message]) {
+      _emitIfCurrent(
+        generation,
+        owner,
+        OwnerBootstrapState(
+          status: OwnerBootstrapStatus.bootstrapBlocked,
+          owner: owner,
+          isOfflineReturningOwner: offline,
+          blockReason: reason,
+          authFailure: message == null ? null : AuthUnknownFailure(message),
+        ),
+      );
+    }
+
+    var progress = await checkpoint();
+    if (!current()) return;
+    if (progress?.initialized != true) {
+      if (offline) {
+        blocked(BootstrapBlockReason.offlineUninitialized);
+        return;
+      }
+      final result = await ref
+          .read(syncCenterControllerProvider.notifier)
+          .bootstrapCloud();
+      if (!current()) return;
+      if (result.status != SyncPushPassStatus.completed) {
+        blocked(
+          BootstrapBlockReason.remoteCheckFailed,
+          result.lastErrorMessage ??
+              'Pemulihan awal dari cloud belum selesai. Coba periksa ulang.',
+        );
+        return;
+      }
+      progress = await checkpoint();
+      if (!current()) return;
+      if (progress?.initialized != true) {
+        blocked(BootstrapBlockReason.remoteCheckFailed);
+        return;
+      }
+    }
+    final profile = await ref.read(profileRepositoryProvider).getProfile();
+    if (!current()) return;
+    final wallet =
+        await (db.select(db.wallets)
+              ..where(
+                (t) =>
+                    t.userId.equals(owner.userId) &
+                    t.deletedAt.isNull() &
+                    t.archivedAt.isNull(),
+              )
+              ..limit(1))
+            .getSingleOrNull();
+    if (!current()) return;
+    if (profile?.isOnboardingCompleted == true && wallet != null) {
+      if (!offline && !ref.read(authControllerProvider).localStoreInitialized) {
+        await ref
+            .read(authControllerProvider.notifier)
+            .syncReturningOwnerInitialized(owner);
+      }
+      _emitIfCurrent(
+        generation,
+        owner,
+        OwnerBootstrapState(
+          status: OwnerBootstrapStatus.ready,
+          owner: owner,
+          localOnboardingComplete: true,
+          cloudBootstrapComplete: true,
+          isOfflineReturningOwner: offline,
+        ),
+      );
+      return;
+    }
+    if (offline) {
+      blocked(BootstrapBlockReason.offlineUninitialized);
+      return;
+    }
+    final localChanges =
+        await (db.select(db.syncOutbox)
+              ..where((t) => t.userId.equals(owner.userId))
+              ..limit(1))
+            .getSingleOrNull();
+    if (!current()) return;
+    if (progress!.cursor != 0 ||
+        profile != null ||
+        wallet != null ||
+        localChanges != null) {
+      blocked(
+        BootstrapBlockReason.remoteCheckFailed,
+        'Riwayat akun belum membentuk profil dan dompet yang siap. Data lokal tetap disimpan.',
+      );
+      return;
+    }
+    _emitIfCurrent(
+      generation,
+      owner,
+      OwnerBootstrapState(
+        status: OwnerBootstrapStatus.authorizedOnboarding,
+        owner: owner,
+        cloudBootstrapComplete: true,
+        authorizationNote:
+            'Pemulihan awal selesai. Akun belum memiliki riwayat cloud.',
+      ),
+    );
+  }
+
   /// Atomically commits profile + first wallet + outbox operations & dependency
   /// edge in a single SQLite transaction.
   ///
@@ -511,6 +655,7 @@ final class OwnerBootstrapController extends Notifier<OwnerBootstrapState> {
     }
 
     final generation = _evaluationGeneration;
+    final cloudBootstrapComplete = state.cloudBootstrapComplete;
     _submittingOnboarding = true;
     try {
       final stableDraft = ref
@@ -566,7 +711,7 @@ final class OwnerBootstrapController extends Notifier<OwnerBootstrapState> {
         status: OwnerBootstrapStatus.onboardingJustCompleted,
         owner: expectedOwner,
         localOnboardingComplete: true,
-        cloudBootstrapComplete: false,
+        cloudBootstrapComplete: cloudBootstrapComplete,
         completedSummary: summary,
       );
 

@@ -471,6 +471,14 @@ final class SyncCancelledException extends SyncPushException {
 }
 
 /// Malformed, tampered, or unsupported protocol envelope/response (fail-closed).
+final class SyncServerAuthorizationException extends SyncPushException {
+  const SyncServerAuthorizationException()
+    : super(
+        kSyncOwnerNotAuthorizedReason,
+        'Pemilik akun belum diotorisasi server untuk mengambil perubahan.',
+      );
+}
+
 final class SyncProtocolFailure extends SyncPushException {
   const SyncProtocolFailure(String message, [Object? cause])
     : super('protocol_error', message, cause);

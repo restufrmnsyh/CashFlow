@@ -8,6 +8,7 @@ import '../../../shared/widgets/feedback.dart';
 import '../../onboarding/application/onboarding_controllers.dart';
 import '../../onboarding/domain/onboarding_models.dart';
 import '../../settings/application/appearance.dart';
+import '../../synchronization/application/sync_push_worker.dart';
 import '../application/auth_controllers.dart';
 import '../domain/auth_failure.dart';
 
@@ -72,7 +73,22 @@ class SplashBootScreen extends ConsumerWidget {
       );
     }
 
-    final statusLabel = auth.returningOwner != null
+    final pulling =
+        ownerBootstrap.status == OwnerBootstrapStatus.loading &&
+        ref.watch(syncPullEnabledProvider);
+    final progress = pulling
+        ? ref.watch(
+            syncCenterControllerProvider.select((state) => state.pullProgress),
+          )
+        : null;
+    final statusLabel = pulling
+        ? (progress == null
+              ? 'Mengambil data akun dari cloud…'
+              : 'Memulihkan catatan akun: ' +
+                    progress.cursor.toString() +
+                    ' dari ' +
+                    progress.highWater.toString())
+        : auth.returningOwner != null
         ? 'Memeriksa sesi tersimpan…'
         : 'Keuangan pribadi';
 

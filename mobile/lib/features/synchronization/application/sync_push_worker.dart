@@ -11,6 +11,7 @@ import '../../../core/database/app_database.dart';
 import '../../../core/database/database_providers.dart';
 import '../../../core/database/owner_identity.dart';
 import '../../../core/sync/sync_protocol.dart';
+import '../../../core/sync/sync_pull_protocol.dart';
 import '../../../core/utils/clock.dart';
 import '../../../core/utils/id_generator.dart';
 import '../../../shared/providers/repository_providers.dart';
@@ -18,6 +19,7 @@ import '../../auth/application/auth_controllers.dart';
 import '../../auth/domain/auth_adapter.dart';
 import '../../auth/domain/auth_models.dart';
 import '../data/outbox_store.dart';
+import '../data/pull_store.dart';
 import '../data/supabase_sync_push_transport.dart';
 
 /// Exponential backoff with full jitter matching `docs/SYNC_SPECIFICATION.md`:
@@ -99,6 +101,7 @@ final class SyncPushPassReport {
     this.nextRetryAtMs,
     this.lastErrorMessage,
     this.blockReason,
+    this.pullProgress,
   });
 
   final SyncPushPassStatus status;
@@ -110,7 +113,10 @@ final class SyncPushPassReport {
   final int? nextRetryAtMs;
   final String? lastErrorMessage;
   final SyncPushBlockReason? blockReason;
+  final SyncPullProgress? pullProgress;
 }
+
+typedef SyncPullProgress = ({int cursor, int highWater});
 
 /// Leaf lifecycle tracker allowing [AuthController] to cancel and await any
 /// active foreground push worker BEFORE closing the owner's SQLite handle on
@@ -186,12 +192,20 @@ final class SyncPushWorker {
     this.leaseDuration = defaultLeaseDuration,
     this.maxOperationsPerPass = 200,
     this.onProgress,
+    this.pullTransport,
+    this.pullStore,
+    this.pullPageSize = syncPullMaxEntries,
+    this.verifyEmptyBootstrap,
   }) : _backoff = backoffCalculator ?? SyncBackoffCalculator();
 
   final OwnerIdentity owner;
   final int sessionGeneration;
   final OutboxStore store;
-  final SyncPushTransport transport;
+  final SyncPushTransport? transport;
+  final SyncPullTransport? pullTransport;
+  final PullStore? pullStore;
+  final int pullPageSize;
+  final Future<bool> Function()? verifyEmptyBootstrap;
   final CashFlowClock clock;
   final IdGenerator idGenerator;
 
@@ -242,6 +256,9 @@ final class SyncPushWorker {
   /// rather than starting a concurrent duplicate worker.
   Future<SyncPushPassReport> runManualPushPass({
     bool scheduleImmediateRetry = false,
+    bool bootstrap = false,
+    void Function(SyncPullProgress)? onPullProgress,
+    void Function()? onPullStart,
   }) {
     if (_disposed) {
       return Future<SyncPushPassReport>.value(
@@ -255,9 +272,12 @@ final class SyncPushWorker {
 
     final token = SyncCancelToken();
     _activeCancelToken = token;
-    final passFuture = _executePass(
+    final passFuture = _runSync(
       token: token,
+      bootstrap: bootstrap,
       scheduleImmediateRetry: scheduleImmediateRetry,
+      onPullProgress: onPullProgress,
+      onPullStart: onPullStart,
     );
     _inFlightPass = passFuture;
     return passFuture.whenComplete(() {
@@ -268,6 +288,179 @@ final class SyncPushWorker {
         _activeCancelToken = null;
       }
     });
+  }
+
+  Future<SyncPushPassReport> _runSync({
+    required SyncCancelToken token,
+    required bool bootstrap,
+    required bool scheduleImmediateRetry,
+    required void Function(SyncPullProgress)? onPullProgress,
+    required void Function()? onPullStart,
+  }) async {
+    const cancelled = SyncPushPassReport(status: SyncPushPassStatus.cancelled);
+    if (!_stillValid(token)) return cancelled;
+    final pull = pullTransport;
+    final replay = pullStore;
+    if (pull == null || replay == null) {
+      if (bootstrap || transport == null) {
+        return const SyncPushPassReport(
+          status: SyncPushPassStatus.deniedByPolicy,
+        );
+      }
+      return _executePass(
+        token: token,
+        scheduleImmediateRetry: scheduleImmediateRetry,
+      );
+    }
+
+    var report = const SyncPushPassReport(status: SyncPushPassStatus.completed);
+    try {
+      final checkpoint = await replay.readCheckpoint();
+      if (!bootstrap && checkpoint?.initialized != true) {
+        throw const SyncProtocolFailure(
+          'Selesaikan pemulihan awal data akun terlebih dahulu.',
+        );
+      }
+      if (!bootstrap && transport != null) {
+        report = await _executePass(
+          token: token,
+          scheduleImmediateRetry: scheduleImmediateRetry,
+        );
+        if (report.status != SyncPushPassStatus.completed &&
+            report.status != SyncPushPassStatus.completedWithBlockedWork) {
+          return report;
+        }
+      }
+      if (!_stillValid(token)) return cancelled;
+      onPullStart?.call();
+      if (checkpoint?.initialized != true) {
+        await _pullThroughHighWater(
+          pull,
+          replay,
+          token,
+          bootstrap: true,
+          onProgress: onPullProgress,
+        );
+      }
+      final progress = await _pullThroughHighWater(
+        pull,
+        replay,
+        token,
+        bootstrap: false,
+        onProgress: onPullProgress,
+      );
+      return _withPull(report, report.status, progress: progress);
+    } on SyncCancelledException {
+      return cancelled;
+    } on SyncAuthExpiredException catch (error) {
+      return _withPull(
+        report,
+        SyncPushPassStatus.pausedAuthRequired,
+        error: error.message,
+      );
+    } on SyncServerAuthorizationException catch (error) {
+      return _withPull(
+        report,
+        SyncPushPassStatus.pausedServerUnauthorized,
+        error: error.message,
+      );
+    } on SyncProtocolFailure catch (error) {
+      return _withPull(
+        report,
+        SyncPushPassStatus.pausedProtocolError,
+        error: error.message,
+      );
+    } on Object {
+      if (!_stillValid(token)) return cancelled;
+      return _withPull(
+        report,
+        SyncPushPassStatus.pausedRetriableError,
+        error:
+            'Gagal mengambil perubahan cloud. Periksa koneksi dan coba lagi.',
+      );
+    }
+  }
+
+  SyncPushPassReport _withPull(
+    SyncPushPassReport push,
+    SyncPushPassStatus status, {
+    SyncPullProgress? progress,
+    String? error,
+  }) => SyncPushPassReport(
+    status: status,
+    acceptedCount: push.acceptedCount,
+    conflictCount: push.conflictCount,
+    rejectedCount: push.rejectedCount,
+    retriableErrorCount: push.retriableErrorCount,
+    recoveredLeaseCount: push.recoveredLeaseCount,
+    nextRetryAtMs: push.nextRetryAtMs,
+    lastErrorMessage: error ?? push.lastErrorMessage,
+    pullProgress: progress,
+  );
+
+  Future<SyncPullProgress> _pullThroughHighWater(
+    SyncPullTransport transport,
+    PullStore store,
+    SyncCancelToken token, {
+    required bool bootstrap,
+    required void Function(SyncPullProgress)? onProgress,
+  }) async {
+    final checkpoint = await store.readCheckpoint();
+    var cursor = checkpoint?.cursor ?? 0;
+    var highWater = bootstrap ? checkpoint?.bootstrapHighWater : null;
+    var refreshed = false;
+    while (_stillValid(token)) {
+      final request = SyncPullRequest(
+        owner: owner,
+        cursor: cursor,
+        highWater: highWater,
+        pageSize: pullPageSize,
+      );
+      final SyncPullPage page;
+      try {
+        page = await transport.pullPage(request: request, cancelToken: token);
+      } on SyncAuthExpiredException {
+        if (!refreshed &&
+            _stillValid(token) &&
+            await tryRefreshSession?.call() == true) {
+          refreshed = true;
+          continue;
+        }
+        rethrow;
+      }
+      if (!_stillValid(token)) throw const SyncCancelledException();
+      if (!identical(page.request, request)) {
+        throw const SyncProtocolFailure(
+          'Halaman cloud berasal dari permintaan yang berbeda.',
+        );
+      }
+      if (bootstrap && highWater == null) {
+        final verify = verifyEmptyBootstrap;
+        if (page.highWater == 0 && verify != null && !await verify()) {
+          throw const SyncProtocolFailure(
+            'Riwayat cloud kosong belum dapat dikonfirmasi. Data lokal tetap disimpan.',
+          );
+        }
+        if (!_stillValid(token)) throw const SyncCancelledException();
+        await store.captureBootstrap(
+          page: page,
+          now: clock.nowEpochMs(),
+          isCurrent: () => _stillValid(token),
+        );
+      }
+      await store.applyPage(
+        page: page,
+        bootstrap: bootstrap,
+        now: clock.nowEpochMs(),
+        isCurrent: () => _stillValid(token),
+      );
+      cursor = page.nextCursor;
+      highWater = page.highWater;
+      final progress = (cursor: cursor, highWater: highWater);
+      if (_stillValid(token)) onProgress?.call(progress);
+      if (page.complete) return progress;
+    }
+    throw const SyncCancelledException();
   }
 
   Future<SyncPushPassReport> _executePass({
@@ -401,7 +594,7 @@ final class SyncPushWorker {
       }
 
       try {
-        final receipt = await transport.pushOperation(
+        final receipt = await transport!.pushOperation(
           envelope: claimed.envelope,
           cancelToken: token,
         );
@@ -702,6 +895,9 @@ final class SyncCenterState {
     required this.policyDecision,
     required this.isPushing,
     this.lastReport,
+    this.pullEnabled = false,
+    this.isPulling = false,
+    this.pullProgress,
     this.openConflicts = const <SyncConflict>[],
     this.rejectedOperations = const <SyncOutboxData>[],
   });
@@ -711,10 +907,18 @@ final class SyncCenterState {
   final SyncPushAuthorizationDecision policyDecision;
   final bool isPushing;
   final SyncPushPassReport? lastReport;
+  final bool pullEnabled;
+  final bool isPulling;
+  final SyncPullProgress? pullProgress;
   final List<SyncConflict> openConflicts;
   final List<SyncOutboxData> rejectedOperations;
 
-  bool get canManuallyPush => policyDecision.isAuthorized && !isPushing;
+  bool get canManuallyPush =>
+      !isPushing &&
+      (policyDecision.isAuthorized ||
+          (pullEnabled &&
+              summary.cloudBootstrapInitialized &&
+              uiStatus != SyncUiStatus.offline));
 }
 
 /// Owner-scoped reactive outbox summary stream provider.
@@ -749,6 +953,28 @@ final syncPushAuthorizationProvider = Provider<SyncPushAuthorizationDecision>((
   );
 });
 
+final syncPullTransportOverrideProvider = Provider<SyncPullTransport?>(
+  (ref) => null,
+);
+
+final syncPullEnabledProvider = Provider<bool>((ref) {
+  final auth = ref.watch(authControllerProvider);
+  final config = ref.watch(supabaseConfigProvider);
+  return ref
+      .watch(syncPullPolicyProvider)
+      .evaluate(
+        buildMode: ref.watch(appBuildModeProvider),
+        environment: config.environment,
+        owner: auth.activeOwner,
+        isDebugPreview: auth.isDebugPreview,
+        isOnlineAuthenticated: true,
+        hasValidSupabaseConfig:
+            config is SupabaseConfigReady ||
+            ref.watch(syncPullTransportOverrideProvider) != null,
+      )
+      .isAuthorized;
+});
+
 /// Dedicated Riverpod 3 lifecycle scope binding a [SyncPushWorker] strictly to
 /// `(owner, db, isOnlineAuthenticated)` — decoupled from reactive
 /// [outboxSummaryProvider] rebuilds so in-flight outbox status transitions
@@ -773,8 +999,9 @@ final class _SyncPushWorkerScope {
   void attachWorker(SyncPushWorker created) {
     final old = worker;
     if (old != null && !identical(old, created)) {
-      tracker.unregister(old);
-      unawaited(old.cancelAndWait());
+      unawaited(
+        old.cancelAndWait().whenComplete(() => tracker.unregister(old)),
+      );
     }
     worker = created;
     tracker.register(created);
@@ -787,8 +1014,9 @@ final class _SyncPushWorkerScope {
     final active = worker;
     worker = null;
     if (active != null) {
-      tracker.unregister(active);
-      unawaited(active.cancelAndWait());
+      unawaited(
+        active.cancelAndWait().whenComplete(() => tracker.unregister(active)),
+      );
     }
   }
 }
@@ -829,6 +1057,8 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
   _SyncPushWorkerScope? _boundScope;
   bool _isPushing = false;
   SyncPushPassReport? _lastReport;
+  SyncPullProgress? _pullProgress;
+  bool _isPulling = false;
   List<SyncConflict> _openConflicts = const <SyncConflict>[];
   List<SyncOutboxData> _rejectedOperations = const <SyncOutboxData>[];
 
@@ -840,11 +1070,14 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
         ref.watch(outboxSummaryProvider).asData?.value ??
         const OutboxQueueSummary.empty();
     final decision = ref.watch(syncPushAuthorizationProvider);
+    final pullEnabled = ref.watch(syncPullEnabledProvider);
 
     if (!identical(scope, _boundScope)) {
       _boundScope = scope;
       _isPushing = false;
       _lastReport = null;
+      _pullProgress = null;
+      _isPulling = false;
       _openConflicts = const <SyncConflict>[];
       _rejectedOperations = const <SyncOutboxData>[];
     }
@@ -867,6 +1100,9 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
       policyDecision: decision,
       isPushing: _isPushing,
       lastReport: _lastReport,
+      pullEnabled: pullEnabled,
+      isPulling: _isPulling,
+      pullProgress: _pullProgress,
       openConflicts: _openConflicts,
       rejectedOperations: _rejectedOperations,
     );
@@ -890,6 +1126,9 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
           policyDecision: state.policyDecision,
           isPushing: state.isPushing,
           lastReport: state.lastReport,
+          pullEnabled: state.pullEnabled,
+          isPulling: state.isPulling,
+          pullProgress: state.pullProgress,
           openConflicts: _openConflicts,
           rejectedOperations: _rejectedOperations,
         );
@@ -903,9 +1142,18 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
   ///
   /// Serialized per active session scope so duplicate taps (even during async
   /// transport resolution) never spawn concurrent workers.
-  Future<SyncPushPassReport> pushNow({bool scheduleImmediateRetry = false}) {
+  Future<SyncPushPassReport> pushNow({bool scheduleImmediateRetry = false}) =>
+      _startSync(scheduleImmediateRetry: scheduleImmediateRetry);
+
+  Future<SyncPushPassReport> bootstrapCloud() => _startSync(bootstrap: true);
+
+  Future<SyncPushPassReport> _startSync({
+    bool scheduleImmediateRetry = false,
+    bool bootstrap = false,
+  }) {
     final decision = ref.read(syncPushAuthorizationProvider);
-    if (!decision.isAuthorized) {
+    final pullEnabled = ref.read(syncPullEnabledProvider);
+    if (bootstrap ? !pullEnabled : !decision.isAuthorized && !pullEnabled) {
       final denied = SyncPushPassReport(
         status: SyncPushPassStatus.deniedByPolicy,
         blockReason: decision.blockReason,
@@ -930,6 +1178,7 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
     final future = _runPushNow(
       scope: scope,
       scheduleImmediateRetry: scheduleImmediateRetry,
+      bootstrap: bootstrap,
     );
     scope.inFlightPushNow = future;
     return future.whenComplete(() {
@@ -942,9 +1191,24 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
   Future<SyncPushPassReport> _runPushNow({
     required _SyncPushWorkerScope scope,
     required bool scheduleImmediateRetry,
+    required bool bootstrap,
   }) async {
+    final pullEnabled = ref.read(syncPullEnabledProvider);
+    final pushEnabled = ref.read(syncPushAuthorizationProvider).isAuthorized;
+    final override = pullEnabled
+        ? ref.read(syncPullTransportOverrideProvider)
+        : null;
     final transport = await _resolveTransport();
-    if (transport == null) {
+    if (!ref.mounted || scope.isDisposed) {
+      return const SyncPushPassReport(status: SyncPushPassStatus.cancelled);
+    }
+    final pull = pullEnabled
+        ? override ??
+              (transport is SyncPullTransport
+                  ? transport as SyncPullTransport
+                  : null)
+        : null;
+    if ((pullEnabled && pull == null) || (!pullEnabled && transport == null)) {
       return const SyncPushPassReport(
         status: SyncPushPassStatus.deniedByPolicy,
         blockReason: SyncPushBlockReason.unconfiguredSupabase,
@@ -964,13 +1228,30 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
         scope.worker == null ||
         scope.worker!.isDisposed ||
         scope.worker!.owner != scope.owner ||
-        !identical(scope.worker!.store.db, scope.db);
+        !identical(scope.worker!.store.db, scope.db) ||
+        (scope.worker!.pullTransport != null) != (pull != null) ||
+        (scope.worker!.transport != null) != (pushEnabled && transport != null);
     if (needsFreshWorker) {
       final created = SyncPushWorker(
         owner: scope.owner,
         sessionGeneration: scope.generation,
         store: OutboxStore(scope.db),
-        transport: transport,
+        transport: pushEnabled ? transport : null,
+        pullTransport: pull,
+        verifyEmptyBootstrap: () async {
+          final adapter = await ref.read(authAdapterProvider.future);
+          if (scope.isDisposed) return false;
+          final result = await adapter.probeRemoteCloudFootprint(
+            expectedOwner: scope.owner,
+          );
+          return result is CloudFootprintEmpty;
+        },
+        pullStore: pull == null
+            ? null
+            : PullStore(
+                scope.db,
+                nextConflictId: ref.read(idGeneratorProvider).newUuid,
+              ),
         clock: ref.read(cashFlowClockProvider),
         idGenerator: ref.read(idGeneratorProvider),
         backoffCalculator: SyncBackoffCalculator(
@@ -984,9 +1265,11 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
             ref.mounted &&
             identical(ref.read(_syncPushWorkerScopeProvider), scope),
         tryRefreshSession: () async {
-          final result = await ref
-              .read(authControllerProvider.notifier)
-              .refreshSession();
+          // Refresh at the adapter boundary. The controller's teardown can
+          // await this worker after a revoked session, so it cannot be awaited here.
+          final adapter = await ref.read(authAdapterProvider.future);
+          if (scope.isDisposed) return false;
+          final result = await adapter.refreshSession();
           return result is AuthRefreshSucceeded &&
               !scope.isDisposed &&
               ref.mounted &&
@@ -997,10 +1280,28 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
     }
 
     _isPushing = true;
+    _pullProgress = null;
     _emitCurrent();
     try {
       final report = await scope.worker!.runManualPushPass(
         scheduleImmediateRetry: scheduleImmediateRetry,
+        bootstrap: bootstrap,
+        onPullStart: () {
+          if (ref.mounted &&
+              !scope.isDisposed &&
+              identical(_boundScope, scope)) {
+            _isPulling = true;
+            _emitCurrent();
+          }
+        },
+        onPullProgress: (progress) {
+          if (ref.mounted &&
+              !scope.isDisposed &&
+              identical(_boundScope, scope)) {
+            _pullProgress = progress;
+            _emitCurrent();
+          }
+        },
       );
       if (ref.mounted && !scope.isDisposed && identical(_boundScope, scope)) {
         _lastReport = report;
@@ -1014,6 +1315,7 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
     } finally {
       if (ref.mounted && !scope.isDisposed && identical(_boundScope, scope)) {
         _isPushing = false;
+        _isPulling = false;
         _emitCurrent();
       }
     }
@@ -1052,6 +1354,9 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
       policyDecision: decision,
       isPushing: _isPushing,
       lastReport: _lastReport,
+      pullEnabled: ref.read(syncPullEnabledProvider),
+      isPulling: _isPulling,
+      pullProgress: _pullProgress,
       openConflicts: _openConflicts,
       rejectedOperations: _rejectedOperations,
     );

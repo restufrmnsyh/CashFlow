@@ -26,6 +26,8 @@ class SyncCenterScreen extends ConsumerWidget {
     final syncState = ref.watch(syncCenterControllerProvider);
     final auth = ref.watch(authControllerProvider);
     final summary = syncState.summary;
+    final pullCursor = syncState.pullProgress?.cursor;
+    final pullHighWater = syncState.pullProgress?.highWater;
 
     final statusVisual = _resolveStatusPresentation(context, syncState);
 
@@ -98,7 +100,8 @@ class SyncCenterScreen extends ConsumerWidget {
                             ?.copyWith(color: c.ink),
                       ),
                     ),
-                    if (syncState.policyDecision.isAuthorized) ...[
+                    if (syncState.policyDecision.isAuthorized ||
+                        syncState.pullEnabled) ...[
                       const SizedBox(height: 16),
                       SizedBox(
                         width: double.infinity,
@@ -123,7 +126,9 @@ class SyncCenterScreen extends ConsumerWidget {
                                   ),
                                 )
                               : Text(
-                                  summary.retryCount > 0
+                                  syncState.pullEnabled
+                                      ? 'Perbarui data cloud'
+                                      : summary.retryCount > 0
                                       ? 'Coba unggah ulang'
                                       : 'Unggah perubahan ke server',
                                 ),
@@ -164,9 +169,14 @@ class SyncCenterScreen extends ConsumerWidget {
                   value: '${summary.acknowledgedCount}',
                 ),
                 _MetricRow(
-                  label: 'Sinkronisasi penuh (pull M6B)',
-                  value: summary.cloudBootstrapInitialized
-                      ? 'Aktif'
+                  label: syncState.pullEnabled
+                      ? 'Kursor perubahan cloud'
+                      : 'Sinkronisasi penuh (pull M6B)',
+                  value:
+                      syncState.pullEnabled && summary.cloudBootstrapInitialized
+                      ? (syncState.pullProgress == null
+                            ? summary.lastPullCursor.toString()
+                            : '$pullCursor dari $pullHighWater')
                       : 'Belum tersedia',
                   divider: false,
                 ),
@@ -209,7 +219,9 @@ class SyncCenterScreen extends ConsumerWidget {
             const SizedBox(height: 24),
             if (!auth.isDebugPreview)
               Text(
-                'Catatan: CashFlow belum menampilkan status "Tersinkron" penuh sebelum sinkronisasi dua arah dan pemulihan awal cloud (M6B) selesai diverifikasi.',
+                syncState.pullEnabled
+                    ? 'Perubahan cloud diambil saat Anda memperbarui data. Konflik yang membutuhkan tinjauan tetap ditampilkan di sini.'
+                    : 'Catatan: CashFlow belum menampilkan status "Tersinkron" penuh sebelum sinkronisasi dua arah dan pemulihan awal cloud (M6B) selesai diverifikasi.',
                 style: Theme.of(context).textTheme.bodySmall
                     ?.copyWith(color: c.mutedInk),
               ),
@@ -228,9 +240,12 @@ class SyncCenterScreen extends ConsumerWidget {
         .read(syncCenterControllerProvider.notifier)
         .pushNow(scheduleImmediateRetry: scheduleImmediateRetry);
     if (!context.mounted) return;
+    final accepted = report.acceptedCount;
     final message = switch (report.status) {
       SyncPushPassStatus.completed =>
-        report.acceptedCount > 0
+        report.pullProgress != null
+            ? 'Perubahan cloud selesai diperiksa. Operasi diunggah: $accepted.'
+            : report.acceptedCount > 0
             ? '${report.acceptedCount} perubahan berhasil diunggah ke server (sinkronisasi penuh M6B belum aktif).'
             : 'Tidak ada perubahan tertunda untuk diunggah.',
       SyncPushPassStatus.completedWithBlockedWork =>
@@ -259,6 +274,38 @@ class SyncCenterScreen extends ConsumerWidget {
   ) {
     final c = CashFlowColors.of(context);
     final pending = syncState.summary.totalPendingCount;
+    final cursor = syncState.summary.lastPullCursor;
+    if (syncState.isPulling) {
+      final progress = syncState.pullProgress;
+      final pageStatus = progress == null
+          ? 'Memeriksa riwayat terbaru.'
+          : 'Kursor penyimpanan: ' +
+                progress.cursor.toString() +
+                ' dari ' +
+                progress.highWater.toString();
+      return _SyncStatusPresentation(
+        title: 'Mengambil perubahan cloud',
+        subtitle: pageStatus,
+        guidance: 'Perubahan yang telah disimpan tetap tersedia jika koneksi terputus.',
+        badgeBg: c.brandTint,
+        badgeInk: c.brand,
+      );
+    }
+    if (syncState.pullEnabled &&
+        syncState.summary.cloudBootstrapInitialized &&
+        (syncState.uiStatus == SyncUiStatus.localOnly ||
+            syncState.uiStatus == SyncUiStatus.uploadedPendingFullSync)) {
+      final error = syncState.lastReport?.lastErrorMessage;
+      return _SyncStatusPresentation(
+        title: error == null
+            ? 'Data cloud tersedia'
+            : 'Pemeriksaan cloud dijeda',
+        subtitle: 'Kursor yang tersimpan: $cursor',
+        guidance: error ?? 'Periksa perubahan terbaru secara manual. Konflik memerlukan tinjauan.',
+        badgeBg: error == null ? c.brandTint : c.warningTint,
+        badgeInk: error == null ? c.brand : c.warningInk,
+      );
+    }
     switch (syncState.uiStatus) {
       case SyncUiStatus.syncing:
         return _SyncStatusPresentation(

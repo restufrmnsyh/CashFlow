@@ -196,3 +196,19 @@ final syncPushPolicyProvider = Provider<SyncPushPolicy>((ref) {
   final buildMode = ref.watch(appBuildModeProvider);
   return SyncPushPolicy.fromEnvironment(buildMode: buildMode);
 });
+
+/// Separate opt-in for M6B. The same hard production/release guards and
+/// exact staging-owner checks apply independently of the M6A push flags.
+final syncPullPolicyProvider = Provider<SyncPushPolicy>(
+  (ref) => SyncPushPolicy(
+    enableLocalPush: const bool.fromEnvironment(
+      'CASHFLOW_M6B_ENABLE_LOCAL_PULL',
+    ),
+    enableStagingPush: const bool.fromEnvironment(
+      'CASHFLOW_M6B_ENABLE_STAGING_PULL',
+    ),
+    authorizedStagingOwnerIds: SyncPushPolicy._parseOwnerIds(
+      const String.fromEnvironment('CASHFLOW_M6B_AUTHORIZED_STAGING_OWNER_IDS'),
+    ),
+  ),
+);

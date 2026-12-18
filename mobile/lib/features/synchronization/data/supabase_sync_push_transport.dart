@@ -5,6 +5,7 @@ import 'dart:io';
 import '../../../core/config/supabase_config.dart';
 import '../../../core/database/owner_identity.dart';
 import '../../../core/sync/sync_protocol.dart';
+import '../../../core/sync/sync_pull_protocol.dart';
 
 /// Synchronous cancellation token allowing logout, account switching, or
 /// bounded transport timeouts to forcibly abort an in-flight HTTP socket.
@@ -73,12 +74,20 @@ abstract interface class SyncPushTransport {
   });
 }
 
+abstract interface class SyncPullTransport {
+  Future<SyncPullPage> pullPage({
+    required SyncPullRequest request,
+    required SyncCancelToken cancelToken,
+  });
+}
+
 /// Real PostgREST RPC transport calling `POST /rest/v1/rpc/push_sync_operation`
 /// with true socket-level bounded timeout (default 30 seconds) and immediate
 /// cancellation on logout/account switch.
 ///
 /// Never logs access tokens, publishable keys, or sensitive payloads.
-final class SupabaseSyncPushTransport implements SyncPushTransport {
+final class SupabaseSyncPushTransport
+    implements SyncPushTransport, SyncPullTransport {
   static const Duration defaultRequestTimeout = Duration(seconds: 30);
 
   SupabaseSyncPushTransport({
@@ -99,22 +108,47 @@ final class SupabaseSyncPushTransport implements SyncPushTransport {
     required SyncOperationEnvelope envelope,
     required SyncCancelToken cancelToken,
   }) async {
-    if (cancelToken.isCancelled) {
-      throw const SyncCancelledException();
-    }
+    final decoded = await _postRpc(
+      owner: OwnerIdentity.parse(envelope.ownerId),
+      rpc: 'push_sync_operation',
+      body: {'p_envelope': envelope.toWireJson()},
+      cancelToken: cancelToken,
+    );
+    return SyncPushReceipt.parseAndVerify(rawJson: decoded, expected: envelope);
+  }
 
-    final expectedOwner = OwnerIdentity.parse(envelope.ownerId);
-    final tokenSnapshot = readAccessToken(expectedOwner);
+  @override
+  Future<SyncPullPage> pullPage({
+    required SyncPullRequest request,
+    required SyncCancelToken cancelToken,
+  }) async {
+    final decoded = await _postRpc(
+      owner: request.owner,
+      rpc: 'pull_sync_changes',
+      body: {'p_request': request.toWireJson()},
+      cancelToken: cancelToken,
+      pull: true,
+    );
+    return SyncPullPage.parse(decoded, request);
+  }
+
+  Future<Object?> _postRpc({
+    required OwnerIdentity owner,
+    required String rpc,
+    required Map<String, Object?> body,
+    required SyncCancelToken cancelToken,
+    bool pull = false,
+  }) async {
+    if (cancelToken.isCancelled) throw const SyncCancelledException();
+    final tokenSnapshot = readAccessToken(owner);
     if (tokenSnapshot == null ||
-        tokenSnapshot.owner != expectedOwner ||
+        tokenSnapshot.owner != owner ||
         tokenSnapshot.accessToken.isEmpty) {
       throw const SyncAuthExpiredException();
     }
-
-    final endpoint = config.url.resolve('/rest/v1/rpc/push_sync_operation');
-    final bodyBytes = utf8.encode(
-      jsonEncode(<String, Object?>{'p_envelope': envelope.toWireJson()}),
-    );
+    final endpoint = config.url.resolve('/rest/v1/rpc/$rpc');
+    final bodyBytes = utf8.encode(jsonEncode(body));
+    final action = pull ? 'pengambilan' : 'unggah';
 
     final rawClient = _httpClientFactory()..connectionTimeout = requestTimeout;
     var timedOut = false;
@@ -137,6 +171,7 @@ final class SupabaseSyncPushTransport implements SyncPushTransport {
 
     try {
       final request = await rawClient.postUrl(endpoint);
+      request.followRedirects = false;
       request.headers.set('apikey', config.publishableKey);
       request.headers.set(
         HttpHeaders.authorizationHeader,
@@ -151,7 +186,7 @@ final class SupabaseSyncPushTransport implements SyncPushTransport {
       request.add(bodyBytes);
 
       final response = await request.close();
-      const maxResponseBytes = 1024 * 1024;
+      final maxResponseBytes = pull ? syncPullMaxResponseBytes : 1024 * 1024;
       final responseBytes = <int>[];
       await for (final chunk in response) {
         if (responseBytes.length + chunk.length > maxResponseBytes) {
@@ -177,8 +212,23 @@ final class SupabaseSyncPushTransport implements SyncPushTransport {
         throw const SyncCancelledException();
       }
 
-      final responseText = utf8.decode(responseBytes, allowMalformed: true);
-      final dynamic decoded = _tryDecodeJson(responseText);
+      if (pull) {
+        final current = readAccessToken(owner);
+        if (current == null ||
+            current.owner != owner ||
+            current.sessionGeneration != tokenSnapshot.sessionGeneration) {
+          throw const SyncCancelledException();
+        }
+      }
+      final decoded = _tryDecodeJson(
+        utf8.decode(responseBytes, allowMalformed: !pull),
+      );
+      if (pull &&
+          statusCode == HttpStatus.forbidden &&
+          decoded is Map &&
+          decoded['message'] == kSyncOwnerNotAuthorizedReason) {
+        throw const SyncServerAuthorizationException();
+      }
 
       if (statusCode == HttpStatus.unauthorized ||
           statusCode == HttpStatus.forbidden) {
@@ -204,14 +254,11 @@ final class SupabaseSyncPushTransport implements SyncPushTransport {
           }
         }
         throw SyncProtocolFailure(
-          'Permintaan unggah ditolak server (HTTP $statusCode).',
+          'Permintaan $action ditolak server (HTTP $statusCode).',
         );
       }
 
-      return SyncPushReceipt.parseAndVerify(
-        rawJson: decoded,
-        expected: envelope,
-      );
+      return decoded;
     } on SyncPushException {
       rethrow;
     } on Object catch (error) {
@@ -224,7 +271,7 @@ final class SupabaseSyncPushTransport implements SyncPushTransport {
       }
       if (timedOut || error is TimeoutException) {
         throw SyncTimeoutException(
-          'Permintaan unggah melebihi batas waktu ${requestTimeout.inSeconds} detik.',
+          'Permintaan $action melebihi batas waktu ${requestTimeout.inSeconds} detik.',
           error,
         );
       }
@@ -237,10 +284,21 @@ final class SupabaseSyncPushTransport implements SyncPushTransport {
           error,
         );
       }
+      if (pull && error is FormatException) {
+        throw const SyncProtocolFailure(
+          'Format respons perubahan cloud tidak valid.',
+        );
+      }
       throw SyncNetworkException(
-        'Terjadi gangguan transportasi saat mengunggah perubahan.',
+        pull
+            ? 'Gagal mengambil perubahan cloud.'
+            : 'Terjadi gangguan transportasi saat mengunggah perubahan.',
         error,
       );
+    } finally {
+      timer.cancel();
+      cancelToken.removeListener(onCancel);
+      rawClient.close(force: true);
     }
   }
 
