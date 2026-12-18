@@ -1,6 +1,6 @@
 # M6A Hosted Rollout Hardening — Server-Side Owner Allowlist
 
-Status: implemented and verified on a disposable local Supabase stack (not committed, not deployed).
+**Status: M6A development sign-off PASS (18 December 2026).** Hardening was committed in `e9d552c`, deployed to staging, and verified with native Android denial, authorized push, and hosted PostgreSQL reconciliation. [Android and hosted verification](M6A_ANDROID_HOSTED_VERIFICATION.md)
 Baseline: `925685a` (`feat(sync): implement secure push synchronization and server protocol`).
 
 ## Why
@@ -9,14 +9,14 @@ The hosted deployment preflight returned NO-GO because any authenticated user co
 `public.push_sync_operation(jsonb)` and the Flutter staging allowlist was client-side only.
 The server now enforces a deny-by-default owner allowlist before any write.
 
-## Hosted migration history (read-only, 16 December 2026)
+## Pre-deployment migration history (read-only, 16 December 2026)
 
 Verified through a read-only PostgreSQL connection to `cashflow-staging` (`default_transaction_read_only=on`):
 
 - `supabase_migrations.schema_migrations`: only `20261208000001` and `20261208000002` (M5A).
 - No `cashflow_sync` schema, no `cashflow_sync_writer` role, no `public.push_sync_operation`.
-- Conclusion: M6A was never applied to hosted, so the hardening is folded into
-  `20261216000001_m6a_sync_push_rpc.sql` (no new migration and no rewrite of an applied one).
+- At that point M6A was unapplied on hosted staging. The hardening was included in
+  `20261216000001_m6a_sync_push_rpc.sql` before the migration was deployed.
 - Limit: the Supabase CLI access token was invalid (`supabase projects list` failed), so the
   management API was not used; only the database connection was. No hosted data was changed.
 
@@ -84,3 +84,7 @@ preflight approval. Never place real UUIDs in source, migrations or docs.
 | `flutter test --no-pub` (Docker stopped) | **337 passed, 0 failed, 12 skipped** |
 
 See also [docs/TESTING.md](TESTING.md).
+
+## Hosted rollout and Android verification (17–18 December 2026)
+
+The migration was deployed with an empty server allowlist. The authorized Flutter staging client received `sync_owner_not_authorized` and preserved all 13 operations across denial and restart. A one-time challenge and matching SHA-256 verified that the Android owner was the single active owner in the hosted allowlist. That owner then pushed 13/13 operations, and read-only PostgreSQL reconciliation matched receipt hashes, journal entries, entity versions, and financial totals. [Verification and scoped recovery rehearsal](M6A_ANDROID_HOSTED_VERIFICATION.md)
