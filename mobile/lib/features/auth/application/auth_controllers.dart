@@ -795,6 +795,24 @@ final class AuthController extends Notifier<AppAuthState> {
     }
   });
 
+  /// Escalates a session revocation observed outside [AuthController] (such as
+  /// during a sync push/pull pass) into the unified M5B durable termination
+  /// barrier, strictly scoped to [expectedOwner].
+  Future<void> handleObservedSessionRevocation({
+    required OwnerIdentity expectedOwner,
+    required AuthFailure failure,
+  }) => _serialize(() async {
+    if (!state.hasActiveOwnerSession ||
+        state.isDebugPreview ||
+        state.activeOwner != expectedOwner) {
+      return;
+    }
+    await _terminateRevokedSession(
+      failure: failure,
+      returningOwner: state.returningOwner,
+    );
+  });
+
   /// Handles an incoming deep-link callback URI through strict PKCE validation.
   Future<AuthFailure?> handleCallbackUri(Uri uri) => _serialize(() async {
     final validator = ref.read(authCallbackValidatorProvider);

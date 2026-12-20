@@ -101,7 +101,8 @@ class SyncCenterScreen extends ConsumerWidget {
                       ),
                     ),
                     if (syncState.policyDecision.isAuthorized ||
-                        syncState.pullEnabled) ...[
+                        (syncState.pullEnabled &&
+                            syncState.isOnlineAuthenticated)) ...[
                       const SizedBox(height: 16),
                       SizedBox(
                         width: double.infinity,
@@ -178,8 +179,16 @@ class SyncCenterScreen extends ConsumerWidget {
                             ? summary.lastPullCursor.toString()
                             : '$pullCursor dari $pullHighWater')
                       : 'Belum tersedia',
-                  divider: false,
+                  divider: syncState.pullEnabled,
                 ),
+                if (syncState.pullEnabled)
+                  _MetricRow(
+                    label: 'Pemeriksaan cloud terakhir',
+                    value: summary.lastPullAtMs == null
+                        ? 'Belum pernah'
+                        : _formatJakartaTimestamp(summary.lastPullAtMs!),
+                    divider: false,
+                  ),
               ],
             ),
             if (syncState.openConflicts.isNotEmpty) ...[
@@ -279,10 +288,7 @@ class SyncCenterScreen extends ConsumerWidget {
       final progress = syncState.pullProgress;
       final pageStatus = progress == null
           ? 'Memeriksa riwayat terbaru.'
-          : 'Kursor penyimpanan: ' +
-                progress.cursor.toString() +
-                ' dari ' +
-                progress.highWater.toString();
+          : 'Kursor penyimpanan: ${progress.cursor} dari ${progress.highWater}';
       return _SyncStatusPresentation(
         title: 'Mengambil perubahan cloud',
         subtitle: pageStatus,
@@ -296,12 +302,16 @@ class SyncCenterScreen extends ConsumerWidget {
         (syncState.uiStatus == SyncUiStatus.localOnly ||
             syncState.uiStatus == SyncUiStatus.uploadedPendingFullSync)) {
       final error = syncState.lastReport?.lastErrorMessage;
+      final lastPullAt = syncState.summary.lastPullAtMs;
+      final subtitle = lastPullAt == null
+          ? 'Kursor tersimpan: $cursor'
+          : 'Kursor $cursor • ${_formatJakartaTimestamp(lastPullAt)}';
       return _SyncStatusPresentation(
         title: error == null
             ? 'Data cloud tersedia'
             : 'Pemeriksaan cloud dijeda',
-        subtitle: 'Kursor yang tersimpan: $cursor',
-        guidance: error ?? 'Periksa perubahan terbaru secara manual. Konflik memerlukan tinjauan.',
+        subtitle: subtitle,
+        guidance: error ?? 'Perubahan cloud diperiksa secara manual. Penyelesaian konflik penuh tersedia pada M6C.',
         badgeBg: error == null ? c.brandTint : c.warningTint,
         badgeInk: error == null ? c.brand : c.warningInk,
       );
@@ -419,6 +429,16 @@ final class _SyncStatusPresentation {
   final Color badgeInk;
 }
 
+String _formatJakartaTimestamp(int utcEpochMs) {
+  final wib = DateTime.fromMillisecondsSinceEpoch(
+    utcEpochMs + const Duration(hours: 7).inMilliseconds,
+    isUtc: true,
+  );
+  String pad2(int value) => value.toString().padLeft(2, '0');
+  return '${pad2(wib.day)}/${pad2(wib.month)}/${wib.year} '
+      '${pad2(wib.hour)}:${pad2(wib.minute)} WIB';
+}
+
 class _MetricRow extends StatelessWidget {
   const _MetricRow({
     required this.label,
@@ -441,15 +461,21 @@ class _MetricRow extends StatelessWidget {
         border: divider ? Border(bottom: BorderSide(color: c.border)) : null,
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
+            flex: 3,
             child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
           ),
           const SizedBox(width: 12),
-          Text(
-            value,
-            style: Theme.of(context).textTheme.titleSmall
-                ?.copyWith(color: c.ink),
+          Flexible(
+            flex: 2,
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: Theme.of(context).textTheme.titleSmall
+                  ?.copyWith(color: c.ink),
+            ),
           ),
         ],
       ),

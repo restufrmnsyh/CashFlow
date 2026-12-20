@@ -30,6 +30,7 @@ import 'package:cashflow/features/auth/application/auth_controllers.dart';
 import 'package:cashflow/features/auth/data/secure_auth_storage.dart';
 import 'package:cashflow/features/auth/domain/auth_adapter.dart';
 import 'package:cashflow/features/auth/domain/auth_failure.dart';
+import 'package:cashflow/features/auth/domain/auth_models.dart';
 import 'package:cashflow/features/onboarding/application/onboarding_controllers.dart';
 import 'package:cashflow/features/onboarding/domain/onboarding_models.dart';
 import 'package:cashflow/features/settings/application/appearance.dart';
@@ -44,7 +45,7 @@ import '../auth/auth_fake_adapter.dart';
 final _owner = OwnerIdentity.parse('11111111-1111-4111-8111-111111111111');
 final _clock = FixedCashFlowClock(DateTime.utc(2026, 12, 17, 5));
 final _now = _clock.nowEpochMs();
-String _id(int n) => '00000000-0000-4000-8000-' + n.toString().padLeft(12, '0');
+String _id(int n) => '00000000-0000-4000-8000-${n.toString().padLeft(12, '0')}';
 
 Map<String, Object?> _entry(
   int seq,
@@ -247,14 +248,9 @@ Future<void> _waitForBootstrap(
     await Future<void>.delayed(const Duration(milliseconds: 10));
   }
   final current = container.read(ownerBootstrapControllerProvider);
-  fail(
-    'Bootstrap result differs: ' +
-        current.status.name +
-        ' ' +
-        (current.authFailure?.userMessage ??
-            current.storageFailure?.message ??
-            ''),
-  );
+  final detail =
+      current.authFailure?.userMessage ?? current.storageFailure?.message ?? '';
+  fail('Bootstrap result differs: ${current.status.name} $detail');
 }
 
 ProviderContainer _routeContainer(
@@ -413,7 +409,7 @@ void main() {
       expect(await db.select(db.wallets).get(), isEmpty);
       expect(await db.select(db.syncOutbox).get(), isEmpty);
       final sidecar = Directory(
-        db.owner.resolveDatabaseFilePath(tmp) + '.pull-conflicts',
+        '${db.owner.resolveDatabaseFilePath(tmp)}.pull-conflicts',
       );
       expect(await sidecar.list().toList(), hasLength(1));
     },
@@ -680,78 +676,231 @@ void main() {
   }
 
   testWidgets(
-    'opted-in pull UI fits a narrow large-text screen in both themes',
+    'opted-in pull UI fits 360dp/390dp large-text screens in both themes, shows lastPullAt & 48dp button, and hides pull action when offline',
     (tester) async {
-      final container = _routeContainer(FakeAuthAdapter(), _Pull(_fixture));
+      final fake = FakeAuthAdapter();
+      final container = _routeContainer(fake, _Pull(_fixture));
       addTearDown(container.dispose);
+      late AuthController auth;
       await tester.runAsync(() async {
-        await _signIn(container);
+        auth = await _signIn(container);
         await _waitForBootstrap(container, OwnerBootstrapStatus.ready);
       });
-      await tester.binding.setSurfaceSize(const Size(360, 780));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      for (final dark in [false, true]) {
-        await tester.pumpWidget(
-          UncontrolledProviderScope(
-            container: container,
-            child: MaterialApp(
-              theme: dark ? CashFlowTheme.dark : CashFlowTheme.light,
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: TextScaler.linear(2)),
-                child: child!,
+      for (final width in [360.0, 390.0]) {
+        await tester.binding.setSurfaceSize(Size(width, 780));
+        for (final dark in [false, true]) {
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: MaterialApp(
+                theme: dark ? CashFlowTheme.dark : CashFlowTheme.light,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2)),
+                  child: child!,
+                ),
+                home: const SyncCenterScreen(),
               ),
-              home: const SyncCenterScreen(),
             ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(find.text('Perbarui data cloud'), findsOneWidget);
-        expect(find.text('Tersinkron'), findsNothing);
-        expect(tester.takeException(), isNull);
+          );
+          await tester.pumpAndSettle();
+          final buttonFinder = find.widgetWithText(
+            FilledButton,
+            'Perbarui data cloud',
+          );
+          expect(buttonFinder, findsOneWidget);
+          expect(tester.getSize(buttonFinder).height, greaterThanOrEqualTo(48));
+          expect(find.text('Pemeriksaan cloud terakhir'), findsOneWidget);
+          expect(find.textContaining('WIB'), findsWidgets);
+          expect(find.text('Tersinkron'), findsNothing);
+          expect(tester.takeException(), isNull);
+        }
       }
+
+      // Offline returning owner MUST NOT see an actionable manual pull button.
+      await tester.runAsync(() async {
+        fake.nextRefreshResult = const AuthRefreshOffline(NetworkAuthFailure());
+        await auth.refreshSession();
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('Luring — tersimpan di perangkat'), findsOneWidget);
+      expect(find.text('Perbarui data cloud'), findsNothing);
+      expect(
+        container.read(syncCenterControllerProvider).canManuallyPush,
+        isFalse,
+      );
+      expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 
-  test('equal-version mismatch and stale versions stop without advancing', () async {
-    final db = database();
-    addTearDown(db.close);
-    final store = storeFor(db);
-    final transport = _Pull([..._fixture]);
-    final worker = _worker(db,store,transport);
-    expect((await worker.runManualPushPass(bootstrap:true)).status, SyncPushPassStatus.completed);
-    transport.entries.add(_entry(14,'profiles',2,_profile('Mismatched'),version:2));
-    expect((await worker.runManualPushPass()).status, SyncPushPassStatus.pausedProtocolError);
-    transport.entries[13]=_entry(14,'profiles',2,_profile('Satu'));
-    expect((await worker.runManualPushPass()).status, SyncPushPassStatus.pausedProtocolError);
-    expect((await store.readCheckpoint())!.cursor,13);
-    expect((await db.select(db.profiles).getSingle()).displayName,'Dua');
-  });
+  test(
+    'equal-version mismatch and stale versions stop without advancing',
+    () async {
+      final db = database();
+      addTearDown(db.close);
+      final store = storeFor(db);
+      final transport = _Pull([..._fixture]);
+      final worker = _worker(db, store, transport);
+      expect(
+        (await worker.runManualPushPass(bootstrap: true)).status,
+        SyncPushPassStatus.completed,
+      );
+      transport.entries.add(
+        _entry(14, 'profiles', 2, _profile('Mismatched'), version: 2),
+      );
+      expect(
+        (await worker.runManualPushPass()).status,
+        SyncPushPassStatus.pausedProtocolError,
+      );
+      transport.entries[13] = _entry(14, 'profiles', 2, _profile('Satu'));
+      expect(
+        (await worker.runManualPushPass()).status,
+        SyncPushPassStatus.pausedProtocolError,
+      );
+      expect((await store.readCheckpoint())!.cursor, 13);
+      expect((await db.select(db.profiles).getSingle()).displayName, 'Dua');
+    },
+  );
 
   test('bootstrap offline with no initialized checkpoint remains blocked and retryable', () async {
-    final fake=FakeAuthAdapter();
-    final transport=_Pull(_fixture,failAt:0);
-    final container=_routeContainer(fake,transport);
+    final fake = FakeAuthAdapter();
+    final transport = _Pull(_fixture, failAt: 0);
+    final container = _routeContainer(fake, transport);
     addTearDown(container.dispose);
-    final auth=await _signIn(container);
-    await _waitForBootstrap(container,OwnerBootstrapStatus.bootstrapBlocked);
-    expect(container.read(appGateStateProvider).asData?.value,BootstrapState.onboardingRequired);
-    fake.nextRefreshResult=const AuthRefreshOffline(NetworkAuthFailure());
+    final auth = await _signIn(container);
+    await _waitForBootstrap(container, OwnerBootstrapStatus.bootstrapBlocked);
+    expect(
+      container.read(appGateStateProvider).asData?.value,
+      BootstrapState.onboardingRequired,
+    );
+    fake.nextRefreshResult = const AuthRefreshOffline(NetworkAuthFailure());
     await auth.refreshSession();
-    await _waitForBootstrap(container,OwnerBootstrapStatus.bootstrapBlocked);
-    expect(container.read(ownerBootstrapControllerProvider).cloudBootstrapComplete,isFalse);
-    expect(container.read(appGateStateProvider).asData?.value,BootstrapState.onboardingRequired);
+    await _waitForBootstrap(container, OwnerBootstrapStatus.bootstrapBlocked);
+    expect(
+      container.read(ownerBootstrapControllerProvider).cloudBootstrapComplete,
+      isFalse,
+    );
+    expect(
+      container.read(appGateStateProvider).asData?.value,
+      BootstrapState.onboardingRequired,
+    );
+  });
+
+  test('returning owner whose sole wallet is archived completes cloud bootstrap and preserves balance', () async {
+    final archivedHistory = [
+      _entry(1, 'wallets', 1, _wallet('cash', 750000)),
+      _entry(2, 'profiles', 2, _profile('Rani')),
+      _entry(
+        3,
+        'wallets',
+        1,
+        _wallet('cash', 750000, archivedAt: _now + 60000),
+        version: 2,
+      ),
+    ];
+    final fake = FakeAuthAdapter();
+    final container = _routeContainer(fake, _Pull(archivedHistory));
+    addTearDown(container.dispose);
+    await _signIn(container);
+    await _waitForBootstrap(container, OwnerBootstrapStatus.ready);
+    final db = container.read(requiredOwnerDatabaseProvider);
+    final checkpoint = (await PullStore(
+      db,
+      nextConflictId: const UuidV4Generator().newUuid,
+    ).readCheckpoint())!;
+    expect((checkpoint.cursor, checkpoint.initialized), (3, true));
+    final wallet = await db.select(db.wallets).getSingle();
+    expect(wallet.archivedAt, _now + 60000);
+    expect(await FinancialQueryService(db).getTotalBalance(), 750000);
+  });
+
+  test(
+    'pull domain application invalidates reactive Drift streams immediately',
+    () async {
+      final db = database();
+      addTearDown(db.close);
+      final store = storeFor(db);
+      final transport = _Pull([..._fixture]);
+      final worker = _worker(db, store, transport);
+      expect(
+        (await worker.runManualPushPass(bootstrap: true)).status,
+        SyncPushPassStatus.completed,
+      );
+
+      final balances = <int>[];
+      final walletNames = <String>[];
+      final balSub = FinancialQueryService(db)
+          .watchTotalBalance()
+          .listen(balances.add);
+      final walletSub =
+          (db.select(db.wallets)..where((t) => t.id.equals(_id(1))))
+              .watchSingle()
+              .listen((w) => walletNames.add(w.name));
+      addTearDown(balSub.cancel);
+      addTearDown(walletSub.cancel);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(balances, contains(3322500));
+      expect(walletNames, contains('Tunai'));
+
+      transport.entries.add(
+        _entry(14, 'wallets', 1, {
+          ..._wallet('cash', 600000),
+          'name': 'Tunai Baru',
+        }, version: 2),
+      );
+      expect(
+        (await worker.runManualPushPass()).status,
+        SyncPushPassStatus.completed,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(balances.last, 3422500);
+      expect(walletNames.last, 'Tunai Baru');
+    },
+  );
+
+  test('pull auth expiry with revoked refresh token escalates to AuthController termination barrier without deadlock', () async {
+    final fake = FakeAuthAdapter();
+    final transport = _AuthExpiringPull(_fixture);
+    final container = _routeContainer(fake, transport);
+    addTearDown(container.dispose);
+    await _signIn(container);
+    await _waitForBootstrap(container, OwnerBootstrapStatus.ready);
+
+    transport.expireNext = true;
+    fake.nextRefreshResult = const AuthRefreshRevoked(SessionRevokedFailure());
+    final report = await container
+        .read(syncCenterControllerProvider.notifier)
+        .pushNow();
+    expect(report.status, SyncPushPassStatus.pausedAuthRequired);
+
+    // Escalated revocation completes asynchronously without deadlocking worker teardown.
+    for (var i = 0; i < 50; i++) {
+      if (container.read(authControllerProvider).status ==
+          AuthStatus.sessionRevoked) {
+        break;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(
+      container.read(authControllerProvider).status,
+      AuthStatus.sessionRevoked,
+    );
   });
 
   test('loopback pull maps denial, rejects rotated session and bounds a stalled request', () async {
-    final server=await HttpServer.bind(InternetAddress.loopbackIPv4,0);
-    addTearDown(() => server.close(force:true));
-    var generation=1;
-    var status=HttpStatus.forbidden;
-    var stall=false;
-    final firstRead=Completer<void>();
-    final reply=Completer<void>();
+    final previousOverrides = HttpOverrides.current;
+    HttpOverrides.global = null;
+    addTearDown(() => HttpOverrides.global = previousOverrides);
+
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    var generation = 1;
+    var status = HttpStatus.forbidden;
+    var stall = false;
+    final firstRead = Completer<void>();
+    final reply = Completer<void>();
     server.listen((request) async {
       await request.drain<void>();
       if (stall) {
@@ -759,37 +908,65 @@ void main() {
         await request.response.close();
         return;
       }
-      request.response.statusCode=status;
-      if (status==HttpStatus.forbidden) {
-        request.response.write(jsonEncode({'message':'sync_owner_not_authorized'}));
+      request.response.statusCode = status;
+      if (status == HttpStatus.forbidden) {
+        request.response.write(
+          jsonEncode({'message': 'sync_owner_not_authorized'}),
+        );
       } else {
         generation++;
-        request.response.write(jsonEncode(_wire(SyncPullRequest(owner:_owner,cursor:0),[])));
+        request.response.write(
+          jsonEncode(_wire(SyncPullRequest(owner: _owner, cursor: 0), [])),
+        );
       }
       if (!firstRead.isCompleted) firstRead.complete();
       await request.response.close();
     });
-    final transport=SupabaseSyncPushTransport(
-      config:SupabaseClientConfig(
-        environment:CashFlowEnvironment.local,
-        url:Uri.parse('http://127.0.0.1:' + server.port.toString()),
-        publishableKey:'local-pull-wire-fixture',authCallbackUri:cashFlowAuthCallbackUri,
+    final transport = SupabaseSyncPushTransport(
+      config: SupabaseClientConfig(
+        environment: CashFlowEnvironment.local,
+        url: Uri.parse('http://127.0.0.1:${server.port}'),
+        publishableKey: 'local-pull-wire-fixture',
+        authCallbackUri: cashFlowAuthCallbackUri,
       ),
-      readAccessToken:(owner) => OwnerAccessTokenSnapshot(
-        owner:owner,accessToken:'loopback-fixture-token',sessionGeneration:generation,
+      readAccessToken: (owner) => OwnerAccessTokenSnapshot(
+        owner: owner,
+        accessToken: 'loopback-fixture-token',
+        sessionGeneration: generation,
       ),
-      requestTimeout:const Duration(milliseconds:250),
+      requestTimeout: const Duration(milliseconds: 250),
     );
     Future<SyncPullPage> fetch() => transport.pullPage(
-      request:SyncPullRequest(owner:_owner,cursor:0),cancelToken:SyncCancelToken(),
+      request: SyncPullRequest(owner: _owner, cursor: 0),
+      cancelToken: SyncCancelToken(),
     );
-    await expectLater(fetch(),throwsA(isA<SyncServerAuthorizationException>()));
+    await expectLater(
+      fetch(),
+      throwsA(isA<SyncServerAuthorizationException>()),
+    );
     await firstRead.future;
-    status=HttpStatus.ok;
-    await expectLater(fetch(),throwsA(isA<SyncCancelledException>()));
-    stall=true;
-    await expectLater(fetch(),throwsA(isA<SyncTimeoutException>()));
+    status = HttpStatus.ok;
+    await expectLater(fetch(), throwsA(isA<SyncCancelledException>()));
+    stall = true;
+    await expectLater(fetch(), throwsA(isA<SyncTimeoutException>()));
     reply.complete();
   });
+}
 
+final class _AuthExpiringPull implements SyncPullTransport {
+  _AuthExpiringPull(this.entries);
+
+  final List<Map<String, Object?>> entries;
+  bool expireNext = false;
+
+  @override
+  Future<SyncPullPage> pullPage({
+    required SyncPullRequest request,
+    required SyncCancelToken cancelToken,
+  }) async {
+    if (expireNext) {
+      throw const SyncAuthExpiredException();
+    }
+    return SyncPullPage.parse(_wire(request, entries), request);
+  }
 }

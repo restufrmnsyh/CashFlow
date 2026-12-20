@@ -10,7 +10,6 @@ import 'package:cashflow/core/constants/cashflow_constants.dart';
 import 'package:cashflow/core/database/app_database.dart';
 import 'package:cashflow/core/database/database_providers.dart';
 import 'package:cashflow/core/database/financial_queries.dart';
-import 'package:cashflow/core/database/owner_identity.dart';
 import 'package:cashflow/core/sync/sync_protocol.dart';
 import 'package:cashflow/core/sync/sync_pull_protocol.dart';
 import 'package:cashflow/core/database/owner_database_manager.dart';

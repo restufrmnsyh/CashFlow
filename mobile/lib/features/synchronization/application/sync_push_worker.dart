@@ -17,6 +17,7 @@ import '../../../core/utils/id_generator.dart';
 import '../../../shared/providers/repository_providers.dart';
 import '../../auth/application/auth_controllers.dart';
 import '../../auth/domain/auth_adapter.dart';
+import '../../auth/domain/auth_failure.dart';
 import '../../auth/domain/auth_models.dart';
 import '../data/outbox_store.dart';
 import '../data/pull_store.dart';
@@ -894,6 +895,7 @@ final class SyncCenterState {
     required this.summary,
     required this.policyDecision,
     required this.isPushing,
+    this.isOnlineAuthenticated = true,
     this.lastReport,
     this.pullEnabled = false,
     this.isPulling = false,
@@ -906,6 +908,7 @@ final class SyncCenterState {
   final OutboxQueueSummary summary;
   final SyncPushAuthorizationDecision policyDecision;
   final bool isPushing;
+  final bool isOnlineAuthenticated;
   final SyncPushPassReport? lastReport;
   final bool pullEnabled;
   final bool isPulling;
@@ -915,10 +918,10 @@ final class SyncCenterState {
 
   bool get canManuallyPush =>
       !isPushing &&
+      isOnlineAuthenticated &&
+      uiStatus != SyncUiStatus.offline &&
       (policyDecision.isAuthorized ||
-          (pullEnabled &&
-              summary.cloudBootstrapInitialized &&
-              uiStatus != SyncUiStatus.offline));
+          (pullEnabled && summary.cloudBootstrapInitialized));
 }
 
 /// Owner-scoped reactive outbox summary stream provider.
@@ -994,6 +997,7 @@ final class _SyncPushWorkerScope {
 
   SyncPushWorker? worker;
   Future<SyncPushPassReport>? inFlightPushNow;
+  AuthFailure? revokedFailurePending;
   bool isDisposed = false;
 
   void attachWorker(SyncPushWorker created) {
@@ -1099,6 +1103,7 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
       summary: summary,
       policyDecision: decision,
       isPushing: _isPushing,
+      isOnlineAuthenticated: auth.status == AuthStatus.authenticated,
       lastReport: _lastReport,
       pullEnabled: pullEnabled,
       isPulling: _isPulling,
@@ -1125,6 +1130,7 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
           summary: state.summary,
           policyDecision: state.policyDecision,
           isPushing: state.isPushing,
+          isOnlineAuthenticated: state.isOnlineAuthenticated,
           lastReport: state.lastReport,
           pullEnabled: state.pullEnabled,
           isPulling: state.isPulling,
@@ -1265,11 +1271,16 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
             ref.mounted &&
             identical(ref.read(_syncPushWorkerScopeProvider), scope),
         tryRefreshSession: () async {
-          // Refresh at the adapter boundary. The controller's teardown can
-          // await this worker after a revoked session, so it cannot be awaited here.
+          // Refresh at the adapter boundary. The controller's teardown awaits
+          // this worker after a revoked session, so revocation is recorded here
+          // and escalated immediately after runManualPushPass exits.
           final adapter = await ref.read(authAdapterProvider.future);
           if (scope.isDisposed) return false;
           final result = await adapter.refreshSession();
+          if (result is AuthRefreshRevoked) {
+            scope.revokedFailurePending = result.failure;
+            return false;
+          }
           return result is AuthRefreshSucceeded &&
               !scope.isDisposed &&
               ref.mounted &&
@@ -1279,6 +1290,7 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
       scope.attachWorker(created);
     }
 
+    scope.revokedFailurePending = null;
     _isPushing = true;
     _pullProgress = null;
     _emitCurrent();
@@ -1313,10 +1325,22 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
       }
       return report;
     } finally {
+      final revokedFailure = scope.revokedFailurePending;
+      scope.revokedFailurePending = null;
       if (ref.mounted && !scope.isDisposed && identical(_boundScope, scope)) {
         _isPushing = false;
         _isPulling = false;
         _emitCurrent();
+      }
+      if (revokedFailure != null && ref.mounted && !scope.isDisposed) {
+        unawaited(
+          ref
+              .read(authControllerProvider.notifier)
+              .handleObservedSessionRevocation(
+                expectedOwner: scope.owner,
+                failure: revokedFailure,
+              ),
+        );
       }
     }
   }
@@ -1353,6 +1377,7 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
       summary: summary,
       policyDecision: decision,
       isPushing: _isPushing,
+      isOnlineAuthenticated: auth.status == AuthStatus.authenticated,
       lastReport: _lastReport,
       pullEnabled: ref.read(syncPullEnabledProvider),
       isPulling: _isPulling,

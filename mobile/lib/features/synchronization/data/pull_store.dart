@@ -113,15 +113,13 @@ final class PullStore {
           final wallet =
               await (db.select(db.wallets)
                     ..where(
-                      (t) =>
-                          t.userId.equals(_owner) &
-                          t.deletedAt.isNull() &
-                          t.archivedAt.isNull(),
+                      (t) => t.userId.equals(_owner) & t.deletedAt.isNull(),
                     )
                     ..limit(1))
                   .getSingleOrNull();
-          if (completedProfile == null || wallet == null)
+          if (completedProfile == null || wallet == null) {
             throw const _PullStructureConflict();
+          }
         }
         _checkSession(isCurrent);
         await _writeCheckpoint(
@@ -147,43 +145,66 @@ final class PullStore {
     _checkSession(isCurrent);
     // Schema v1 conflicts require a real operation. Persist structural
     // collisions without one in a separate owner-private evidence file.
-    final parent = await evidenceDirectory();
-    _checkSession(isCurrent);
-    final ownerDbPath = db.owner.resolveDatabaseFilePath(parent);
-    final folder = Directory('$ownerDbPath.pull-conflicts');
-    await folder.create(recursive: true);
-    _checkSession(isCurrent);
-    final cursor = page.request.cursor;
-    final highWater = page.highWater;
-    final evidence = File(
-      [folder.path, '$cursor-$highWater.json'].join(Platform.pathSeparator),
-    );
-    if (!await evidence.exists()) {
-      final temporary = File(evidence.path + '.tmp');
-      await temporary.writeAsString(
-        encodeSyncCanonicalJson({
-          'owner_id': _owner,
-          'cursor': cursor,
-          'high_water': highWater,
-          'entries': [
-            for (final entry in page.entries)
-              {
-                'seq': entry.seq,
-                'entity_type': entry.entityType,
-                'entity_id': entry.entityId,
-                'version': entry.version,
-                'snapshot': entry.snapshot,
-              },
-          ],
-        }),
-        flush: true,
-      );
+    File? temporary;
+    try {
+      final parent = await evidenceDirectory();
       _checkSession(isCurrent);
-      await temporary.rename(evidence.path);
+      final ownerDbPath = db.owner.resolveDatabaseFilePath(parent);
+      final folder = Directory('$ownerDbPath.pull-conflicts');
+      await folder.create(recursive: true);
+      _checkSession(isCurrent);
+      final cursor = page.request.cursor;
+      final highWater = page.highWater;
+      final evidence = File(
+        [folder.path, '$cursor-$highWater.json'].join(Platform.pathSeparator),
+      );
+      if (!await evidence.exists()) {
+        temporary = File('${evidence.path}.tmp');
+        await temporary.writeAsString(
+          encodeSyncCanonicalJson({
+            'owner_id': _owner,
+            'cursor': cursor,
+            'high_water': highWater,
+            'entries': [
+              for (final entry in page.entries)
+                {
+                  'seq': entry.seq,
+                  'entity_type': entry.entityType,
+                  'entity_id': entry.entityId,
+                  'version': entry.version,
+                  'snapshot': entry.snapshot,
+                },
+            ],
+          }),
+          flush: true,
+        );
+        _checkSession(isCurrent);
+        await temporary.rename(evidence.path);
+        temporary = null;
+      }
+    } on SyncCancelledException {
+      await _deleteTempQuietly(temporary);
+      rethrow;
+    } on Object {
+      await _deleteTempQuietly(temporary);
+      throw const SyncProtocolFailure(
+        'Perubahan cloud berbenturan dengan data lokal dan bukti konflik tidak dapat ditulis. Antrean dan kursor lokal tetap aman.',
+      );
     }
     throw const SyncProtocolFailure(
       'Perubahan cloud berbenturan dengan data lokal. Antrean dan kursor lokal tetap aman.',
     );
+  }
+
+  Future<void> _deleteTempQuietly(File? file) async {
+    if (file == null) return;
+    try {
+      if (await file.exists()) {
+        await file.delete();
+      }
+    } on Object {
+      // Best-effort temp cleanup; never mask the conflict/cancellation error.
+    }
   }
 
   Future<void> _writeCheckpoint({
@@ -469,8 +490,7 @@ final class PullStore {
         for (final walletId in p['wallet_ids'] as List<String>) {
           final wallet = await _wallet(walletId);
           if (wallet == null ||
-              (entry.deletedAt == null &&
-                  wallet.deletedAt != null)) {
+              (entry.deletedAt == null && wallet.deletedAt != null)) {
             throw const _PullStructureConflict();
           }
         }

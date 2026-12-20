@@ -360,8 +360,9 @@ bool _walletIds(Object? value) {
   if (value is! List || value.length > 200) return false;
   var previous = '';
   for (final id in value) {
-    if (id is! String || !_uuid(id) || id.compareTo(previous) <= 0)
+    if (id is! String || !_uuid(id) || id.compareTo(previous) <= 0) {
       return false;
+    }
     previous = id;
   }
   return true;

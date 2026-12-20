@@ -47,10 +47,10 @@ SELECT is(
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'public'
       AND p.prosecdef = true
-      AND p.proname <> 'push_sync_operation'
+      AND p.proname NOT IN ('push_sync_operation', 'pull_sync_changes')
   ),
   0,
-  'only allowlisted SECURITY DEFINER RPC (push_sync_operation) exists in public schema'
+  'only allowlisted SECURITY DEFINER RPCs (push_sync_operation, pull_sync_changes) exist in public schema'
 );
 
 -- ============================================================================

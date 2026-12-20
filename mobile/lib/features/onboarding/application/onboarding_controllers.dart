@@ -567,10 +567,7 @@ final class OwnerBootstrapController extends Notifier<OwnerBootstrapState> {
     final wallet =
         await (db.select(db.wallets)
               ..where(
-                (t) =>
-                    t.userId.equals(owner.userId) &
-                    t.deletedAt.isNull() &
-                    t.archivedAt.isNull(),
+                (t) => t.userId.equals(owner.userId) & t.deletedAt.isNull(),
               )
               ..limit(1))
             .getSingleOrNull();

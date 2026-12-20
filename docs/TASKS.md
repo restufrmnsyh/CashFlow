@@ -378,7 +378,7 @@ M5 is an integration milestone, not a claim that M6 bootstrap already works. Whi
 
 ## M6: Offline-first synchronization
 
-**Status: M6A development sign-off PASS (18 December 2026). M6B has not started. M6C, M6D, and production release sign-off remain pending.** **Objective:** add recoverable cloud replication without data loss. **Dependencies:** M5 complete (`a2ac562`) plus stable local mutation/outbox behavior.
+**Status: M6A development sign-off PASS (`cf8eeeb`, 18 December 2026). M6B local development & verification PASS (20 December 2026); hosted staging M6B deployment, native Android M6B QA, M6C, M6D, and production release sign-off remain pending.** **Objective:** add recoverable cloud replication without data loss. **Dependencies:** M5 complete (`a2ac562`) plus stable local mutation/outbox behavior.
 
 Implement in this order: (1) server counter/receipt/journal and versioned RPC (**M6A**), (2) local sealing/dependencies/retries (**M6A**), (3) initial and incremental pull (**M6B**), (4) acknowledgements with concurrent local edits (**M6A/M6B**), (5) tombstones and manual conflicts (**M6C**), (6) UI status mapping (**M6A–M6C**), (7) adversarial multi-client tests (**M6A–M6C**). Use manual foreground sync initially. No silent LWW, unprotected REST upsert or timestamp-only cursor.
 
@@ -393,14 +393,23 @@ Implement in this order: (1) server counter/receipt/journal and versioned RPC (*
 - [x] **M6A Hosted Rollout Security Hardening (16 December 2026, baseline `925685a`):** Read-only hosted check confirmed only M5A migrations exist on `cashflow-staging`; folded deny-by-default server-side owner allowlist (`cashflow_sync.sync_authorized_owners`, admin-only `authorize_sync_owner`/`revoke_sync_owner`, `sync_owner_not_authorized` before counter/lock/receipt/write) into unapplied `20261216000001_m6a_sync_push_rpc.sql` and added fail-closed Flutter handling (`pausedServerUnauthorized` / `SyncUiStatus.serverUnauthorized`). Re-verified locally: `311/311` pgTAP, `46/46` M5A REST, `17/17` M6A HTTP, `8/8` concurrency/upgrade, `17/17` Flutter M6A offline, `12/12` live integration, `1/1` M4 E2E, `0` analyze issues, `337 passed / 0 failed / 12 skipped` offline regression. [M6A Hosted Rollout Hardening](M6A_HOSTED_ROLLOUT_HARDENING.md)
 - [x] Hosted staging migration deployed. Native Android preserved all 13 operations through authorization denial, then acknowledged 13/13 after exact single-owner verification. Cold-start and empty-queue checks passed. Read-only PostgreSQL reconciliation matched hashes, journal sequence 1–13, counter 13, all 12 dependencies and entities, and financial totals. [M6A Android and hosted verification](M6A_ANDROID_HOSTED_VERIFICATION.md)
 
+### M6B — Initial Cloud Replay & Incremental Pull
+
+**Status: local development & verification PASS (20 December 2026; foundation `a6e303d` + Batches 1–2 hardening); hosted staging deployment and native Android QA pending.** **Dependencies:** M6A complete (`cf8eeeb`). [M6B initial replay & incremental pull](M6B_INITIAL_REPLAY_INCREMENTAL_PULL.md)
+
+- [x] **M6B.1 Read-Only PostgreSQL 17 Pull RPC & Least-Privilege Reader:** Additive migration `supabase/migrations/20261218000001_m6b_sync_pull_rpc.sql` introducing `cashflow_sync_reader` (`NOLOGIN NOBYPASSRLS`, explicit `REVOKE ALL` + column-scoped `SELECT` under `FORCE RLS`), `public.pull_sync_changes(jsonb)` (`STABLE SECURITY DEFINER`, fixed `search_path = pg_catalog, pg_temp`, QA allowlist HTTP 403 `sync_owner_not_authorized`, single-statement `READ COMMITTED`-safe counter/journal snapshot, `<= 200` entries and `768 KiB` wire byte cap).
+- [x] **M6B.2–M6B.4 Client Protocol, Atomic Pull Store, Bootstrap Routing & Honest UI:** Strict wire validation (`sync_pull_protocol.dart`), socket-cancellable `SyncPullTransport`, atomic `PullStore` with Drift stream invalidation, archived-wallet returning-owner support, dirty-local conflict preservation & atomic `.pull-conflicts/` evidence lifecycle, `OwnerBootstrapController._evaluateCloudOwner`, serialized push-then-pull worker with `AuthController.handleObservedSessionRevocation`, fail-closed `syncPullPolicyProvider` (`CASHFLOW_M6B_*`), offline returning-owner UI gate, and persisted `lastPullAtMs` WIB display on `SyncCenterScreen`.
+- [x] **Local Disposable & Two-Client Verification (20 December 2026):** `344/344` pgTAP (`01..05`), `46/46` M5A REST, `17/17` M6A HTTP, `7/7` M6B HTTP (incl. concurrent first-push + pull race, held-writer rollback, revocation/reauth, 768 KiB pagination), `8/8` concurrency/upgrade (`CASHFLOW_TEST_M6B=1`), `17/17` focused M6B Flutter tests, `13/13` live local Flutter integration tests (incl. real two-client file-backed E2E replaying 13 ops with mid-replay resume to Rp3.322.500 across 12 entities + incremental pull to `14/14` + Owner B isolation), `0` analyze issues, `191 files` formatted, and `354 passed / 0 failed / 13 skipped` offline regression.
+- [ ] Hosted `cashflow-staging` M6B migration deployment (`20261218000001_m6b_sync_pull_rpc.sql`), hosted pull security QA, and native Android M6B runtime verification remain pending explicit approval.
+
 **Expected output (M6 overall):** safely restartable manual sync, durable conflict handling and accurate cloud status. **Acceptance:** duplicates have one effect; concurrent commits never disappear; rejected/conflicted records remain recoverable; a lost response does not duplicate payments; switching accounts cannot apply a stale response to the wrong DB. **Tests:** every sync/concurrency/isolation case in [TESTING](TESTING.md), including two real staging clients and fault injection.
 
 If the deadline is short, keep cloud features disabled rather than shipping partial conflict protection. Background jobs, realtime, automatic scheduling, receipt/journal pruning and scalable snapshot bootstrap remain deferred. Do not claim multi-device readiness until the gate passes.
 
 - [x] Server atomicity, lost-ack replay idempotency, and reliable push cursor verified on disposable local PostgreSQL 17. Hosted staging independently matched the Android push receipts and journal.
-- [ ] Local worker recovery and initial pull verified (M6A push recovery done; M6B initial & incremental pull pending).
-- [ ] Manual conflict/tombstone flows preserve all evidence (M6A durable recording done; M6C resolution UI & `accept_remote` pending).
-- [ ] Failure/concurrency/isolation suite and staged two-device test pass (M6A local concurrency/E2E done; M6B/M6C staged two-device pending).
+- [x] Local worker recovery, initial cloud replay, and incremental pull verified on disposable local PostgreSQL 17 + two file-backed Flutter clients (M6B local PASS; hosted staging deployment & native Android M6B QA pending).
+- [ ] Manual conflict/tombstone flows preserve all evidence (M6A/M6B durable recording done; M6C resolution UI & `accept_remote` pending).
+- [ ] Failure/concurrency/isolation suite and staged two-device test pass (M6A/M6B local concurrency & two-client E2E done; hosted staging two-device & M6C pending).
 
 ## M7: Testing, UI polish and Android build
 

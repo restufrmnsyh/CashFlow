@@ -1,6 +1,6 @@
 # Offline-first synchronization contract
 
-Status: **M6A (server push RPC, canonical envelope hashing, local outbox sealing/claiming/retry, and manual push worker) is implemented and verified on disposable local PostgreSQL 17 / GoTrue / PostgREST (M6A hosted deployment, M6B pull & initial cloud replay, and M6C conflict resolution UI remain pending).** Read [schema](DATABASE_SCHEMA.md), [financial rules](BUSINESS_RULES.md), and [M6A server protocol & push sync](M6A_SERVER_PROTOCOL_PUSH_SYNC.md) before modifying replication behavior.
+Status: **M6A (server push RPC, owner allowlist, canonical envelope hashing, local outbox sealing/claiming/retry, and manual push worker) passed development sign-off on local PostgreSQL 17, hosted `cashflow-staging`, and Android API 30 (`cf8eeeb`, 18 December 2026). M6B (read-only pull RPC `public.pull_sync_changes`, atomic SQLite replay, incremental pull, bootstrap guard, and two-client local E2E) passed local development & verification (20 December 2026); hosted `cashflow-staging` M6B deployment, native Android M6B QA, and M6C manual conflict resolution UI remain pending.** Read [schema](DATABASE_SCHEMA.md), [financial rules](BUSINESS_RULES.md), [M6A server protocol & push sync](M6A_SERVER_PROTOCOL_PUSH_SYNC.md), [M6A Android & hosted verification](M6A_ANDROID_HOSTED_VERIFICATION.md), and [M6B initial replay & incremental pull](M6B_INITIAL_REPLAY_INCREMENTAL_PULL.md) before modifying replication behavior.
 
 ## Guarantees and scope
 

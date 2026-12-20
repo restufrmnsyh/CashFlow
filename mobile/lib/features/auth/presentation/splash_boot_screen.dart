@@ -84,10 +84,7 @@ class SplashBootScreen extends ConsumerWidget {
     final statusLabel = pulling
         ? (progress == null
               ? 'Mengambil data akun dari cloud…'
-              : 'Memulihkan catatan akun: ' +
-                    progress.cursor.toString() +
-                    ' dari ' +
-                    progress.highWater.toString())
+              : 'Memulihkan catatan akun: ${progress.cursor} dari ${progress.highWater}')
         : auth.returningOwner != null
         ? 'Memeriksa sesi tersimpan…'
         : 'Keuangan pribadi';

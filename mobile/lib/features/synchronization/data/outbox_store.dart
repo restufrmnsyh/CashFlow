@@ -25,6 +25,7 @@ final class OutboxQueueSummary {
     required this.openConflictCount,
     required this.nextRetryAtMs,
     required this.lastPushAtMs,
+    this.lastPullAtMs,
     required this.cloudBootstrapInitialized,
     required this.lastPullCursor,
     this.hasServerAuthorizationDenial = false,
@@ -42,6 +43,7 @@ final class OutboxQueueSummary {
       openConflictCount = 0,
       nextRetryAtMs = null,
       lastPushAtMs = null,
+      lastPullAtMs = null,
       cloudBootstrapInitialized = false,
       lastPullCursor = 0,
       hasServerAuthorizationDenial = false;
@@ -57,6 +59,7 @@ final class OutboxQueueSummary {
   final int openConflictCount;
   final int? nextRetryAtMs;
   final int? lastPushAtMs;
+  final int? lastPullAtMs;
   final bool cloudBootstrapInitialized;
   final int lastPullCursor;
   final bool hasServerAuthorizationDenial;
@@ -244,6 +247,7 @@ final class OutboxStore {
       openConflictCount: openConflictCount,
       nextRetryAtMs: earliestRetry,
       lastPushAtMs: checkpoint?.lastPushAt,
+      lastPullAtMs: checkpoint?.lastPullAt,
       cloudBootstrapInitialized: checkpoint?.initialized ?? false,
       lastPullCursor: checkpoint?.cursor ?? 0,
       hasServerAuthorizationDenial: hasServerAuthDenial,

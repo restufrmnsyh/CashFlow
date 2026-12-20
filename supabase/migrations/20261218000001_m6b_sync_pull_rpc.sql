@@ -21,6 +21,28 @@ BEGIN
 END
 $$;
 
+REVOKE ALL ON SCHEMA public, cashflow_sync FROM cashflow_sync_reader;
+REVOKE ALL ON TABLE
+  cashflow_sync.sync_authorized_owners,
+  public.profiles,
+  public.wallets,
+  public.categories,
+  public.transactions,
+  public.transfers,
+  public.budgets,
+  public.safe_to_spend_configs,
+  public.safe_to_spend_wallets,
+  public.sync_counters,
+  public.sync_changes,
+  public.sync_operation_receipts
+  FROM cashflow_sync_reader;
+REVOKE ALL ON FUNCTION
+  cashflow_sync.current_auth_uid(),
+  cashflow_sync.is_canonical_uuid(text),
+  cashflow_sync.authorize_sync_owner(uuid, text),
+  cashflow_sync.revoke_sync_owner(uuid, text)
+  FROM cashflow_sync_reader;
+
 GRANT USAGE ON SCHEMA public, cashflow_sync TO cashflow_sync_reader;
 GRANT EXECUTE ON FUNCTION cashflow_sync.current_auth_uid(), cashflow_sync.is_canonical_uuid(text)
   TO cashflow_sync_reader;
@@ -30,11 +52,20 @@ GRANT SELECT (user_id, seq, entity_type, entity_id, version, payload)
   ON public.sync_changes TO cashflow_sync_reader;
 
 CREATE POLICY sync_authorized_owners_reader_select ON cashflow_sync.sync_authorized_owners
-  FOR SELECT TO cashflow_sync_reader USING (user_id = (SELECT cashflow_sync.current_auth_uid()));
+  FOR SELECT TO cashflow_sync_reader USING (
+    (SELECT cashflow_sync.current_auth_uid()) IS NOT NULL
+    AND user_id = (SELECT cashflow_sync.current_auth_uid())
+  );
 CREATE POLICY sync_counters_reader_select ON public.sync_counters
-  FOR SELECT TO cashflow_sync_reader USING (user_id = (SELECT cashflow_sync.current_auth_uid()));
+  FOR SELECT TO cashflow_sync_reader USING (
+    (SELECT cashflow_sync.current_auth_uid()) IS NOT NULL
+    AND user_id = (SELECT cashflow_sync.current_auth_uid())
+  );
 CREATE POLICY sync_changes_reader_select ON public.sync_changes
-  FOR SELECT TO cashflow_sync_reader USING (user_id = (SELECT cashflow_sync.current_auth_uid()));
+  FOR SELECT TO cashflow_sync_reader USING (
+    (SELECT cashflow_sync.current_auth_uid()) IS NOT NULL
+    AND user_id = (SELECT cashflow_sync.current_auth_uid())
+  );
 
 CREATE FUNCTION public.pull_sync_changes(p_request jsonb) RETURNS jsonb
 LANGUAGE plpgsql
@@ -44,6 +75,7 @@ AS $$
 DECLARE
   v_uid uuid := cashflow_sync.current_auth_uid();
   v_current bigint;
+  v_has_changes boolean;
   v_cursor bigint;
   v_high bigint;
   v_next bigint;
@@ -90,9 +122,13 @@ BEGIN
 
   v_cursor := (p_request->>'cursor')::bigint;
   v_limit := (p_request->>'page_size')::integer;
-  SELECT last_seq INTO v_current FROM public.sync_counters WHERE user_id = v_uid;
-  v_current := COALESCE(v_current, 0);
-  IF v_current = 0 AND EXISTS (SELECT 1 FROM public.sync_changes WHERE user_id = v_uid) THEN
+  -- Read committed counter and journal presence in one single statement so a
+  -- concurrent first write can never cause a READ COMMITTED snapshot mismatch.
+  SELECT
+    COALESCE((SELECT c.last_seq FROM public.sync_counters c WHERE c.user_id = v_uid), 0),
+    EXISTS (SELECT 1 FROM public.sync_changes ch WHERE ch.user_id = v_uid)
+  INTO v_current, v_has_changes;
+  IF v_current = 0 AND v_has_changes THEN
     RAISE EXCEPTION USING ERRCODE = '22000', MESSAGE = 'sync_pull_invalid_history';
   END IF;
   v_high := COALESCE((p_request->>'high_water')::bigint, v_current);

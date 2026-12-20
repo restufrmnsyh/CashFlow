@@ -237,3 +237,22 @@ On 16 December 2026 (baseline `925685a`, Linux x86_64 VM — Flutter `3.50.0`, D
 - Empty-queue testing verifies a no-op. Lost-ack and idempotent replay results come from the disposable local integration tests above. M6B has not started and production release sign-off is pending.
 
 [M6A Android and hosted verification](M6A_ANDROID_HOSTED_VERIFICATION.md) · [Reviewed native captures](../design/implementation/m6a-runtime/README.md)
+
+## Executed M6B Initial Cloud Replay & Incremental Pull Local Verification (20 December 2026)
+
+On 20 December 2026 (foundation `a6e303d` + local Batches 1–2 hardening, Linux x86_64 VM — Flutter `3.50.0`, Dart `3.14.0`, Docker `29.10.0`, Supabase CLI `3.7.0`), M6B was verified against offline Flutter suites and a disposable local Docker Supabase stack (`npx supabase db reset` applying 4 migrations M5A + M6A + M6B cleanly, then stopped via `npx supabase stop --no-backup` with `0` running containers):
+
+- **PostgreSQL 17 pgTAP suite** (`npx supabase test db`, `supabase/tests/01..05`): **5 files, 344/344 PASS** (`01`: 82 allowlisting both `push_sync_operation` and `pull_sync_changes`, `02`: 47, `03`: 88, `04`: 94, `05_m6b_pull_rpc_test.sql`: 33 explicit plan covering `cashflow_sync_reader` least-privilege grants, `search_path=pg_catalog, pg_temp`, `anon`/missing-JWT denial, QA allowlist & revocation, `H=0` empty pull without counter provisioning, owner spoofing, invalid windows, tombstones, and 768 KiB 200-wallet pagination).
+- **Real HTTP PostgREST/GoTrue security & concurrency suites**:
+  - `supabase/tests/rest_api_security_test.mjs`: **46/46 PASS**.
+  - `supabase/tests/m6a_rpc_http_security_test.mjs`: **17/17 PASS**.
+  - `supabase/tests/m6b_rpc_http_security_test.mjs`: **7/7 PASS** (anonymous rejection, HTTP 403 `sync_owner_not_authorized`, `H=0` empty pull, concurrent first-push + 8 parallel pulls × 5 fresh owners verifying single-statement `READ COMMITTED` snapshot safety, held-writer rollback & incremental pull, revocation -> HTTP 403 -> reauthorization, and 768 KiB byte-bound 120×200-wallet pagination).
+  - `CASHFLOW_TEST_M6B=1 node supabase/tests/m6a_concurrency_test.mjs`: **8/8 PASS** (including `M6B_UPGRADE_OK` additive M5A -> M6A -> M6B upgrade on seeded scratch DB).
+- **Flutter M6B offline & full regression gate** (Docker stopped):
+  - `flutter pub get --enforce-lockfile`: exit `0` (`pubspec.yaml` & `pubspec.lock` unchanged).
+  - `dart format --output=none --set-exit-if-changed lib test`: exit `0` (`191 files, 0 changed`).
+  - `flutter analyze --no-pub`: exit `0` (**0 issues**).
+  - `test/features/synchronization/m6b_pull_worker_test.dart`: **17/17 PASS** (empty bootstrap, interrupted 13-entry resume, FK rollback + `.pull-conflicts/` evidence, dirty conflict preservation, archive/tombstone, archived-wallet returning-owner bootstrap, live Drift stream invalidation, pull auth-revocation barrier escalation without deadlock, malformed pages, serialization/teardown, rollout gating, routing, 360dp/390dp × 200% text × light/dark UI + 48dp target + `lastPullAt` WIB + offline pull button hiding, and real loopback transport).
+  - Full offline `flutter test --no-pub`: **354 passed, 0 failed, 13 skipped** (`13` live local Supabase tests skipped offline).
+- **Live local Docker Supabase Flutter integration suites** (`0` failed, `0` skipped): **13/13 PASS** — `m6a_local_push_e2e_integration_test.dart` (**2/2 PASS**: M6A 13-op push E2E + real M6B two-client file-backed E2E replaying 13 ops after mid-replay interruption to Rp3.322.500 across 12 entities, incremental pull `14/14`, and Owner B isolation), `m5c_local_e2e_integration_test.dart` (**2/2 PASS**), and `supabase_local_auth_integration_test.dart` (**9/9 PASS**).
+- **Evidence boundary:** Hosted `cashflow-staging` M6B deployment, hosted pull QA, native Android M6B runtime verification, M6C, M6D, and M7 production release sign-off remain pending. [M6B Initial Cloud Replay & Incremental Pull](M6B_INITIAL_REPLAY_INCREMENTAL_PULL.md)
