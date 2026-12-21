@@ -1,0 +1,66 @@
+{
+  "milestone": "M6B",
+  "environment": "cashflow-staging (ccbskebmstxblwzcgaua)",
+  "device": "CashFlow_M0_API_30 (Android 11 / API 30, x86_64)",
+  "baseline_commit": "d8df2de1efad4ab841aa0fa90fd84dcfc119243c",
+  "captured_date": "2026-12-21",
+  "pii_sanitized": true,
+  "screenshots": [
+    {
+      "filename": "01-beranda-light.png",
+      "width": 960,
+      "height": 1600,
+      "bytes": 124328,
+      "sha256": "7355fc4a6ed60dd177ffe27208b0ea5111702b603fb98f5e286d6d7726f475cf"
+    },
+    {
+      "filename": "02-anggaran-light.png",
+      "width": 960,
+      "height": 1600,
+      "bytes": 143950,
+      "sha256": "b1b78145c1982bbb773a6bcfc194e23ca5924359338c2a863160034420fc5441"
+    },
+    {
+      "filename": "03-aktivitas-light.png",
+      "width": 960,
+      "height": 1600,
+      "bytes": 126373,
+      "sha256": "01226a438c6648de17d533f49203e8aabc5870809dc492436ed289bccfb105aa"
+    },
+    {
+      "filename": "04-sync-center-light.png",
+      "width": 960,
+      "height": 1600,
+      "bytes": 128329,
+      "sha256": "63b181be155468b6c0a3475f8623359577ac7710fb506650020df0c1010a4705"
+    },
+    {
+      "filename": "05-sync-center-dark.png",
+      "width": 960,
+      "height": 1600,
+      "bytes": 129402,
+      "sha256": "fb394672b94dea035759fa63f5228d442ddb279e1625825418975d874af80462"
+    },
+    {
+      "filename": "06-sync-center-offline.png",
+      "width": 960,
+      "height": 1600,
+      "bytes": 137226,
+      "sha256": "980025530a9188d1fd6bbc3a69f9a0791558ff5de5799e69b23ebec84889540c"
+    },
+    {
+      "filename": "07-sync-center-after-refresh.png",
+      "width": 960,
+      "height": 1600,
+      "bytes": 130433,
+      "sha256": "d7081d797c9afd66aa554f94b18a4acdabfd0bc60ebee130ad057b96d990977c"
+    },
+    {
+      "filename": "08-sync-center-details-light.png",
+      "width": 960,
+      "height": 1600,
+      "bytes": 148312,
+      "sha256": "c46e89eb2e151e71ced4c9d8076a6f67c2ac83664f4c32101e9e2322b94ef8ae"
+    }
+  ]
+}

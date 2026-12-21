@@ -1,8 +1,8 @@
 # M6B — Initial Cloud Replay & Incremental Pull
 
-**Status:** **M6B local development & verification PASS** (20 December 2026; foundation commit `a6e303de813f028ec45ee133a8650c403976e8aa` + local Batches 1–2 hardening). **Pending:** Git checkpoint approval, hosted `cashflow-staging` migration deployment (`20261218000001_m6b_sync_pull_rpc.sql`), hosted staging security/pull QA, native Android runtime QA, M6C (manual conflict resolution UI & `accept_remote`), M6D (background/realtime sync), and M7 (production release sign-off).
+**Status:** **M6B development sign-off PASS (21 December 2026)** — local verification (`d8df2de`), hosted `cashflow-staging` deployment (`HOSTED_DEPLOY_PASS`), and native Android API 30 staging QA (`ANDROID_QA_PASS`) complete. See [M6B Android and hosted verification](M6B_ANDROID_HOSTED_VERIFICATION.md). **Pending:** M6C (manual conflict resolution UI & `accept_remote`), M6D (background/realtime sync), and M7 (production release sign-off).
 
-> **Evidence boundary:** All M6B results below were executed against offline Flutter suites and a disposable local Docker Supabase stack (`postgres:17.12.0.006`, `gotrue`, `postgrest`, `kong`, `mailpit`, Supabase CLI `3.7.0`). Hosted `cashflow-staging` (`ccbskebmstxblwzcgaua`), hosted QA allowlists, and native Android fixtures were **not** modified by M6B. M6A development sign-off (`cf8eeeb`, 18 December 2026) remains intact.
+> **Evidence boundary for sections 1–6 below:** The local results recorded in this document were executed on 20 December 2026 (`d8df2de`) against offline Flutter suites and a disposable local Docker Supabase stack (`postgres:17.12.0.006`, `gotrue`, `postgrest`, `kong`, `mailpit`, Supabase CLI `3.7.0`). Subsequent hosted `cashflow-staging` (`ccbskebmstxblwzcgaua`) deployment and native Android API 30 staging QA (21 December 2026, read-only against the untouched 13-op M6A QA fixture) are recorded in [M6B Android and hosted verification](M6B_ANDROID_HOSTED_VERIFICATION.md). M6A development sign-off (`cf8eeeb`, 18 December 2026) remains intact.
 
 ## 1. Source, Migration & Test Inventory
 
@@ -121,8 +121,6 @@ Disposable local Docker stack stopped cleanly (`npx supabase stop --no-backup`, 
 
 ## 7. Remaining Gates & Deferred Milestones
 
-- **Git checkpoint:** Pending user review and explicit commit/push approval.
-- **Hosted `cashflow-staging` M6B deployment & QA:** Separate preflight, backup, approval, and deployment of `20261218000001_m6b_sync_pull_rpc.sql`, followed by hosted pull/replay verification (keeping existing QA owner allowlist and Android 13-op fixture safe).
-- **Native Android M6B runtime QA:** Pending on physical/emulator Android API 30+ (fresh install/second device replay, offline uninitialized blocking, incremental pull, and cold-start checkpoint persistence).
+- **Hosted `cashflow-staging` M6B deployment & native Android QA:** **PASS (21 December 2026)** — see [M6B Android and hosted verification](M6B_ANDROID_HOSTED_VERIFICATION.md) and [reviewed captures](../design/implementation/m6b-runtime/README.md).
 - **M6C:** Manual conflict comparison UI (`/account/sync/conflicts/:id`), `accept_remote` RPC support, distinct-UUID uniqueness reconciliation & dependent remapping, explicit tombstone restoration, and structural `.pull-conflicts/` review UI.
 - **M6D / M7:** Background sync scheduling, realtime triggers, journal/receipt retention design, physical-device acceptance, and production release sign-off.
