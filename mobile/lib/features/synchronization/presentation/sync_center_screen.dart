@@ -1,22 +1,28 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/config/sync_push_policy.dart';
+import '../../../core/constants/cashflow_constants.dart';
 import '../../../core/theme/cashflow_colors.dart';
+import '../../../shared/widgets/buttons.dart';
 import '../../../shared/widgets/cashflow_icon.dart';
 import '../../../shared/widgets/feedback.dart';
 import '../../../shared/widgets/screen_layout.dart';
 import '../../auth/application/auth_controllers.dart';
+import '../application/conflict_resolution_controller.dart';
 import '../application/sync_push_worker.dart';
 
-/// Honest M6A Sync Center screen (`/account/sync`).
+/// Honest Sync Center screen (`/account/sync`).
 ///
 /// Clearly distinguishes:
 /// - Durable local storage on device (`Tersimpan di perangkat`),
-/// - Explicit manual M6A push status (when enabled on non-production builds),
-/// - Durable conflict/rejection visibility, and
-/// - Pending M6B initial cloud replay & incremental pull (NEVER displays
-///   global `Tersinkron` or an invented full-sync timestamp in M6A).
+/// - Explicit manual M6A push and M6B pull status,
+/// - Durable conflict, `resolution_pending`, and `.pull-conflicts` structural
+///   evidence visibility, and
+/// - Full `Tersinkron` status ONLY when M6A + M6B + M6C are all enabled and
+///   `pending == 0 && conflicts == 0 && rejected == 0 && pullConflicts == 0 &&
+///   initialized == true`.
 class SyncCenterScreen extends ConsumerWidget {
   const SyncCenterScreen({super.key});
 
@@ -30,6 +36,10 @@ class SyncCenterScreen extends ConsumerWidget {
     final pullHighWater = syncState.pullProgress?.highWater;
 
     final statusVisual = _resolveStatusPresentation(context, syncState);
+    final firstActionableConflict =
+        syncState.m6cEnabled && syncState.openConflicts.isNotEmpty
+        ? syncState.openConflicts.first
+        : null;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Pusat sinkronisasi')),
@@ -100,10 +110,19 @@ class SyncCenterScreen extends ConsumerWidget {
                             ?.copyWith(color: c.ink),
                       ),
                     ),
+                    if (firstActionableConflict != null) ...[
+                      const SizedBox(height: 16),
+                      CashFlowButton(
+                        label: 'Periksa konflik',
+                        onPressed: () => context.push(
+                          '/account/sync/conflicts/${firstActionableConflict.id}',
+                        ),
+                      ),
+                    ],
                     if (syncState.policyDecision.isAuthorized ||
                         (syncState.pullEnabled &&
                             syncState.isOnlineAuthenticated)) ...[
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton(
@@ -117,6 +136,12 @@ class SyncCenterScreen extends ConsumerWidget {
                               : null,
                           style: FilledButton.styleFrom(
                             minimumSize: const Size.fromHeight(48),
+                            backgroundColor: firstActionableConflict != null
+                                ? c.brandTint
+                                : null,
+                            foregroundColor: firstActionableConflict != null
+                                ? c.brand
+                                : null,
                           ),
                           child: syncState.isPushing
                               ? const SizedBox(
@@ -161,6 +186,12 @@ class SyncCenterScreen extends ConsumerWidget {
                   label: 'Konflik terbuka',
                   value: '${summary.openConflictCount}',
                 ),
+                if (syncState.m6cEnabled ||
+                    syncState.resolutionPendingConflictCount > 0)
+                  _MetricRow(
+                    label: 'Menunggu konfirmasi server',
+                    value: '${syncState.resolutionPendingConflictCount}',
+                  ),
                 _MetricRow(
                   label: 'Ditolak validasi server',
                   value: '${summary.rejectedCount}',
@@ -198,15 +229,70 @@ class SyncCenterScreen extends ConsumerWidget {
               SurfaceGroup(
                 children: [
                   for (var i = 0; i < syncState.openConflicts.length; i++)
-                    _IssueRow(
-                      title:
-                          '${syncState.openConflicts[i].entityType} (${syncState.openConflicts[i].reason})',
-                      subtitle:
-                          'Versi dasar ${syncState.openConflicts[i].baseVersion} vs server ${syncState.openConflicts[i].serverVersion}. Penyelesaian konflik penuh tersedia pada tahap M6C.',
+                    _ConflictItemRow(
+                      title: syncState.m6cEnabled
+                          ? '${conflictEntityKindLabel(syncState.openConflicts[i].entityType)} · ${conflictReasonLabel(syncState.openConflicts[i].reason)}'
+                          : '${syncState.openConflicts[i].entityType} (${syncState.openConflicts[i].reason})',
+                      subtitle: syncState.m6cEnabled
+                          ? (syncState.openConflicts[i].status ==
+                                    ConflictStatusValues.resolutionPending
+                                ? 'Menunggu konfirmasi server. Ketuk untuk melihat detail atau sinkronkan.'
+                                : 'Menunggu pilihan Anda. Ketuk untuk membandingkan versi perangkat dan cloud.')
+                          : 'Versi dasar ${syncState.openConflicts[i].baseVersion} vs server ${syncState.openConflicts[i].serverVersion}. Penyelesaian konflik penuh tersedia pada tahap M6C.',
+                      isResolutionPending:
+                          syncState.openConflicts[i].status ==
+                          ConflictStatusValues.resolutionPending,
+                      onTap: syncState.m6cEnabled
+                          ? () => context.push(
+                              '/account/sync/conflicts/${syncState.openConflicts[i].id}',
+                            )
+                          : null,
                       divider: i < syncState.openConflicts.length - 1,
                     ),
                 ],
               ),
+            ],
+            if (syncState.pullConflictEvidence.isNotEmpty) ...[
+              const SizedBox(height: 24),
+              const SectionHeading(title: 'Perubahan cloud tertahan'),
+              const SizedBox(height: 12),
+              SurfaceGroup(
+                children: [
+                  for (
+                    var i = 0;
+                    i < syncState.pullConflictEvidence.length;
+                    i++
+                  )
+                    _IssueRow(
+                      title:
+                          'Pembaruan cloud tertahan (${syncState.pullConflictEvidence[i].entries.length} catatan)',
+                      subtitle: _formatPullEvidenceSummary(
+                        syncState.pullConflictEvidence[i].cursor,
+                        syncState.pullConflictEvidence[i].highWater,
+                        syncState.pullConflictEvidence[i].entries
+                            .map((e) => conflictEntityKindLabel(e.entityType))
+                            .toSet()
+                            .toList(),
+                      ),
+                      divider: i < syncState.pullConflictEvidence.length - 1,
+                    ),
+                ],
+              ),
+              if (syncState.pullEnabled && syncState.isOnlineAuthenticated) ...[
+                const SizedBox(height: 12),
+                CashFlowButton(
+                  label: 'Coba perbarui lagi',
+                  kind: CashFlowButtonKind.secondary,
+                  loading: syncState.isPushing,
+                  onPressed: syncState.canManuallyPush
+                      ? () => _handleManualPush(
+                          context,
+                          ref,
+                          scheduleImmediateRetry: summary.retryCount > 0,
+                        )
+                      : null,
+                ),
+              ],
             ],
             if (syncState.rejectedOperations.isNotEmpty) ...[
               const SizedBox(height: 24),
@@ -217,7 +303,7 @@ class SyncCenterScreen extends ConsumerWidget {
                   for (var i = 0; i < syncState.rejectedOperations.length; i++)
                     _IssueRow(
                       title:
-                          '${syncState.rejectedOperations[i].entityType} (${syncState.rejectedOperations[i].action})',
+                          '${conflictEntityKindLabel(syncState.rejectedOperations[i].entityType)} (${syncState.rejectedOperations[i].action})',
                       subtitle:
                           'Kode: ${syncState.rejectedOperations[i].lastErrorCode ?? 'validation_rejected'}. Data lokal tetap aman di perangkat.',
                       divider: i < syncState.rejectedOperations.length - 1,
@@ -228,7 +314,9 @@ class SyncCenterScreen extends ConsumerWidget {
             const SizedBox(height: 24),
             if (!auth.isDebugPreview)
               Text(
-                syncState.pullEnabled
+                syncState.m6cEnabled && syncState.pullEnabled
+                    ? 'Sinkronisasi berjalan manual saat Anda menekan tombol perbarui. Setiap konflik membutuhkan pilihan Anda sebelum data digantikan.'
+                    : syncState.pullEnabled
                     ? 'Perubahan cloud diambil saat Anda memperbarui data. Konflik yang membutuhkan tinjauan tetap ditampilkan di sini.'
                     : 'Catatan: CashFlow belum menampilkan status "Tersinkron" penuh sebelum sinkronisasi dua arah dan pemulihan awal cloud (M6B) selesai diverifikasi.',
                 style: Theme.of(context).textTheme.bodySmall
@@ -238,6 +326,17 @@ class SyncCenterScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  String _formatPullEvidenceSummary(
+    int cursor,
+    int highWater,
+    List<String> entityLabels,
+  ) {
+    final affected = entityLabels.isEmpty
+        ? ''
+        : ' Terkait: ${entityLabels.join(', ')}.';
+    return 'Riwayat cloud kursor $cursor menuju $highWater belum diterapkan karena masih ada konflik lokal.$affected Selesaikan konflik terlebih dahulu lalu coba perbarui lagi.';
   }
 
   Future<void> _handleManualPush(
@@ -297,6 +396,19 @@ class SyncCenterScreen extends ConsumerWidget {
         badgeInk: c.brand,
       );
     }
+    if (syncState.isFullySynced && syncState.uiStatus == SyncUiStatus.synced) {
+      final lastPullAt = syncState.summary.lastPullAtMs;
+      final subtitle = lastPullAt == null
+          ? 'Kursor tersimpan: $cursor'
+          : 'Kursor $cursor • ${_formatJakartaTimestamp(lastPullAt)}';
+      return _SyncStatusPresentation(
+        title: 'Tersinkron',
+        subtitle: subtitle,
+        guidance: 'Seluruh catatan perangkat dan cloud telah selaras tanpa perubahan tertunda maupun konflik.',
+        badgeBg: c.incomeTint,
+        badgeInk: c.positiveInk,
+      );
+    }
     if (syncState.pullEnabled &&
         syncState.summary.cloudBootstrapInitialized &&
         (syncState.uiStatus == SyncUiStatus.localOnly ||
@@ -317,6 +429,15 @@ class SyncCenterScreen extends ConsumerWidget {
       );
     }
     switch (syncState.uiStatus) {
+      case SyncUiStatus.synced:
+        // Fallback safety: never render Tersinkron unless isFullySynced held.
+        return _SyncStatusPresentation(
+          title: 'Data cloud tersedia',
+          subtitle: 'Kursor tersimpan: $cursor',
+          guidance: 'Perubahan cloud diperiksa secara manual.',
+          badgeBg: c.brandTint,
+          badgeInk: c.brand,
+        );
       case SyncUiStatus.syncing:
         return _SyncStatusPresentation(
           title: 'Sedang mengunggah…',
@@ -334,13 +455,29 @@ class SyncCenterScreen extends ConsumerWidget {
           badgeInk: c.warningInk,
         );
       case SyncUiStatus.conflict:
+        final openCount = syncState.summary.openConflictCount;
+        final pendingConfirmCount = syncState.resolutionPendingConflictCount;
+        final heldCount = syncState.pullConflictEvidence.length;
+        final subtitleParts = <String>[
+          if (openCount > 0) '$openCount konflik menunggu tinjauan',
+          if (pendingConfirmCount > 0)
+            '$pendingConfirmCount menunggu konfirmasi server',
+          if (heldCount > 0) '$heldCount pembaruan cloud tertahan',
+        ];
         return _SyncStatusPresentation(
           title: 'Konflik terdeteksi',
-          subtitle:
-              '${syncState.summary.openConflictCount} konflik menunggu tinjauan',
-          guidance: 'CashFlow tidak pernah menimpa catatan keuangan yang berkonflik secara diam-diam. Operasi independen tetap dapat diproses.',
-          badgeBg: c.expenseTint,
-          badgeInk: c.negativeInk,
+          subtitle: subtitleParts.isEmpty
+              ? 'Ada data berbeda yang perlu ditinjau'
+              : subtitleParts.join(' · '),
+          guidance: syncState.m6cEnabled
+              ? 'CashFlow tidak pernah menimpa catatan keuangan yang berkonflik secara diam-diam. Pilih versi yang diinginkan lalu sinkronkan untuk konfirmasi server.'
+              : 'CashFlow tidak pernah menimpa catatan keuangan yang berkonflik secara diam-diam. Operasi independen tetap dapat diproses.',
+          badgeBg: openCount > 0 || heldCount > 0
+              ? c.expenseTint
+              : c.warningTint,
+          badgeInk: openCount > 0 || heldCount > 0
+              ? c.negativeInk
+              : c.warningInk,
         );
       case SyncUiStatus.rejected:
         return _SyncStatusPresentation(
@@ -483,6 +620,61 @@ class _MetricRow extends StatelessWidget {
   }
 }
 
+class _ConflictItemRow extends StatelessWidget {
+  const _ConflictItemRow({
+    required this.title,
+    required this.subtitle,
+    required this.isResolutionPending,
+    required this.divider,
+    this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final bool isResolutionPending;
+  final bool divider;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = CashFlowColors.of(context);
+    final content = Container(
+      margin: const EdgeInsets.symmetric(horizontal: 14),
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      constraints: const BoxConstraints(minHeight: 48),
+      decoration: BoxDecoration(
+        border: divider ? Border(bottom: BorderSide(color: c.border)) : null,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: Theme.of(context).textTheme.titleSmall),
+                const SizedBox(height: 4),
+                Text(
+                  subtitle,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: isResolutionPending ? c.warningInk : c.mutedInk,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (onTap != null) ...[
+            const SizedBox(width: 8),
+            Icon(Icons.chevron_right, color: c.mutedInk, size: 20),
+          ],
+        ],
+      ),
+    );
+    if (onTap == null) return content;
+    return InkWell(onTap: onTap, child: content);
+  }
+}
+
 class _IssueRow extends StatelessWidget {
   const _IssueRow({
     required this.title,
@@ -500,6 +692,7 @@ class _IssueRow extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 14),
       padding: const EdgeInsets.symmetric(vertical: 14),
+      constraints: const BoxConstraints(minHeight: 48),
       decoration: BoxDecoration(
         border: divider ? Border(bottom: BorderSide(color: c.border)) : null,
       ),

@@ -768,10 +768,85 @@ async function main() {
         assert.equal(preserved.split('\n').pop(), '1');
         console.log('M6B_UPGRADE_OK: seeded wallet, receipt and journal preserved');
       }
+      if (process.env.CASHFLOW_TEST_M6C === '1') {
+        const m6cMig = fs.readFileSync(path.join(migDir, '20261221000001_m6c_sync_conflict_resolution.sql'), 'utf8');
+        await runPsql(m6cMig, { database: scratchDb });
+        const acceptEnv = buildEnvelope({
+          ownerId: uid,
+          entityType: 'wallets',
+          entityId: existingWalletId,
+          action: 'accept_remote',
+          baseVersion: 2,
+          localRevision: 3,
+          payload: { id: existingWalletId },
+        });
+        const acceptRaw = await runPsql(
+          `SET ROLE authenticated;
+           SELECT set_config('request.jwt.claims', '{"sub":"${uid}","role":"authenticated"}', false);
+           SELECT public.push_sync_operation('${JSON.stringify(acceptEnv).replace(/'/g, "''")}'::jsonb);`,
+          { database: scratchDb },
+        );
+        const acceptRes = JSON.parse(acceptRaw.split('\n').pop());
+        assert.equal(acceptRes.outcome, 'accepted');
+        assert.equal(acceptRes.server_version, 2);
+        assert.equal(acceptRes.seq, null);
+        const seqAfter = await runPsql(
+          "SELECT last_seq FROM public.sync_counters;", { database: scratchDb },
+        );
+        assert.equal(seqAfter.split('\n').pop(), '1');
+        const receiptsAfter = await runPsql(
+          "SELECT count(*) FROM public.sync_operation_receipts;", { database: scratchDb },
+        );
+        assert.equal(receiptsAfter.split('\n').pop(), '2');
+        console.log('M6C_UPGRADE_OK: accept_remote succeeded on upgraded DB with zero counter/journal bump');
+      }
     } finally {
       await runPsql(`DROP DATABASE IF EXISTS ${scratchDb} WITH (FORCE);`);
     }
   });
+
+  if (process.env.CASHFLOW_TEST_M6C === '1') {
+    await check('Concurrent accept_remote vs update on same owner serializes cleanly under sync_counters FOR UPDATE', async () => {
+      const owner = await createConfirmedUser('m6c-race');
+      const walletId = crypto.randomUUID();
+      const createRes = await pushRpc(owner.jwt, buildEnvelope({
+        ownerId: owner.id, entityType: 'wallets', entityId: walletId, action: 'create', baseVersion: 0, localRevision: 1,
+        payload: { archived_at: null, color_key: 'indigo', deleted_at: null, icon_key: 'cash', id: walletId, initial_balance: 100000, name: 'Race', opened_on: '2026-10-01', type: 'cash' },
+      }));
+      assert.equal(createRes.body.outcome, 'accepted');
+
+      // Launch concurrent update (v1->v2) and accept_remote (at v1) simultaneously
+      const [updRes, accRes] = await Promise.all([
+        pushRpc(owner.jwt, buildEnvelope({
+          ownerId: owner.id, entityType: 'wallets', entityId: walletId, action: 'update', baseVersion: 1, localRevision: 2,
+          payload: { archived_at: null, color_key: 'indigo', deleted_at: null, icon_key: 'cash', id: walletId, initial_balance: 100000, name: 'Race v2', opened_on: '2026-10-01', type: 'cash' },
+        })),
+        pushRpc(owner.jwt, buildEnvelope({
+          ownerId: owner.id, entityType: 'wallets', entityId: walletId, action: 'accept_remote', baseVersion: 1, localRevision: 2,
+          payload: { id: walletId },
+        })),
+      ]);
+      assert.equal(updRes.status, 200);
+      assert.equal(accRes.status, 200);
+      assert.equal(updRes.body.outcome, 'accepted');
+      assert.equal(updRes.body.server_version, 2);
+      // Depending on lock acquisition order, accept_remote EITHER won lock first
+      // (accepted v1 with seq=null) OR ran after update (conflict v2 with latest snapshot).
+      if (accRes.body.outcome === 'accepted') {
+        assert.equal(accRes.body.server_version, 1);
+        assert.equal(accRes.body.seq, null);
+      } else {
+        assert.equal(accRes.body.outcome, 'conflict');
+        assert.equal(accRes.body.reason, 'version');
+        assert.equal(accRes.body.server_version, 2);
+        assert.equal(accRes.body.server_snapshot.name, 'Race v2');
+      }
+      const changes = await httpJson('/rest/v1/sync_changes?order=seq.asc', {
+        headers: userHeaders(owner.jwt),
+      });
+      assert.deepEqual(changes.body.map((c) => c.seq), [1, 2]);
+    });
+  }
 
   console.log(`\nM6A_CONCURRENCY_OK: ${passed}/${passed} checks passed.`);
 }

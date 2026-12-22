@@ -8,11 +8,19 @@ import 'sync_crypto.dart';
 /// Current M6A versioned synchronization wire protocol version.
 const int kSyncProtocolVersion = 1;
 
-/// Supported M6A mutation actions (`accept_remote` is reserved for M6C).
+/// Supported M6A mutation actions.
 const List<String> kM6aPushActions = <String>[
   OutboxActionValues.create,
   OutboxActionValues.update,
   OutboxActionValues.delete,
+];
+
+/// Supported M6A–M6C push RPC actions (including idempotent `accept_remote`).
+const List<String> kSyncPushActions = <String>[
+  OutboxActionValues.create,
+  OutboxActionValues.update,
+  OutboxActionValues.delete,
+  OutboxActionValues.acceptRemote,
 ];
 
 final RegExp _sha256HexPattern = RegExp(r'^[0-9a-f]{64}$');
@@ -187,10 +195,12 @@ final class SyncOperationEnvelope {
     if (!isValidCanonicalUuid(entityId)) {
       throw const SyncProtocolFailure('entity_id harus UUID kanonis.');
     }
-    if (!kM6aPushActions.contains(action)) {
-      throw SyncProtocolFailure('action tidak didukung pada M6A: $action.');
+    if (!kSyncPushActions.contains(action)) {
+      throw SyncProtocolFailure('action tidak didukung: $action.');
     }
-    if (baseVersion < 0 || localRevision < 1) {
+    if (baseVersion < 0 ||
+        localRevision < 1 ||
+        (action == OutboxActionValues.acceptRemote && baseVersion < 1)) {
       throw const SyncProtocolFailure(
         'base_version atau local_revision tidak valid.',
       );
@@ -369,9 +379,13 @@ final class SyncPushReceipt {
     }
 
     if (outcome == SyncPushOutcome.accepted) {
-      if (serverVersion < 1 || seq == null || snapshot == null) {
+      final isAcceptRemote = expected.action == OutboxActionValues.acceptRemote;
+      if (serverVersion < 1 ||
+          snapshot == null ||
+          (!isAcceptRemote && seq == null) ||
+          (isAcceptRemote && seq != null)) {
         throw const SyncProtocolFailure(
-          'Respons accepted server tidak lengkap (memerlukan server_version, seq, dan server_snapshot).',
+          'Respons accepted server tidak lengkap (memerlukan server_version, server_snapshot, dan seq yang sesuai aksi).',
         );
       }
       if (snapshot['id'] != expected.entityId ||

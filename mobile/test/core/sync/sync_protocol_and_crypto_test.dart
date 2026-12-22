@@ -142,7 +142,7 @@ void main() {
       );
     });
 
-    test('rejects unsupported protocol version, accept_remote in M6A, duplicate/unsorted STS wallet_ids, and mismatched receipts', () {
+    test('rejects unsupported protocol version, unknown actions, invalid accept_remote baseVersion, duplicate/unsorted STS wallet_ids, and mismatched receipts', () {
       const ownerId = '11111111-1111-4111-8111-111111111111';
       const opId = 'a0000001-0000-4000-8000-000000000001';
       const entityId = 'a7000001-0000-4000-8000-000000000001';
@@ -171,11 +171,73 @@ void main() {
           ownerId: ownerId,
           entityType: SyncEntityTypeValues.wallets,
           entityId: entityId,
-          action: OutboxActionValues.acceptRemote,
+          action: 'upsert',
           baseVersion: 1,
           localRevision: 2,
           payload: <String, Object?>{'id': entityId},
           payloadHash: validHash,
+        ),
+        throwsA(isA<SyncProtocolFailure>()),
+      );
+
+      expect(
+        () => SyncOperationEnvelope(
+          protocolVersion: kSyncProtocolVersion,
+          operationId: opId,
+          ownerId: ownerId,
+          entityType: SyncEntityTypeValues.wallets,
+          entityId: entityId,
+          action: OutboxActionValues.acceptRemote,
+          baseVersion: 0,
+          localRevision: 2,
+          payload: <String, Object?>{'id': entityId},
+          payloadHash: validHash,
+        ),
+        throwsA(isA<SyncProtocolFailure>()),
+      );
+
+      final acceptEnv = SyncOperationEnvelope(
+        protocolVersion: kSyncProtocolVersion,
+        operationId: opId,
+        ownerId: ownerId,
+        entityType: SyncEntityTypeValues.wallets,
+        entityId: entityId,
+        action: OutboxActionValues.acceptRemote,
+        baseVersion: 1,
+        localRevision: 2,
+        payload: <String, Object?>{'id': entityId},
+        payloadHash: validHash,
+      );
+      final acceptReceipt = SyncPushReceipt.parseAndVerify(
+        rawJson: <String, Object?>{
+          'protocol_version': 1,
+          'outcome': 'accepted',
+          'operation_id': opId,
+          'entity_type': SyncEntityTypeValues.wallets,
+          'entity_id': entityId,
+          'payload_hash': validHash,
+          'server_version': 1,
+          'seq': null,
+          'server_snapshot': <String, Object?>{'id': entityId, 'version': 1},
+        },
+        expected: acceptEnv,
+      );
+      expect(acceptReceipt.outcome, SyncPushOutcome.accepted);
+      expect(acceptReceipt.seq, isNull);
+      expect(
+        () => SyncPushReceipt.parseAndVerify(
+          rawJson: <String, Object?>{
+            'protocol_version': 1,
+            'outcome': 'accepted',
+            'operation_id': opId,
+            'entity_type': SyncEntityTypeValues.wallets,
+            'entity_id': entityId,
+            'payload_hash': validHash,
+            'server_version': 1,
+            'seq': 1,
+            'server_snapshot': <String, Object?>{'id': entityId, 'version': 1},
+          },
+          expected: acceptEnv,
         ),
         throwsA(isA<SyncProtocolFailure>()),
       );

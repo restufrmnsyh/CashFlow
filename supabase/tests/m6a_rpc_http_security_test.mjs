@@ -698,7 +698,7 @@ async function main() {
       entityType: 'transactions',
       entityId: txId,
       action: 'update',
-      baseVersion: 3,
+      baseVersion: 2,
       localRevision: 4,
       payload: {
         amount: 55000,

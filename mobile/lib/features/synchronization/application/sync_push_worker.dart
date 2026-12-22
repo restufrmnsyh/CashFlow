@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../../../app/build_mode.dart';
 import '../../../core/config/supabase_config.dart';
@@ -19,6 +21,7 @@ import '../../auth/application/auth_controllers.dart';
 import '../../auth/domain/auth_adapter.dart';
 import '../../auth/domain/auth_failure.dart';
 import '../../auth/domain/auth_models.dart';
+import '../data/conflict_resolution_store.dart';
 import '../data/outbox_store.dart';
 import '../data/pull_store.dart';
 import '../data/supabase_sync_push_transport.dart';
@@ -619,6 +622,7 @@ final class SyncPushWorker {
               claimed: claimed,
               receipt: receipt,
               nowMs: nowMs,
+              nextOperationId: idGenerator.newUuid,
             );
             acceptedCount++;
           case SyncPushOutcome.conflict:
@@ -849,11 +853,12 @@ final class SyncPushWorker {
   }
 }
 
-/// Honest M6A synchronization status derived strictly from persisted local
-/// state, rollout gate, and active push worker activity.
+/// Honest synchronization status derived strictly from persisted local
+/// state, rollout gates (M6A/M6B/M6C), and active worker activity.
 ///
-/// NEVER emits global `Tersinkron` while M6B initial cloud replay/pull is
-/// unimplemented (`cloudBootstrapInitialized == false`).
+/// Unlocks [SyncUiStatus.synced] (`Tersinkron`) ONLY when M6A + M6B + M6C are
+/// all enabled and `pending == 0 && conflicts == 0 && rejected == 0 &&
+/// pullConflicts == 0 && cloudBootstrapInitialized == true`.
 enum SyncUiStatus {
   /// Local-only mode (M6A push disabled by policy or debug preview).
   localOnly,
@@ -861,10 +866,10 @@ enum SyncUiStatus {
   /// Authenticated owner is offline; local ledger & outbox are safe on device.
   offline,
 
-  /// Foreground manual push is currently in flight.
+  /// Foreground manual push/pull is currently in flight.
   syncing,
 
-  /// Open durable conflicts require review (full resolution UI in M6C).
+  /// Open, pending-resolution, or structural pull conflicts require review.
   conflict,
 
   /// Durable server validation rejections require data correction.
@@ -876,16 +881,21 @@ enum SyncUiStatus {
   /// Pending local operations are waiting for explicit manual push.
   pendingUpload,
 
-  /// Auth session expired/revoked during push; reauthenticate to continue.
+  /// Auth session expired/revoked during sync; reauthenticate to continue.
   authRequired,
 
-  /// Server rollout allowlist denied push (`sync_owner_not_authorized`).
+  /// Server rollout allowlist denied sync (`sync_owner_not_authorized`).
   /// Local ledger and outbox remain intact and recoverable after admin grant.
   serverUnauthorized,
 
   /// All local outbox operations were acknowledged by server, while full
-  /// two-way sync / cloud replay (M6B) is not yet available.
+  /// two-way sync / cloud replay / conflict resolution is not yet unlocked.
   uploadedPendingFullSync,
+
+  /// Full M6A + M6B + M6C clean state (`Tersinkron`): initialized cloud
+  /// checkpoint with zero pending, zero active conflicts, zero rejections, and
+  /// zero `.pull-conflicts` structural blockers.
+  synced,
 }
 
 @immutable
@@ -898,9 +908,12 @@ final class SyncCenterState {
     this.isOnlineAuthenticated = true,
     this.lastReport,
     this.pullEnabled = false,
+    this.m6cEnabled = false,
     this.isPulling = false,
     this.pullProgress,
     this.openConflicts = const <SyncConflict>[],
+    this.resolutionPendingConflictCount = 0,
+    this.pullConflictEvidence = const <PullConflictEvidence>[],
     this.rejectedOperations = const <SyncOutboxData>[],
   });
 
@@ -911,10 +924,32 @@ final class SyncCenterState {
   final bool isOnlineAuthenticated;
   final SyncPushPassReport? lastReport;
   final bool pullEnabled;
+  final bool m6cEnabled;
   final bool isPulling;
   final SyncPullProgress? pullProgress;
   final List<SyncConflict> openConflicts;
+  final int resolutionPendingConflictCount;
+  final List<PullConflictEvidence> pullConflictEvidence;
   final List<SyncOutboxData> rejectedOperations;
+
+  /// Approved M6C `"Tersinkron"` status gate: strictly requires M6A + M6B +
+  /// M6C enabled, online authenticated session, initialized cloud checkpoint,
+  /// zero pending ops, zero open/pending conflicts, zero rejections, zero
+  /// `.pull-conflicts` structural evidence, and no paused error.
+  bool get isFullySynced =>
+      policyDecision.isAuthorized &&
+      pullEnabled &&
+      m6cEnabled &&
+      isOnlineAuthenticated &&
+      !isPushing &&
+      !isPulling &&
+      summary.cloudBootstrapInitialized &&
+      summary.totalPendingCount == 0 &&
+      summary.activeConflictCount == 0 &&
+      summary.conflictCount == 0 &&
+      summary.rejectedCount == 0 &&
+      pullConflictEvidence.isEmpty &&
+      lastReport?.lastErrorMessage == null;
 
   bool get canManuallyPush =>
       !isPushing &&
@@ -934,6 +969,12 @@ final outboxSummaryProvider = StreamProvider.autoDispose<OutboxQueueSummary>((
   }
   return OutboxStore(db).watchSummary();
 });
+
+/// Optional override for the base directory holding `<ownerDbPath>.pull-conflicts`.
+final pullConflictEvidenceDirectoryProvider =
+    Provider<Future<Directory> Function()>(
+      (ref) => getApplicationSupportDirectory,
+    );
 
 /// Active owner's fail-closed M6A manual push authorization decision.
 final syncPushAuthorizationProvider = Provider<SyncPushAuthorizationDecision>((
@@ -973,6 +1014,27 @@ final syncPullEnabledProvider = Provider<bool>((ref) {
         isOnlineAuthenticated: true,
         hasValidSupabaseConfig:
             config is SupabaseConfigReady ||
+            ref.watch(syncPullTransportOverrideProvider) != null,
+      )
+      .isAuthorized;
+});
+
+/// Active owner's fail-closed M6C manual conflict resolution gate, derived
+/// strictly from [syncConflictResolutionPolicyProvider].
+final syncConflictResolutionEnabledProvider = Provider<bool>((ref) {
+  final auth = ref.watch(authControllerProvider);
+  final config = ref.watch(supabaseConfigProvider);
+  return ref
+      .watch(syncConflictResolutionPolicyProvider)
+      .evaluate(
+        buildMode: ref.watch(appBuildModeProvider),
+        environment: config.environment,
+        owner: auth.activeOwner,
+        isDebugPreview: auth.isDebugPreview,
+        isOnlineAuthenticated: true,
+        hasValidSupabaseConfig:
+            config is SupabaseConfigReady ||
+            ref.watch(syncPushTransportOverrideProvider) != null ||
             ref.watch(syncPullTransportOverrideProvider) != null,
       )
       .isAuthorized;
@@ -1049,7 +1111,7 @@ final _syncPushWorkerScopeProvider = Provider<_SyncPushWorkerScope?>((ref) {
   return scope;
 });
 
-/// Controller driving manual foreground M6A push and honest Sync Center UI.
+/// Controller driving manual foreground M6A/M6B/M6C sync and honest Sync Center UI.
 ///
 /// Strictly manual: never triggers network calls in `build()`.
 final syncCenterControllerProvider =
@@ -1059,22 +1121,28 @@ final syncCenterControllerProvider =
 
 final class SyncCenterController extends Notifier<SyncCenterState> {
   _SyncPushWorkerScope? _boundScope;
+  AppDatabase? _boundDb;
+  int _diagnosticsGeneration = 0;
   bool _isPushing = false;
   SyncPushPassReport? _lastReport;
   SyncPullProgress? _pullProgress;
   bool _isPulling = false;
   List<SyncConflict> _openConflicts = const <SyncConflict>[];
+  List<PullConflictEvidence> _pullConflictEvidence =
+      const <PullConflictEvidence>[];
   List<SyncOutboxData> _rejectedOperations = const <SyncOutboxData>[];
 
   @override
   SyncCenterState build() {
     final auth = ref.watch(authControllerProvider);
+    final db = ref.watch(ownerDatabaseProvider);
     final scope = ref.watch(_syncPushWorkerScopeProvider);
     final summary =
         ref.watch(outboxSummaryProvider).asData?.value ??
         const OutboxQueueSummary.empty();
     final decision = ref.watch(syncPushAuthorizationProvider);
     final pullEnabled = ref.watch(syncPullEnabledProvider);
+    final m6cEnabled = ref.watch(syncConflictResolutionEnabledProvider);
 
     if (!identical(scope, _boundScope)) {
       _boundScope = scope;
@@ -1082,14 +1150,22 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
       _lastReport = null;
       _pullProgress = null;
       _isPulling = false;
+    }
+
+    if (!identical(db, _boundDb)) {
+      _boundDb = db;
+      _diagnosticsGeneration++;
       _openConflicts = const <SyncConflict>[];
+      _pullConflictEvidence = const <PullConflictEvidence>[];
       _rejectedOperations = const <SyncOutboxData>[];
     }
 
-    if (scope != null &&
-        !scope.db.isClosed &&
-        (summary.openConflictCount > 0 || summary.rejectedCount > 0)) {
-      unawaited(_refreshIssueDetails(scope));
+    if (db != null && !db.isClosed) {
+      unawaited(_refreshIssueDetails(db, _diagnosticsGeneration));
+    } else {
+      _openConflicts = const <SyncConflict>[];
+      _pullConflictEvidence = const <PullConflictEvidence>[];
+      _rejectedOperations = const <SyncOutboxData>[];
     }
 
     return SyncCenterState(
@@ -1097,8 +1173,11 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
         auth: auth,
         summary: summary,
         decision: decision,
+        pullEnabled: pullEnabled,
+        m6cEnabled: m6cEnabled,
         isPushing: _isPushing,
         lastReport: _lastReport,
+        pullConflictEvidence: _pullConflictEvidence,
       ),
       summary: summary,
       policyDecision: decision,
@@ -1106,45 +1185,58 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
       isOnlineAuthenticated: auth.status == AuthStatus.authenticated,
       lastReport: _lastReport,
       pullEnabled: pullEnabled,
+      m6cEnabled: m6cEnabled,
       isPulling: _isPulling,
       pullProgress: _pullProgress,
       openConflicts: _openConflicts,
+      resolutionPendingConflictCount: summary.resolutionPendingConflictCount,
+      pullConflictEvidence: _pullConflictEvidence,
       rejectedOperations: _rejectedOperations,
     );
   }
 
-  Future<void> _refreshIssueDetails(_SyncPushWorkerScope scope) async {
-    if (scope.isDisposed || scope.db.isClosed) return;
+  /// Refreshes owner-scoped active conflicts, rejected operations, and
+  /// `.pull-conflicts/` structural evidence without starting a network call.
+  Future<void> refreshDiagnostics() async {
+    final db = _boundDb;
+    if (db == null || db.isClosed) return;
+    await _refreshIssueDetails(db, _diagnosticsGeneration);
+  }
+
+  Future<void> _refreshIssueDetails(AppDatabase db, int generation) async {
+    if (db.isClosed) return;
     try {
-      final store = OutboxStore(scope.db);
-      final conflicts = await store.listOpenConflicts();
-      final rejected = await store.listRejectedOperations();
-      if (scope.isDisposed || !identical(_boundScope, scope)) {
+      final conflictStore = ConflictResolutionStore(db);
+      final outboxStore = OutboxStore(db);
+      final evidenceStore = PullConflictEvidenceStore(
+        db,
+        evidenceDirectory: ref.read(pullConflictEvidenceDirectoryProvider),
+      );
+      final conflicts = await conflictStore.listActiveConflicts();
+      final rejected = await outboxStore.listRejectedOperations();
+      List<PullConflictEvidence> evidence = const <PullConflictEvidence>[];
+      try {
+        evidence = await evidenceStore.listEvidence();
+      } on Object {
+        // Ignore unavailable path_provider in headless widget tests.
+      }
+      if (db.isClosed ||
+          !identical(_boundDb, db) ||
+          generation != _diagnosticsGeneration) {
         return;
       }
       _openConflicts = conflicts;
       _rejectedOperations = rejected;
+      _pullConflictEvidence = evidence;
       if (ref.mounted) {
-        state = SyncCenterState(
-          uiStatus: state.uiStatus,
-          summary: state.summary,
-          policyDecision: state.policyDecision,
-          isPushing: state.isPushing,
-          isOnlineAuthenticated: state.isOnlineAuthenticated,
-          lastReport: state.lastReport,
-          pullEnabled: state.pullEnabled,
-          isPulling: state.isPulling,
-          pullProgress: state.pullProgress,
-          openConflicts: _openConflicts,
-          rejectedOperations: _rejectedOperations,
-        );
+        _emitCurrent();
       }
     } on Object {
       // Ignore transient teardown reads.
     }
   }
 
-  /// Explicitly triggered foreground manual push pass.
+  /// Explicitly triggered foreground manual push/pull pass.
   ///
   /// Serialized per active session scope so duplicate taps (even during async
   /// transport resolution) never spawn concurrent workers.
@@ -1257,6 +1349,9 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
             : PullStore(
                 scope.db,
                 nextConflictId: ref.read(idGeneratorProvider).newUuid,
+                evidenceDirectory: ref.read(
+                  pullConflictEvidenceDirectoryProvider,
+                ),
               ),
         clock: ref.read(cashFlowClockProvider),
         idGenerator: ref.read(idGeneratorProvider),
@@ -1318,9 +1413,19 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
       if (ref.mounted && !scope.isDisposed && identical(_boundScope, scope)) {
         _lastReport = report;
         if (!scope.db.isClosed) {
-          final store = OutboxStore(scope.db);
-          _openConflicts = await store.listOpenConflicts();
-          _rejectedOperations = await store.listRejectedOperations();
+          final conflictStore = ConflictResolutionStore(scope.db);
+          final outboxStore = OutboxStore(scope.db);
+          final evidenceStore = PullConflictEvidenceStore(
+            scope.db,
+            evidenceDirectory: ref.read(pullConflictEvidenceDirectoryProvider),
+          );
+          _openConflicts = await conflictStore.listActiveConflicts();
+          _rejectedOperations = await outboxStore.listRejectedOperations();
+          try {
+            _pullConflictEvidence = await evidenceStore.listEvidence();
+          } on Object {
+            // Keep safe empty list when path_provider is unavailable.
+          }
         }
       }
       return report;
@@ -1366,23 +1471,31 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
     final summary =
         ref.read(outboxSummaryProvider).asData?.value ?? state.summary;
     final decision = ref.read(syncPushAuthorizationProvider);
+    final pullEnabled = ref.read(syncPullEnabledProvider);
+    final m6cEnabled = ref.read(syncConflictResolutionEnabledProvider);
     state = SyncCenterState(
       uiStatus: _deriveUiStatus(
         auth: auth,
         summary: summary,
         decision: decision,
+        pullEnabled: pullEnabled,
+        m6cEnabled: m6cEnabled,
         isPushing: _isPushing,
         lastReport: _lastReport,
+        pullConflictEvidence: _pullConflictEvidence,
       ),
       summary: summary,
       policyDecision: decision,
       isPushing: _isPushing,
       isOnlineAuthenticated: auth.status == AuthStatus.authenticated,
       lastReport: _lastReport,
-      pullEnabled: ref.read(syncPullEnabledProvider),
+      pullEnabled: pullEnabled,
+      m6cEnabled: m6cEnabled,
       isPulling: _isPulling,
       pullProgress: _pullProgress,
       openConflicts: _openConflicts,
+      resolutionPendingConflictCount: summary.resolutionPendingConflictCount,
+      pullConflictEvidence: _pullConflictEvidence,
       rejectedOperations: _rejectedOperations,
     );
   }
@@ -1391,8 +1504,11 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
     required AppAuthState auth,
     required OutboxQueueSummary summary,
     required SyncPushAuthorizationDecision decision,
+    required bool pullEnabled,
+    required bool m6cEnabled,
     required bool isPushing,
     required SyncPushPassReport? lastReport,
+    required List<PullConflictEvidence> pullConflictEvidence,
   }) {
     if (isPushing || summary.sendingCount > 0) {
       return SyncUiStatus.syncing;
@@ -1408,7 +1524,9 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
             summary.totalPendingCount > 0)) {
       return SyncUiStatus.serverUnauthorized;
     }
-    if (summary.openConflictCount > 0 || summary.conflictCount > 0) {
+    if (summary.activeConflictCount > 0 ||
+        summary.conflictCount > 0 ||
+        pullConflictEvidence.isNotEmpty) {
       return SyncUiStatus.conflict;
     }
     if (summary.rejectedCount > 0) {
@@ -1423,6 +1541,13 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
     }
     if (summary.totalPendingCount > 0) {
       return SyncUiStatus.pendingUpload;
+    }
+    if (pullEnabled &&
+        m6cEnabled &&
+        summary.cloudBootstrapInitialized &&
+        pullConflictEvidence.isEmpty &&
+        lastReport?.lastErrorMessage == null) {
+      return SyncUiStatus.synced;
     }
     if (summary.acknowledgedCount > 0 || summary.lastPushAtMs != null) {
       return SyncUiStatus.uploadedPendingFullSync;

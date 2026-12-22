@@ -9,6 +9,8 @@ import '../../../core/database/app_database.dart';
 import '../../../core/database/database_exceptions.dart';
 import '../../../core/sync/sync_crypto.dart';
 import '../../../core/sync/sync_protocol.dart';
+import '../../../core/utils/id_generator.dart';
+import 'conflict_resolution_store.dart';
 
 /// Persisted snapshot of the active owner's local outbox & checkpoint state.
 @immutable
@@ -23,6 +25,7 @@ final class OutboxQueueSummary {
     required this.acknowledgedCount,
     required this.supersededCount,
     required this.openConflictCount,
+    this.resolutionPendingConflictCount = 0,
     required this.nextRetryAtMs,
     required this.lastPushAtMs,
     this.lastPullAtMs,
@@ -41,6 +44,7 @@ final class OutboxQueueSummary {
       acknowledgedCount = 0,
       supersededCount = 0,
       openConflictCount = 0,
+      resolutionPendingConflictCount = 0,
       nextRetryAtMs = null,
       lastPushAtMs = null,
       lastPullAtMs = null,
@@ -57,6 +61,7 @@ final class OutboxQueueSummary {
   final int acknowledgedCount;
   final int supersededCount;
   final int openConflictCount;
+  final int resolutionPendingConflictCount;
   final int? nextRetryAtMs;
   final int? lastPushAtMs;
   final int? lastPullAtMs;
@@ -74,8 +79,14 @@ final class OutboxQueueSummary {
 
   int get pushableCount => waitingCount + readyCount + retryCount;
 
+  int get activeConflictCount =>
+      openConflictCount + resolutionPendingConflictCount;
+
   bool get hasAttentionRequired =>
-      conflictCount > 0 || rejectedCount > 0 || openConflictCount > 0;
+      conflictCount > 0 ||
+      rejectedCount > 0 ||
+      openConflictCount > 0 ||
+      resolutionPendingConflictCount > 0;
 
   CloudBootstrapReadiness get bootstrapReadiness => CloudBootstrapReadiness(
     cloudBootstrapInitialized: cloudBootstrapInitialized,
@@ -165,9 +176,21 @@ final class OutboxStore {
         await (db.select(db.syncConflicts)..where(
               (t) =>
                   t.userId.equals(ownerId) &
-                  t.status.equals(ConflictStatusValues.open),
+                  t.status.isIn([
+                    ConflictStatusValues.open,
+                    ConflictStatusValues.resolutionPending,
+                  ]),
             ))
             .get();
+    var openCount = 0;
+    var pendingResolutionCount = 0;
+    for (final c in conflicts) {
+      if (c.status == ConflictStatusValues.open) {
+        openCount++;
+      } else if (c.status == ConflictStatusValues.resolutionPending) {
+        pendingResolutionCount++;
+      }
+    }
     final checkpoint =
         await (db.select(db.syncCheckpoints)..where(
               (t) =>
@@ -175,7 +198,7 @@ final class OutboxStore {
                   t.stream.equals(SyncStreamValues.domain),
             ))
             .getSingleOrNull();
-    return _buildSummary(rows, conflicts.length, checkpoint);
+    return _buildSummary(rows, openCount, pendingResolutionCount, checkpoint);
   }
 
   /// Reactive stream of the active owner's outbox & checkpoint summary.
@@ -191,6 +214,7 @@ final class OutboxStore {
   OutboxQueueSummary _buildSummary(
     List<SyncOutboxData> rows,
     int openConflictCount,
+    int resolutionPendingConflictCount,
     SyncCheckpoint? checkpoint,
   ) {
     var waiting = 0;
@@ -245,6 +269,7 @@ final class OutboxStore {
       acknowledgedCount: acknowledged,
       supersededCount: superseded,
       openConflictCount: openConflictCount,
+      resolutionPendingConflictCount: resolutionPendingConflictCount,
       nextRetryAtMs: earliestRetry,
       lastPushAtMs: checkpoint?.lastPushAt,
       lastPullAtMs: checkpoint?.lastPullAt,
@@ -520,10 +545,11 @@ final class OutboxStore {
         if (candidate.action == OutboxActionValues.create) {
           resolvedBaseVersion = 0;
         } else {
-          resolvedBaseVersion = syncState.serverVersion;
+          resolvedBaseVersion =
+              candidate.baseVersion ?? syncState.serverVersion;
           if (resolvedBaseVersion < 1) {
             throw const SyncProtocolFailure(
-              'Operasi update/delete tidak dapat disegel sebelum versi server >= 1 tersedia.',
+              'Operasi update/delete/accept_remote tidak dapat disegel sebelum versi server >= 1 tersedia.',
             );
           }
         }
@@ -636,8 +662,10 @@ final class OutboxStore {
     required ClaimedOutboxOperation claimed,
     required SyncPushReceipt receipt,
     required int nowMs,
+    String Function()? nextOperationId,
   }) async {
     _assertOpen();
+    final opIdGenerator = nextOperationId ?? const UuidV4Generator().newUuid;
     if (receipt.outcome != SyncPushOutcome.accepted ||
         receipt.operationId != claimed.operationId ||
         receipt.entityType != claimed.entityType ||
@@ -689,6 +717,15 @@ final class OutboxStore {
             ),
           );
 
+      final pendingConflict =
+          await (db.select(db.syncConflicts)..where(
+                (t) =>
+                    t.userId.equals(ownerId) &
+                    t.status.equals(ConflictStatusValues.resolutionPending) &
+                    t.resolutionOperationId.equals(claimed.operationId),
+              ))
+              .getSingleOrNull();
+
       final syncState =
           await (db.select(db.entitySyncState)..where(
                 (t) =>
@@ -704,43 +741,301 @@ final class OutboxStore {
           : claimed.localRevision;
       final hasNewerLocalEdit = syncState.localRevision > nextAckRev;
 
-      await (db.update(db.entitySyncState)..where(
-            (t) =>
-                t.userId.equals(ownerId) &
-                t.entityType.equals(claimed.entityType) &
-                t.entityId.equals(claimed.entityId),
-          ))
-          .write(
-            EntitySyncStateCompanion(
-              acknowledgedLocalRevision: Value(nextAckRev),
-              serverVersion: Value(receipt.serverVersion),
-              remotePayload: Value(remotePayloadJson),
-              remoteDeletedAt: Value(remoteDeletedAt),
-              dirty: Value(hasNewerLocalEdit),
-            ),
-          );
+      if (pendingConflict != null &&
+          pendingConflict.resolution == ConflictResolutionValues.server) {
+        final isDistinctId = pendingConflict.entityId != claimed.entityId;
+        var hasNewerEditOnConflictedEntity = hasNewerLocalEdit;
+        if (isDistinctId) {
+          final dupState =
+              await (db.select(db.entitySyncState)..where(
+                    (t) =>
+                        t.userId.equals(ownerId) &
+                        t.entityType.equals(pendingConflict.entityType) &
+                        t.entityId.equals(pendingConflict.entityId),
+                  ))
+                  .getSingleOrNull();
+          hasNewerEditOnConflictedEntity =
+              hasNewerEditOnConflictedEntity ||
+              (dupState != null &&
+                  dupState.localRevision > pendingConflict.localRevision);
+        }
 
-      // Apply canonical server version & timestamps to the visible domain row
-      // ONLY when no newer unacknowledged local edit exists. Never replace a
-      // newer local edit with an older acknowledgement.
-      if (!hasNewerLocalEdit) {
-        await _applyCanonicalServerMetadataToDomainRow(
-          entityType: claimed.entityType,
-          entityId: claimed.entityId,
-          serverVersion: receipt.serverVersion,
-          createdAtMs: serverCreatedAt,
-          updatedAtMs: serverUpdatedAt,
-          deletedAtMs: remoteDeletedAt,
-        );
+        if (hasNewerEditOnConflictedEntity) {
+          // A newer local edit was committed while accept_remote was in flight.
+          // NEVER overwrite the newer local edit: update remote shadow and
+          // re-open the conflict so the user reviews the latest state.
+          await (db.update(db.entitySyncState)..where(
+                (t) =>
+                    t.userId.equals(ownerId) &
+                    t.entityType.equals(claimed.entityType) &
+                    t.entityId.equals(claimed.entityId),
+              ))
+              .write(
+                EntitySyncStateCompanion(
+                  serverVersion: Value(receipt.serverVersion),
+                  remotePayload: Value(remotePayloadJson),
+                  remoteDeletedAt: Value(remoteDeletedAt),
+                  dirty: const Value(true),
+                ),
+              );
+
+          final latestLocalOps =
+              await (db.select(db.syncOutbox)
+                    ..where(
+                      (t) =>
+                          t.userId.equals(ownerId) &
+                          t.entityType.equals(pendingConflict.entityType) &
+                          t.entityId.equals(pendingConflict.entityId) &
+                          t.action.isNotValue(OutboxActionValues.acceptRemote) &
+                          t.status.isNotIn([
+                            OutboxStatusValues.acknowledged,
+                            OutboxStatusValues.superseded,
+                          ]),
+                    )
+                    ..orderBy([(t) => OrderingTerm.desc(t.localRevision)]))
+                  .get();
+          final latestLocal = latestLocalOps.isNotEmpty
+              ? latestLocalOps.first
+              : null;
+          final enrichedServerPayload = isDistinctId
+              ? encodeSyncCanonicalJson(<String, Object?>{
+                  ...snapshot,
+                  '_existing_entity_id': claimed.entityId,
+                })
+              : remotePayloadJson;
+          await (db.update(db.syncConflicts)..where(
+                (t) =>
+                    t.userId.equals(ownerId) & t.id.equals(pendingConflict.id),
+              ))
+              .write(
+                SyncConflictsCompanion(
+                  status: const Value(ConflictStatusValues.open),
+                  resolution: const Value(null),
+                  resolutionOperationId: const Value(null),
+                  resolvedAt: const Value(null),
+                  serverVersion: Value(receipt.serverVersion),
+                  serverPayload: Value(enrichedServerPayload),
+                  localRevision: Value(
+                    latestLocal?.localRevision ?? syncState.localRevision,
+                  ),
+                  localPayload: Value(
+                    latestLocal?.payload ?? pendingConflict.localPayload,
+                  ),
+                  updatedAt: Value(nowMs),
+                ),
+              );
+        } else {
+          // No newer local edit: release unique indexes on duplicate draft
+          // first (if distinct-ID), apply authoritative server snapshot,
+          // remap any dependent transfer fee references atomically, and
+          // finalize retirement.
+          if (isDistinctId) {
+            await prepareRetireLocalDuplicateDraft(
+              db: db,
+              ownerId: ownerId,
+              entityType: pendingConflict.entityType,
+              entityId: pendingConflict.entityId,
+              nowMs: nowMs,
+            );
+          }
+          await applyServerSnapshotToLocalDomain(
+            db: db,
+            ownerId: ownerId,
+            entityType: claimed.entityType,
+            entityId: claimed.entityId,
+            snapshot: snapshot,
+          );
+          if (isDistinctId) {
+            if (pendingConflict.entityType == SyncEntityTypeValues.categories) {
+              await remapDependentTransferFeeReferencesOnAck(
+                db: db,
+                ownerId: ownerId,
+                oldCategoryId: pendingConflict.entityId,
+                newCategoryId: claimed.entityId,
+                nowMs: nowMs,
+                nextOperationId: opIdGenerator,
+              );
+            }
+            await finalizeRetireLocalDuplicateDraft(
+              db: db,
+              ownerId: ownerId,
+              entityType: pendingConflict.entityType,
+              entityId: pendingConflict.entityId,
+              nowMs: nowMs,
+            );
+          }
+          await (db.update(db.entitySyncState)..where(
+                (t) =>
+                    t.userId.equals(ownerId) &
+                    t.entityType.equals(claimed.entityType) &
+                    t.entityId.equals(claimed.entityId),
+              ))
+              .write(
+                EntitySyncStateCompanion(
+                  acknowledgedLocalRevision: Value(nextAckRev),
+                  serverVersion: Value(receipt.serverVersion),
+                  remotePayload: Value(remotePayloadJson),
+                  remoteDeletedAt: Value(remoteDeletedAt),
+                  dirty: const Value(false),
+                ),
+              );
+          await _supersedeReviewedConflictChain(
+            entityType: pendingConflict.entityType,
+            entityId: pendingConflict.entityId,
+            upToLocalRevision: pendingConflict.localRevision,
+            excludeOperationId: claimed.operationId,
+          );
+          await (db.update(db.syncConflicts)..where(
+                (t) =>
+                    t.userId.equals(ownerId) & t.id.equals(pendingConflict.id),
+              ))
+              .write(
+                SyncConflictsCompanion(
+                  status: const Value(ConflictStatusValues.resolved),
+                  resolvedAt: Value(nowMs),
+                  updatedAt: Value(nowMs),
+                ),
+              );
+        }
+      } else {
+        await (db.update(db.entitySyncState)..where(
+              (t) =>
+                  t.userId.equals(ownerId) &
+                  t.entityType.equals(claimed.entityType) &
+                  t.entityId.equals(claimed.entityId),
+            ))
+            .write(
+              EntitySyncStateCompanion(
+                acknowledgedLocalRevision: Value(nextAckRev),
+                serverVersion: Value(receipt.serverVersion),
+                remotePayload: Value(remotePayloadJson),
+                remoteDeletedAt: Value(remoteDeletedAt),
+                dirty: Value(hasNewerLocalEdit),
+              ),
+            );
+
+        if (pendingConflict != null &&
+            pendingConflict.resolution == ConflictResolutionValues.local) {
+          final isDistinctId = pendingConflict.entityId != claimed.entityId;
+          if (isDistinctId) {
+            await prepareRetireLocalDuplicateDraft(
+              db: db,
+              ownerId: ownerId,
+              entityType: pendingConflict.entityType,
+              entityId: pendingConflict.entityId,
+              nowMs: nowMs,
+            );
+            if (!hasNewerLocalEdit) {
+              await applyServerSnapshotToLocalDomain(
+                db: db,
+                ownerId: ownerId,
+                entityType: claimed.entityType,
+                entityId: claimed.entityId,
+                snapshot: snapshot,
+              );
+            }
+            if (pendingConflict.entityType == SyncEntityTypeValues.categories) {
+              await remapDependentTransferFeeReferencesOnAck(
+                db: db,
+                ownerId: ownerId,
+                oldCategoryId: pendingConflict.entityId,
+                newCategoryId: claimed.entityId,
+                nowMs: nowMs,
+                nextOperationId: opIdGenerator,
+              );
+            }
+            await finalizeRetireLocalDuplicateDraft(
+              db: db,
+              ownerId: ownerId,
+              entityType: pendingConflict.entityType,
+              entityId: pendingConflict.entityId,
+              nowMs: nowMs,
+            );
+          } else if (!hasNewerLocalEdit) {
+            await _applyCanonicalServerMetadataToDomainRow(
+              entityType: claimed.entityType,
+              entityId: claimed.entityId,
+              serverVersion: receipt.serverVersion,
+              createdAtMs: serverCreatedAt,
+              updatedAtMs: serverUpdatedAt,
+              deletedAtMs: remoteDeletedAt,
+            );
+          }
+          await _supersedeReviewedConflictChain(
+            entityType: pendingConflict.entityType,
+            entityId: pendingConflict.entityId,
+            upToLocalRevision: pendingConflict.localRevision,
+            excludeOperationId: claimed.operationId,
+          );
+          await (db.update(db.syncConflicts)..where(
+                (t) =>
+                    t.userId.equals(ownerId) & t.id.equals(pendingConflict.id),
+              ))
+              .write(
+                SyncConflictsCompanion(
+                  status: const Value(ConflictStatusValues.resolved),
+                  resolvedAt: Value(nowMs),
+                  updatedAt: Value(nowMs),
+                ),
+              );
+        } else if (!hasNewerLocalEdit) {
+          // Regular M6A acceptance: apply canonical server version & timestamps
+          // to the visible domain row ONLY when no newer unacknowledged local
+          // edit exists. Never replace a newer local edit with an older ack.
+          await _applyCanonicalServerMetadataToDomainRow(
+            entityType: claimed.entityType,
+            entityId: claimed.entityId,
+            serverVersion: receipt.serverVersion,
+            createdAtMs: serverCreatedAt,
+            updatedAtMs: serverUpdatedAt,
+            deletedAtMs: remoteDeletedAt,
+          );
+        }
       }
 
       // Record last_push_at on sync_checkpoints while strictly preserving
-      // `initialized = false` (M6B initial replay has NOT run).
+      // `initialized` (never flips `false` -> `true` outside M6B initial replay).
       await _touchLastPushCheckpoint(nowMs);
 
       // Promote any waiting dependents/successors now unblocked.
       await _promoteEligibleWaitingOperations();
     });
+  }
+
+  Future<void> _supersedeReviewedConflictChain({
+    required String entityType,
+    required String entityId,
+    required int upToLocalRevision,
+    required String excludeOperationId,
+  }) async {
+    final rows =
+        await (db.select(db.syncOutbox)..where(
+              (t) =>
+                  t.userId.equals(ownerId) &
+                  t.entityType.equals(entityType) &
+                  t.entityId.equals(entityId) &
+                  t.localRevision.isSmallerOrEqualValue(upToLocalRevision) &
+                  t.operationId.isNotValue(excludeOperationId) &
+                  t.status.isNotIn([
+                    OutboxStatusValues.acknowledged,
+                    OutboxStatusValues.superseded,
+                  ]),
+            ))
+            .get();
+    for (final row in rows) {
+      await (db.update(db.syncOutbox)..where(
+            (t) =>
+                t.userId.equals(ownerId) &
+                t.operationId.equals(row.operationId),
+          ))
+          .write(
+            const SyncOutboxCompanion(
+              status: Value(OutboxStatusValues.superseded),
+              leaseUntil: Value(null),
+              nextAttemptAt: Value(null),
+            ),
+          );
+    }
   }
 
   /// Atomically records a durable `conflict` receipt into `sync_outbox` and
@@ -822,6 +1117,117 @@ final class OutboxStore {
                 remoteDeletedAt: Value(remoteDeletedAt),
               ),
             );
+      }
+
+      // If this conflicted operation was a pending M6C conflict resolution,
+      // re-open that same conflict row with the latest server version/snapshot
+      // so the user reviews again without losing local payload evidence.
+      final pendingResolutionConflict =
+          await (db.select(db.syncConflicts)..where(
+                (t) =>
+                    t.userId.equals(ownerId) &
+                    t.status.equals(ConflictStatusValues.resolutionPending) &
+                    t.resolutionOperationId.equals(claimed.operationId),
+              ))
+              .getSingleOrNull();
+
+      if (pendingResolutionConflict != null) {
+        final isDistinctId =
+            pendingResolutionConflict.entityId != claimed.entityId;
+        final currentLocalState =
+            await (db.select(db.entitySyncState)..where(
+                  (t) =>
+                      t.userId.equals(ownerId) &
+                      t.entityType.equals(
+                        pendingResolutionConflict.entityType,
+                      ) &
+                      t.entityId.equals(pendingResolutionConflict.entityId),
+                ))
+                .getSingleOrNull();
+        final latestLocalRev =
+            currentLocalState?.localRevision ??
+            pendingResolutionConflict.localRevision;
+
+        if (isDistinctId) {
+          // Distinct-ID unique resolution hit another server move on
+          // existing_entity_id: supersede the stale resolution op and re-open
+          // the original unique conflict with the latest server snapshot.
+          await (db.update(db.syncOutbox)..where(
+                (t) =>
+                    t.userId.equals(ownerId) &
+                    t.operationId.equals(claimed.operationId),
+              ))
+              .write(
+                const SyncOutboxCompanion(
+                  status: Value(OutboxStatusValues.superseded),
+                ),
+              );
+          final refreshedServerPayload = receipt.serverSnapshot != null
+              ? encodeSyncCanonicalJson(<String, Object?>{
+                  ...receipt.serverSnapshot!,
+                  '_existing_entity_id':
+                      receipt.existingEntityId ?? claimed.entityId,
+                })
+              : serverPayloadJson;
+          await (db.update(db.syncConflicts)..where(
+                (t) =>
+                    t.userId.equals(ownerId) &
+                    t.id.equals(pendingResolutionConflict.id),
+              ))
+              .write(
+                SyncConflictsCompanion(
+                  status: const Value(ConflictStatusValues.open),
+                  resolution: const Value(null),
+                  resolutionOperationId: const Value(null),
+                  resolvedAt: const Value(null),
+                  serverVersion: Value(receipt.serverVersion),
+                  serverPayload: Value(refreshedServerPayload),
+                  localRevision: Value(latestLocalRev),
+                  updatedAt: Value(nowMs),
+                ),
+              );
+        } else {
+          // Same-ID resolution hit another server move: supersede the older
+          // conflicted op and bind the re-opened conflict to the newer op
+          // while preserving the user's true local payload (never replacing it
+          // with an accept_remote payload).
+          await (db.update(db.syncOutbox)..where(
+                (t) =>
+                    t.userId.equals(ownerId) &
+                    t.operationId.equals(pendingResolutionConflict.operationId),
+              ))
+              .write(
+                const SyncOutboxCompanion(
+                  status: Value(OutboxStatusValues.superseded),
+                ),
+              );
+          final preservedLocalPayload =
+              claimed.action == OutboxActionValues.acceptRemote
+              ? pendingResolutionConflict.localPayload
+              : claimed.canonicalPayloadJson;
+          await (db.update(db.syncConflicts)..where(
+                (t) =>
+                    t.userId.equals(ownerId) &
+                    t.id.equals(pendingResolutionConflict.id),
+              ))
+              .write(
+                SyncConflictsCompanion(
+                  operationId: Value(claimed.operationId),
+                  reason: Value(mappedReason),
+                  baseVersion: Value(claimed.baseVersion),
+                  serverVersion: Value(receipt.serverVersion),
+                  localRevision: Value(latestLocalRev),
+                  localPayload: Value(preservedLocalPayload),
+                  serverPayload: Value(serverPayloadJson),
+                  status: const Value(ConflictStatusValues.open),
+                  resolution: const Value(null),
+                  resolutionOperationId: const Value(null),
+                  resolvedAt: const Value(null),
+                  updatedAt: Value(nowMs),
+                ),
+              );
+        }
+        return;
       }
 
       final existingConflict =
@@ -965,8 +1371,7 @@ final class OutboxStore {
     });
   }
 
-  /// Reads all currently open conflicts for the active owner (for Sync Center
-  /// visibility in M6A; full resolution UI arrives in M6C).
+  /// Reads all currently open conflicts for the active owner.
   Future<List<SyncConflict>> listOpenConflicts() async {
     _assertOpen();
     return (db.select(db.syncConflicts)
@@ -977,6 +1382,32 @@ final class OutboxStore {
           )
           ..orderBy([(t) => OrderingTerm.desc(t.updatedAt)]))
         .get();
+  }
+
+  /// Reads all unresolved conflicts (`open` and `resolution_pending`) for the
+  /// active owner.
+  Future<List<SyncConflict>> listActiveConflicts() async {
+    _assertOpen();
+    return (db.select(db.syncConflicts)
+          ..where(
+            (t) =>
+                t.userId.equals(ownerId) &
+                t.status.isIn([
+                  ConflictStatusValues.open,
+                  ConflictStatusValues.resolutionPending,
+                ]),
+          )
+          ..orderBy([(t) => OrderingTerm.desc(t.updatedAt)]))
+        .get();
+  }
+
+  /// Reads a single owner-scoped conflict by UUID, or `null` if absent/foreign.
+  Future<SyncConflict?> getConflictById(String conflictId) async {
+    _assertOpen();
+    if (!isValidCanonicalUuid(conflictId)) return null;
+    return (db.select(db.syncConflicts)
+          ..where((t) => t.userId.equals(ownerId) & t.id.equals(conflictId)))
+        .getSingleOrNull();
   }
 
   /// Reads all durably rejected outbox rows for the active owner.

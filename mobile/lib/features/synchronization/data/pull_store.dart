@@ -12,6 +12,7 @@ import '../../../core/sync/sync_crypto.dart';
 import '../../../core/sync/sync_protocol.dart';
 import '../../../core/sync/sync_pull_protocol.dart';
 import '../../../core/utils/jakarta_date.dart';
+import 'conflict_resolution_store.dart';
 
 /// Owner-scoped atomic journal application using the existing Drift v1 schema.
 final class PullStore {
@@ -132,6 +133,21 @@ final class PullStore {
         );
         _checkSession(isCurrent);
       });
+      // Only remove structural pull-conflict evidence AFTER the blocked page
+      // commits cleanly to `sync_checkpoints`.
+      if (isCurrent() && !db.isClosed) {
+        await PullConflictEvidenceStore(
+          db,
+          evidenceDirectory: evidenceDirectory,
+        ).clearCommittedEvidence(
+          committedCursor: page.nextCursor,
+          pageStartCursor: page.request.cursor,
+          pageHighWater: page.highWater,
+        );
+      }
+    } on _PullUniqueConflict catch (collision) {
+      await _recordUniqueCollisionOutsidePage(collision, now, isCurrent);
+      await _blockPage(page, isCurrent);
     } on _PullStructureConflict {
       await _blockPage(page, isCurrent);
     } on SqliteException {
@@ -289,7 +305,7 @@ final class PullStore {
     if ((knownVersion == 0 && entry.deletedAt != null) ||
         (existing?.remoteDeletedAt != null &&
             entry.deletedAt == null &&
-            entry.entityType != SyncEntityTypeValues.safeToSpendConfigs)) {
+            !kRestorableSyncEntityTypes.contains(entry.entityType))) {
       throw const SyncProtocolFailure('Urutan penghapusan cloud tidak valid.');
     }
     final dirty = existing?.dirty ?? false;
@@ -302,6 +318,9 @@ final class PullStore {
     if (dirty) {
       await _retainDirtyConflict(entry, existing!, shadow, now);
     } else {
+      if (entry.deletedAt == null) {
+        await _checkDistinctIdUniqueCollision(entry, shadow);
+      }
       await _applyDomain(entry);
     }
     await db
@@ -321,6 +340,181 @@ final class PullStore {
             dirty: Value(dirty),
           ),
         );
+  }
+
+  Future<void> _checkDistinctIdUniqueCollision(
+    SyncJournalEntry entry,
+    String shadow,
+  ) async {
+    String? collidingLocalId;
+    switch (entry.entityType) {
+      case SyncEntityTypeValues.profiles:
+        final row =
+            await (db.select(db.profiles)..where(
+                  (t) =>
+                      t.userId.equals(_owner) &
+                      t.id.isNotValue(entry.entityId) &
+                      t.deletedAt.isNull(),
+                ))
+                .getSingleOrNull();
+        collidingLocalId = row?.id;
+      case SyncEntityTypeValues.categories:
+        if (entry.snapshot['system_key'] ==
+            CategorySystemKeyValues.transferFee) {
+          final row =
+              await (db.select(db.categories)..where(
+                    (t) =>
+                        t.userId.equals(_owner) &
+                        t.systemKey.equals(
+                          CategorySystemKeyValues.transferFee,
+                        ) &
+                        t.id.isNotValue(entry.entityId) &
+                        t.deletedAt.isNull(),
+                  ))
+                  .getSingleOrNull();
+          collidingLocalId = row?.id;
+        }
+      case SyncEntityTypeValues.budgets:
+        final categoryId = entry.snapshot['category_id'] as String?;
+        final periodStart = entry.snapshot['period_start'] as String?;
+        if (categoryId != null && periodStart != null) {
+          final row =
+              await (db.select(db.budgets)..where(
+                    (t) =>
+                        t.userId.equals(_owner) &
+                        t.categoryId.equals(categoryId) &
+                        t.periodStart.equals(periodStart) &
+                        t.deletedAt.isNull() &
+                        t.id.isNotValue(entry.entityId),
+                  ))
+                  .getSingleOrNull();
+          collidingLocalId = row?.id;
+        }
+      case SyncEntityTypeValues.safeToSpendConfigs:
+        final row =
+            await (db.select(db.safeToSpendConfigs)..where(
+                  (t) =>
+                      t.userId.equals(_owner) &
+                      t.id.isNotValue(entry.entityId) &
+                      t.deletedAt.isNull(),
+                ))
+                .getSingleOrNull();
+        collidingLocalId = row?.id;
+    }
+
+    if (collidingLocalId == null) return;
+
+    final localState =
+        await (db.select(db.entitySyncState)..where(
+              (t) =>
+                  t.userId.equals(_owner) &
+                  t.entityType.equals(entry.entityType) &
+                  t.entityId.equals(collidingLocalId!),
+            ))
+            .getSingleOrNull();
+    final chain =
+        await (db.select(db.syncOutbox)
+              ..where(
+                (t) =>
+                    t.userId.equals(_owner) &
+                    t.entityType.equals(entry.entityType) &
+                    t.entityId.equals(collidingLocalId!) &
+                    t.status.isNotIn([
+                      OutboxStatusValues.acknowledged,
+                      OutboxStatusValues.superseded,
+                    ]),
+              )
+              ..orderBy([(t) => OrderingTerm.asc(t.localRevision)]))
+            .get();
+    if (localState == null || localState.serverVersion != 0 || chain.isEmpty) {
+      throw const _PullStructureConflict();
+    }
+    throw _PullUniqueConflict(
+      entityType: entry.entityType,
+      localEntityId: collidingLocalId,
+      blockerOperationId: chain.first.operationId,
+      localRevision: localState.localRevision,
+      localPayload: chain.last.payload,
+      remoteEntityId: entry.entityId,
+      remoteVersion: entry.version,
+      remoteSnapshot: entry.snapshot,
+    );
+  }
+
+  Future<void> _recordUniqueCollisionOutsidePage(
+    _PullUniqueConflict collision,
+    int now,
+    bool Function() isCurrent,
+  ) async {
+    _checkSession(isCurrent);
+    final enrichedServerPayload = encodeSyncCanonicalJson(<String, Object?>{
+      ...collision.remoteSnapshot,
+      '_existing_entity_id': collision.remoteEntityId,
+    });
+    await db.transaction(() async {
+      _checkSession(isCurrent);
+      await (db.update(db.syncOutbox)..where(
+            (t) =>
+                t.userId.equals(_owner) &
+                t.operationId.equals(collision.blockerOperationId),
+          ))
+          .write(
+            const SyncOutboxCompanion(
+              status: Value(OutboxStatusValues.conflict),
+              leaseUntil: Value(null),
+              nextAttemptAt: Value(null),
+              lastErrorCode: Value('conflict:unique'),
+            ),
+          );
+
+      final existing =
+          await (db.select(db.syncConflicts)..where(
+                (t) =>
+                    t.userId.equals(_owner) &
+                    t.operationId.equals(collision.blockerOperationId),
+              ))
+              .getSingleOrNull();
+      if (existing == null) {
+        await db
+            .into(db.syncConflicts)
+            .insert(
+              SyncConflictsCompanion.insert(
+                id: nextConflictId(),
+                userId: _owner,
+                operationId: collision.blockerOperationId,
+                entityType: collision.entityType,
+                entityId: collision.localEntityId,
+                reason: ConflictReasonValues.unique,
+                baseVersion: 0,
+                serverVersion: collision.remoteVersion,
+                localRevision: collision.localRevision,
+                localPayload: collision.localPayload,
+                serverPayload: Value(enrichedServerPayload),
+                status: ConflictStatusValues.open,
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+      } else {
+        await (db.update(
+              db.syncConflicts,
+            )..where((t) => t.userId.equals(_owner) & t.id.equals(existing.id)))
+            .write(
+              SyncConflictsCompanion(
+                reason: const Value(ConflictReasonValues.unique),
+                serverVersion: Value(collision.remoteVersion),
+                serverPayload: Value(enrichedServerPayload),
+                localRevision: Value(collision.localRevision),
+                localPayload: Value(collision.localPayload),
+                status: const Value(ConflictStatusValues.open),
+                resolution: const Value(null),
+                resolutionOperationId: const Value(null),
+                resolvedAt: const Value(null),
+                updatedAt: Value(now),
+              ),
+            );
+      }
+    });
   }
 
   Future<void> _retainDirtyConflict(
@@ -347,7 +541,12 @@ final class PullStore {
       throw const _PullStructureConflict();
     }
     final blocker = chain.first;
-    final desired = chain.last;
+    final desiredNonAccept = chain
+        .where((op) => op.action != OutboxActionValues.acceptRemote)
+        .toList();
+    final desired = desiredNonAccept.isNotEmpty
+        ? desiredNonAccept.last
+        : chain.last;
     final previous =
         await (db.select(db.syncConflicts)..where(
               (t) =>
@@ -355,20 +554,51 @@ final class PullStore {
                   t.operationId.equals(blocker.operationId),
             ))
             .getSingleOrNull();
+    final nextReason = entry.deletedAt == null
+        ? ConflictReasonValues.version
+        : ConflictReasonValues.deleted;
     if (previous != null) {
-      if (previous.status != 'open' ||
-          previous.reason == 'unique' ||
-          previous.reason == 'reference') {
+      if ((previous.status != ConflictStatusValues.open &&
+              previous.status != ConflictStatusValues.resolutionPending) ||
+          previous.reason == ConflictReasonValues.unique ||
+          previous.reason == ConflictReasonValues.reference) {
         throw const _PullStructureConflict();
       }
+      if (previous.status == ConflictStatusValues.resolutionPending &&
+          previous.resolutionOperationId != null) {
+        await (db.update(db.syncOutbox)..where(
+              (t) =>
+                  t.userId.equals(_owner) &
+                  t.operationId.equals(previous.resolutionOperationId!) &
+                  t.status.isNotIn([
+                    OutboxStatusValues.acknowledged,
+                    OutboxStatusValues.superseded,
+                  ]),
+            ))
+            .write(
+              const SyncOutboxCompanion(
+                status: Value(OutboxStatusValues.superseded),
+                leaseUntil: Value(null),
+                nextAttemptAt: Value(null),
+              ),
+            );
+      }
+      final preservedLocalPayload = desiredNonAccept.isNotEmpty
+          ? desired.payload
+          : previous.localPayload;
       await (db.update(db.syncConflicts)
             ..where((t) => t.userId.equals(_owner) & t.id.equals(previous.id)))
           .write(
             SyncConflictsCompanion(
+              reason: Value(nextReason),
               serverVersion: Value(entry.version),
               serverPayload: Value(shadow),
-              localRevision: Value(desired.localRevision),
-              localPayload: Value(desired.payload),
+              localRevision: Value(existing.localRevision),
+              localPayload: Value(preservedLocalPayload),
+              status: const Value(ConflictStatusValues.open),
+              resolution: const Value(null),
+              resolutionOperationId: const Value(null),
+              resolvedAt: const Value(null),
               updatedAt: Value(now),
             ),
           );
@@ -382,15 +612,13 @@ final class PullStore {
               operationId: blocker.operationId,
               entityType: entry.entityType,
               entityId: entry.entityId,
-              reason: entry.deletedAt == null
-                  ? ConflictReasonValues.version
-                  : ConflictReasonValues.deleted,
+              reason: nextReason,
               baseVersion: blocker.baseVersion ?? existing.serverVersion,
               serverVersion: entry.version,
-              localRevision: desired.localRevision,
+              localRevision: existing.localRevision,
               localPayload: desired.payload,
               serverPayload: Value(shadow),
-              status: 'open',
+              status: ConflictStatusValues.open,
               createdAt: now,
               updatedAt: now,
             ),
@@ -557,4 +785,26 @@ final class PullStore {
 
 final class _PullStructureConflict implements Exception {
   const _PullStructureConflict();
+}
+
+final class _PullUniqueConflict implements Exception {
+  const _PullUniqueConflict({
+    required this.entityType,
+    required this.localEntityId,
+    required this.blockerOperationId,
+    required this.localRevision,
+    required this.localPayload,
+    required this.remoteEntityId,
+    required this.remoteVersion,
+    required this.remoteSnapshot,
+  });
+
+  final String entityType;
+  final String localEntityId;
+  final String blockerOperationId;
+  final int localRevision;
+  final String localPayload;
+  final String remoteEntityId;
+  final int remoteVersion;
+  final Map<String, Object?> remoteSnapshot;
 }

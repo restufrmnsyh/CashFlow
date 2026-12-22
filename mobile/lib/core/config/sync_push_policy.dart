@@ -199,8 +199,12 @@ final syncPushPolicyProvider = Provider<SyncPushPolicy>((ref) {
 
 /// Separate opt-in for M6B. The same hard production/release guards and
 /// exact staging-owner checks apply independently of the M6A push flags.
-final syncPullPolicyProvider = Provider<SyncPushPolicy>(
-  (ref) => SyncPushPolicy(
+final syncPullPolicyProvider = Provider<SyncPushPolicy>((ref) {
+  final buildMode = ref.watch(appBuildModeProvider);
+  if (buildMode == AppBuildMode.release) {
+    return const SyncPushPolicy();
+  }
+  return SyncPushPolicy(
     enableLocalPush: const bool.fromEnvironment(
       'CASHFLOW_M6B_ENABLE_LOCAL_PULL',
     ),
@@ -210,5 +214,26 @@ final syncPullPolicyProvider = Provider<SyncPushPolicy>(
     authorizedStagingOwnerIds: SyncPushPolicy._parseOwnerIds(
       const String.fromEnvironment('CASHFLOW_M6B_AUTHORIZED_STAGING_OWNER_IDS'),
     ),
-  ),
-);
+  );
+});
+
+/// Separate fail-closed opt-in for M6C manual conflict resolution &
+/// `accept_remote`. Unconditionally disabled in `production` and
+/// `AppBuildMode.release`, independent of M6A push and M6B pull flags.
+final syncConflictResolutionPolicyProvider = Provider<SyncPushPolicy>((ref) {
+  final buildMode = ref.watch(appBuildModeProvider);
+  if (buildMode == AppBuildMode.release) {
+    return const SyncPushPolicy();
+  }
+  return SyncPushPolicy(
+    enableLocalPush: const bool.fromEnvironment(
+      'CASHFLOW_M6C_ENABLE_LOCAL_CONFLICT_RESOLUTION',
+    ),
+    enableStagingPush: const bool.fromEnvironment(
+      'CASHFLOW_M6C_ENABLE_STAGING_CONFLICT_RESOLUTION',
+    ),
+    authorizedStagingOwnerIds: SyncPushPolicy._parseOwnerIds(
+      const String.fromEnvironment('CASHFLOW_M6C_AUTHORIZED_STAGING_OWNER_IDS'),
+    ),
+  );
+});

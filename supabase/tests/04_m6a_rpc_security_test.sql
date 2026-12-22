@@ -406,7 +406,7 @@ DECLARE
       "et": "transactions",
       "id": "a4000001-0000-4000-8000-000000000001",
       "act": "update",
-      "bv": 3,
+      "bv": 2,
       "lr": 4,
       "p": {"amount":45000,"category_id":"a3000001-0000-4000-8000-000000000001","deleted_at":null,"id":"a4000001-0000-4000-8000-000000000001","kind":"expense","negative_balance_confirmed":false,"note":"Resurrect attempt","occurred_at":1795498200000,"occurred_on":"2026-11-24","wallet_id":"a1000001-0000-4000-8000-000000000001"}
     },
@@ -707,13 +707,13 @@ SELECT is(
   'tampered payload fails server-side SHA-256 recomputation'
 );
 
--- M6C reserved accept_remote action rejected in M6A
+-- Mutating action to accept_remote without matching canonical hash fails hash verification
 SELECT is(
   (public.push_sync_operation(
     (SELECT envelope || '{"action":"accept_remote"}'::jsonb FROM _m6a_hashes WHERE k = 'w1_create')
   ))->>'reason',
-  'action_not_supported_in_m6a',
-  'accept_remote action is explicitly reserved for M6C and rejected in M6A'
+  'payload_hash_mismatch',
+  'mutating action to accept_remote without recomputing canonical hash fails verification'
 );
 
 -- Push Wallet 1 (create -> version 1, seq 1)
