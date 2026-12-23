@@ -27,6 +27,7 @@ final class OutboxQueueSummary {
     required this.openConflictCount,
     this.resolutionPendingConflictCount = 0,
     required this.nextRetryAtMs,
+    this.latestPendingCreatedAtMs,
     required this.lastPushAtMs,
     this.lastPullAtMs,
     required this.cloudBootstrapInitialized,
@@ -46,6 +47,7 @@ final class OutboxQueueSummary {
       openConflictCount = 0,
       resolutionPendingConflictCount = 0,
       nextRetryAtMs = null,
+      latestPendingCreatedAtMs = null,
       lastPushAtMs = null,
       lastPullAtMs = null,
       cloudBootstrapInitialized = false,
@@ -63,11 +65,17 @@ final class OutboxQueueSummary {
   final int openConflictCount;
   final int resolutionPendingConflictCount;
   final int? nextRetryAtMs;
+  final int? latestPendingCreatedAtMs;
   final int? lastPushAtMs;
   final int? lastPullAtMs;
   final bool cloudBootstrapInitialized;
   final int lastPullCursor;
   final bool hasServerAuthorizationDenial;
+
+  /// Earliest persisted `sync_outbox.next_attempt_at` (epoch ms) among active
+  /// `retry` operations for this owner, or `null` when no retry backoff is
+  /// scheduled.
+  int? get earliestNextRetryAtMs => nextRetryAtMs;
 
   int get totalPendingCount =>
       waitingCount +
@@ -227,6 +235,7 @@ final class OutboxStore {
     var superseded = 0;
     var hasServerAuthDenial = false;
     int? earliestRetry;
+    int? latestPendingCreatedAt;
 
     for (final row in rows) {
       if ((row.status == OutboxStatusValues.ready ||
@@ -238,8 +247,16 @@ final class OutboxStore {
       switch (row.status) {
         case OutboxStatusValues.waiting:
           waiting++;
+          if (latestPendingCreatedAt == null ||
+              row.createdAt > latestPendingCreatedAt) {
+            latestPendingCreatedAt = row.createdAt;
+          }
         case OutboxStatusValues.ready:
           ready++;
+          if (latestPendingCreatedAt == null ||
+              row.createdAt > latestPendingCreatedAt) {
+            latestPendingCreatedAt = row.createdAt;
+          }
         case OutboxStatusValues.sending:
           sending++;
         case OutboxStatusValues.retry:
@@ -271,6 +288,7 @@ final class OutboxStore {
       openConflictCount: openConflictCount,
       resolutionPendingConflictCount: resolutionPendingConflictCount,
       nextRetryAtMs: earliestRetry,
+      latestPendingCreatedAtMs: latestPendingCreatedAt,
       lastPushAtMs: checkpoint?.lastPushAt,
       lastPullAtMs: checkpoint?.lastPullAt,
       cloudBootstrapInitialized: checkpoint?.initialized ?? false,

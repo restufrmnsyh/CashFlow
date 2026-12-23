@@ -237,3 +237,28 @@ final syncConflictResolutionPolicyProvider = Provider<SyncPushPolicy>((ref) {
     ),
   );
 });
+
+/// Separate fail-closed opt-in for M6D foreground automatic synchronization
+/// orchestration (debounced post-mutation push, app-resume pull/push with
+/// cooldown, reconnect sync, and foreground persisted-backoff retry timer).
+///
+/// Unconditionally disabled in `CashFlowEnvironment.production` and
+/// `AppBuildMode.release`. Also requires M6A + M6B + M6C to be active via
+/// `syncAutoSyncEnabledProvider` before firing any automatic pass.
+final syncAutoSyncPolicyProvider = Provider<SyncPushPolicy>((ref) {
+  final buildMode = ref.watch(appBuildModeProvider);
+  if (buildMode == AppBuildMode.release) {
+    return const SyncPushPolicy();
+  }
+  return SyncPushPolicy(
+    enableLocalPush: const bool.fromEnvironment(
+      'CASHFLOW_M6D_ENABLE_LOCAL_AUTO_SYNC',
+    ),
+    enableStagingPush: const bool.fromEnvironment(
+      'CASHFLOW_M6D_ENABLE_STAGING_AUTO_SYNC',
+    ),
+    authorizedStagingOwnerIds: SyncPushPolicy._parseOwnerIds(
+      const String.fromEnvironment('CASHFLOW_M6D_AUTHORIZED_STAGING_OWNER_IDS'),
+    ),
+  );
+});

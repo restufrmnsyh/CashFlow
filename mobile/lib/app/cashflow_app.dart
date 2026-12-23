@@ -10,6 +10,7 @@ import '../features/auth/application/auth_controllers.dart';
 import '../features/auth/domain/auth_models.dart';
 import '../features/safe_to_spend/application/safe_to_spend_controllers.dart';
 import '../features/settings/application/appearance.dart';
+import '../features/synchronization/application/sync_auto_coordinator.dart';
 import '../shared/widgets/feedback.dart';
 
 class CashFlowApp extends ConsumerStatefulWidget {
@@ -25,7 +26,11 @@ class _CashFlowAppState extends ConsumerState<CashFlowApp> {
   @override
   void initState() {
     super.initState();
-    _lifecycleListener = AppLifecycleListener(onResume: _handleAppResumed);
+    _lifecycleListener = AppLifecycleListener(
+      onResume: _handleAppResumed,
+      onPause: _handleAppPaused,
+      onHide: _handleAppPaused,
+    );
   }
 
   void _handleAppResumed() {
@@ -36,6 +41,12 @@ class _CashFlowAppState extends ConsumerState<CashFlowApp> {
         auth.status == AuthStatus.offlineReturningOwner) {
       ref.read(authControllerProvider.notifier).refreshSession();
     }
+    ref.read(syncAutoCoordinatorProvider.notifier).onAppResumed();
+  }
+
+  void _handleAppPaused() {
+    if (!mounted) return;
+    ref.read(syncAutoCoordinatorProvider.notifier).onAppPaused();
   }
 
   @override
@@ -47,6 +58,9 @@ class _CashFlowAppState extends ConsumerState<CashFlowApp> {
   @override
   Widget build(BuildContext context) {
     final owner = ref.watch(activeOwnerIdentityProvider);
+    // Keep foreground M6D auto-sync coordinator mounted with zero rebuild
+    // churn on timer/progress ticks.
+    ref.watch(syncAutoCoordinatorProvider.select((s) => s.enabled));
     return MaterialApp.router(
       title: 'CashFlow',
       debugShowCheckedModeBanner: false,

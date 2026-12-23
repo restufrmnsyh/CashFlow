@@ -909,6 +909,7 @@ final class SyncCenterState {
     this.lastReport,
     this.pullEnabled = false,
     this.m6cEnabled = false,
+    this.autoSyncEnabled = false,
     this.isPulling = false,
     this.pullProgress,
     this.openConflicts = const <SyncConflict>[],
@@ -925,6 +926,7 @@ final class SyncCenterState {
   final SyncPushPassReport? lastReport;
   final bool pullEnabled;
   final bool m6cEnabled;
+  final bool autoSyncEnabled;
   final bool isPulling;
   final SyncPullProgress? pullProgress;
   final List<SyncConflict> openConflicts;
@@ -1040,6 +1042,53 @@ final syncConflictResolutionEnabledProvider = Provider<bool>((ref) {
       .isAuthorized;
 });
 
+/// Active owner's fail-closed M6D foreground automatic synchronization gate.
+///
+/// Strictly requires M6A push, M6B pull, M6C conflict resolution, AND M6D
+/// auto-sync policy to all be authorized for this owner and build mode.
+/// Unconditionally `false` in `CashFlowEnvironment.production` and
+/// `AppBuildMode.release`.
+final syncAutoSyncEnabledProvider = Provider<bool>((ref) {
+  final buildMode = ref.watch(appBuildModeProvider);
+  final auth = ref.watch(authControllerProvider);
+  final config = ref.watch(supabaseConfigProvider);
+  final hasValidConfig =
+      config is SupabaseConfigReady ||
+      ref.watch(syncPushTransportOverrideProvider) != null ||
+      ref.watch(syncPullTransportOverrideProvider) != null;
+
+  final m6aPolicyOk = ref
+      .watch(syncPushPolicyProvider)
+      .evaluate(
+        buildMode: buildMode,
+        environment: config.environment,
+        owner: auth.activeOwner,
+        isDebugPreview: auth.isDebugPreview,
+        isOnlineAuthenticated: true,
+        hasValidSupabaseConfig: hasValidConfig,
+      )
+      .isAuthorized;
+  if (!m6aPolicyOk) return false;
+
+  final m6bOk = ref.watch(syncPullEnabledProvider);
+  if (!m6bOk) return false;
+
+  final m6cOk = ref.watch(syncConflictResolutionEnabledProvider);
+  if (!m6cOk) return false;
+
+  return ref
+      .watch(syncAutoSyncPolicyProvider)
+      .evaluate(
+        buildMode: buildMode,
+        environment: config.environment,
+        owner: auth.activeOwner,
+        isDebugPreview: auth.isDebugPreview,
+        isOnlineAuthenticated: true,
+        hasValidSupabaseConfig: hasValidConfig,
+      )
+      .isAuthorized;
+});
+
 /// Dedicated Riverpod 3 lifecycle scope binding a [SyncPushWorker] strictly to
 /// `(owner, db, isOnlineAuthenticated)` — decoupled from reactive
 /// [outboxSummaryProvider] rebuilds so in-flight outbox status transitions
@@ -1143,6 +1192,7 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
     final decision = ref.watch(syncPushAuthorizationProvider);
     final pullEnabled = ref.watch(syncPullEnabledProvider);
     final m6cEnabled = ref.watch(syncConflictResolutionEnabledProvider);
+    final autoSyncEnabled = ref.watch(syncAutoSyncEnabledProvider);
 
     if (!identical(scope, _boundScope)) {
       _boundScope = scope;
@@ -1186,6 +1236,7 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
       lastReport: _lastReport,
       pullEnabled: pullEnabled,
       m6cEnabled: m6cEnabled,
+      autoSyncEnabled: autoSyncEnabled,
       isPulling: _isPulling,
       pullProgress: _pullProgress,
       openConflicts: _openConflicts,
@@ -1473,6 +1524,7 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
     final decision = ref.read(syncPushAuthorizationProvider);
     final pullEnabled = ref.read(syncPullEnabledProvider);
     final m6cEnabled = ref.read(syncConflictResolutionEnabledProvider);
+    final autoSyncEnabled = ref.read(syncAutoSyncEnabledProvider);
     state = SyncCenterState(
       uiStatus: _deriveUiStatus(
         auth: auth,
@@ -1491,6 +1543,7 @@ final class SyncCenterController extends Notifier<SyncCenterState> {
       lastReport: _lastReport,
       pullEnabled: pullEnabled,
       m6cEnabled: m6cEnabled,
+      autoSyncEnabled: autoSyncEnabled,
       isPulling: _isPulling,
       pullProgress: _pullProgress,
       openConflicts: _openConflicts,

@@ -210,7 +210,9 @@ class SyncCenterScreen extends ConsumerWidget {
                             ? summary.lastPullCursor.toString()
                             : '$pullCursor dari $pullHighWater')
                       : 'Belum tersedia',
-                  divider: syncState.pullEnabled,
+                  divider:
+                      syncState.pullEnabled ||
+                      syncState.policyDecision.isAuthorized,
                 ),
                 if (syncState.pullEnabled)
                   _MetricRow(
@@ -218,6 +220,17 @@ class SyncCenterScreen extends ConsumerWidget {
                     value: summary.lastPullAtMs == null
                         ? 'Belum pernah'
                         : _formatJakartaTimestamp(summary.lastPullAtMs!),
+                    divider: true,
+                  ),
+                if (syncState.pullEnabled ||
+                    syncState.policyDecision.isAuthorized)
+                  _MetricRow(
+                    label: 'Mode sinkronisasi',
+                    value: syncState.autoSyncEnabled
+                        ? (syncState.isOnlineAuthenticated
+                              ? 'Otomatis di latar depan'
+                              : 'Otomatis dijeda (luring)')
+                        : 'Manual saja',
                     divider: false,
                   ),
               ],
