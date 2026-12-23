@@ -1,8 +1,8 @@
 # M6C — Manual Conflict Resolution & `accept_remote`
 
-**Status:** **M6C local development & verification PASS (22 December 2026); pending Git checkpoint, hosted `cashflow-staging` deployment, and native Android QA.** M6D (background/realtime sync) and M7 (production release sign-off) remain pending.
+**Status:** **M6C development sign-off PASS (23 December 2026)** — local PG 17 & two-client conflict E2E (`c353ce2`), hosted `cashflow-staging` deployment (`HOSTED_DEPLOY_PASS`), and native Android API 30 staging QA (`ANDROID_QA_PASS`) complete. See [M6C Android and hosted verification](M6C_ANDROID_HOSTED_VERIFICATION.md). **Pending:** M6D (background/realtime sync) and M7 (production release sign-off).
 
-> **Evidence boundary:** All verification results recorded in this document were executed on 22 December 2026 on top of baseline commit `163bef6` (M6B closed) against offline Flutter suites and a disposable local Docker Supabase stack (`postgres:17.12.0.006`, `gotrue`, `postgrest`, `kong`, `mailpit`, Supabase CLI `3.7.0`, stopped cleanly via `npx supabase stop --no-backup` with `0` running containers prior to final offline checks). No migration has been deployed to hosted `cashflow-staging` (`ccbskebmstxblwzcgaua`), no hosted QA fixture was modified, and native Android staging QA has not yet run for M6C.
+> **Evidence boundary for sections 1–5 below:** The local results recorded in this document were executed on 22 December 2026 (`c353ce2`) on top of baseline commit `163bef6` (M6B closed) against offline Flutter suites and a disposable local Docker Supabase stack (`postgres:17.12.0.006`, `gotrue`, `postgrest`, `kong`, `mailpit`, Supabase CLI `3.7.0`, stopped cleanly via `npx supabase stop --no-backup` with `0` running containers prior to final offline checks). Subsequent hosted `cashflow-staging` (`ccbskebmstxblwzcgaua`) deployment and native Android API 30 staging QA (23 December 2026, read-only against the untouched 13-op QA fixture) are recorded in [M6C Android and hosted verification](M6C_ANDROID_HOSTED_VERIFICATION.md).
 
 ## 1. Source, Migration & Test Inventory
 
@@ -99,7 +99,5 @@ Disposable local Docker stack stopped cleanly (`npx supabase stop --no-backup`, 
 
 ## 6. Remaining Gates & Deferred Milestones
 
-- **Git checkpoint & push:** Pending review and approval of the locally verified M6C working tree.
-- **Hosted `cashflow-staging` deployment:** Pending preflight, pre-deploy backup, and additive deployment of `20261221000001_m6c_sync_conflict_resolution.sql` (without altering the existing M6A/M6B QA fixture).
-- **Native Android staging QA:** Pending multi-device / two-client conflict comparison, `keep_local`, `accept_remote`, tombstone restoration, and `"Tersinkron"` verification on Android API 30.
+- **Hosted `cashflow-staging` deployment & native Android QA:** **PASS (23 December 2026)** — see [M6C Android and hosted verification](M6C_ANDROID_HOSTED_VERIFICATION.md) and [reviewed captures](../design/implementation/m6c-runtime/README.md).
 - **M6D & M7:** Background sync scheduling, realtime triggers, journal/receipt retention design, physical Android device acceptance (TalkBack, predictive Back, release signing), and production release sign-off.

@@ -1,0 +1,45 @@
+{
+  "milestone": "M6C",
+  "environment": "cashflow-staging (ccbskebmstxblwzcgaua)",
+  "device": "CashFlow_M0_API_30 (Android 11 / API 30, x86_64)",
+  "baseline_commit": "c353ce2cbc08c76075199394c585f8347835f59e",
+  "captured_date": "2026-12-23",
+  "pii_sanitized": true,
+  "screenshots": [
+    {
+      "filename": "01-beranda-light.png",
+      "width": 960,
+      "height": 1600,
+      "bytes": 125200,
+      "sha256": "dd61bfa46d3ffb7d765da8cd815993c131b1a2c22b18c5f75bb7597af2fb86d1"
+    },
+    {
+      "filename": "02-sync-center-tersinkron-light.png",
+      "width": 960,
+      "height": 1600,
+      "bytes": 124257,
+      "sha256": "9a2b2907487257cb66da7471a2166c1a26bb31c1470783d88961a9fcc3f9ebf9"
+    },
+    {
+      "filename": "03-sync-center-tersinkron-dark.png",
+      "width": 960,
+      "height": 1600,
+      "bytes": 125708,
+      "sha256": "9fa60cca868be6eca9f1728da9a736911192a996960945ae1c89fbc891d22d6f"
+    },
+    {
+      "filename": "04-sync-center-offline.png",
+      "width": 960,
+      "height": 1600,
+      "bytes": 136472,
+      "sha256": "4acf4f74e1dd74961f5d7cee3dd3d29e0368e3630a95b409134964c4fa05a7b1"
+    },
+    {
+      "filename": "05-sync-center-after-refresh.png",
+      "width": 960,
+      "height": 1600,
+      "bytes": 140088,
+      "sha256": "677dce8e16427aefad7eb77d84353f0972d8b83350629390894d8b17b9bd30ff"
+    }
+  ]
+}
