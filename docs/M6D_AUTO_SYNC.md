@@ -1,8 +1,8 @@
 # M6D — Foreground Automatic Synchronization Orchestration (Option A)
 
-**Status:** **M6D Option A (Foreground Auto-Sync) local development & verification PASS (23 December 2026); zero server migrations, zero new dependencies, and zero hosted staging migration required; pending Git checkpoint, optional Android staging smoke check, and M7 production release sign-off.**
+**Status:** **M6D Option A (Foreground Auto-Sync) development & Android smoke sign-off PASS (24 December 2026)** — local verification (`18540ad`), zero server migrations / zero new dependencies / zero hosted staging migration required, and native Android API 30 staging smoke check (`M6D_SMOKE_PASS`) complete. **M6 (M6A–M6D) is closed**; M7 production release sign-off remains pending. [Reviewed native captures](../design/implementation/m6d-runtime/README.md) · [JSON manifest](../design/implementation/m6d-runtime/manifest.json)
 
-> **Evidence boundary:** All verification results recorded in this document were executed on 23 December 2026 on top of baseline commit `a0590f5` (M6C closed) against offline Flutter suites and a disposable local Docker Supabase stack (`postgres:17.12.0.012`, `gotrue:v2.200.0`, `postgrest`, `kong`, `mailpit`, Supabase CLI `3.8.0`, stopped cleanly via `npx supabase stop --no-backup` with `DOCKER_RUNNING=0` prior to final offline checks). No `supabase/` migration was added or modified, no `pubspec.yaml`/`pubspec.lock` dependency was added, Drift schema v1 remained unchanged, and no hosted `cashflow-staging` data or allowlist was modified.
+> **Evidence boundary:** Local results in sections 1–4 below were executed on 23 December 2026 (`18540ad`) on top of baseline commit `a0590f5` (M6C closed) against offline Flutter suites and a disposable local Docker Supabase stack (`postgres:17.12.0.012`, `gotrue:v2.200.0`, `postgrest`, `kong`, `mailpit`, Supabase CLI `3.8.0`, stopped cleanly via `npx supabase stop --no-backup` with `DOCKER_RUNNING=0`). Native Android API 30 smoke verification (24 December 2026, section 5 below) ran strictly read-only against live `cashflow-staging` (`ccbskebmstxblwzcgaua`). No `supabase/` migration was added or modified, no `pubspec.yaml`/`pubspec.lock` dependency was added, Drift schema v1 remained unchanged, and no hosted QA fixture or allowlist was modified.
 
 ## 1. File Inventory (`mobile/` Only — 8 Files: 5 Modified, 3 Created)
 
@@ -59,7 +59,19 @@ Disposable local Docker stack stopped cleanly (`npx supabase stop --no-backup`, 
 | Offline `flutter test --no-pub` | `374 passed, 0 failed, 14 skipped` | **`383 passed, 0 failed, 15 skipped`** (`15` live local Supabase tests skipped offline) |
 | Live local Flutter integration (`M5B + M5C + M6A + M6B + M6C + M6D`) | `14 passed, 0 failed, 0 skipped` | **`15 passed, 0 failed, 0 skipped`** (`9` M5B + `2` M5C + `1` M6A + `1` M6B + `1` M6C + `1` M6D two-client) |
 
-## 5. Explicitly Deferred Post-MVP Boundaries
+## 5. Native Android Staging Smoke Verification (`M6D_SMOKE_PASS`, 24 December 2026)
+
+Executed strictly read-only against live `cashflow-staging` (`ccbskebmstxblwzcgaua`) on `CashFlow_M0_API_30` (Android 11 / **API 30**, `x86_64`, `-gpu host`, debug staging APK built from `18540ad`, clean install + `pm clear` `FRESH_EMPTY_DB`, M6A + M6B + M6C + M6D flags enabled with values redacted):
+
+- **Replay & `"Mode sinkronisasi"` indicator (PASS):** Signed in from empty SQLite DB; replay landed directly on **Beranda** (`12` entities, `Total saldo Rp3.322.500`, `Tunai QA Rp525.000`, `Bank QA Rp2.797.500`, `Pemasukan Rp2.000.000`, `Pengeluaran Rp177.500`, `cursor=13/13`, `0` outbox, `0` conflicts). Sync Center showed **`"Tersinkron"`** (`Kursor 13 • 24/12/2026 09:01 WIB`) and **`Mode sinkronisasi: Otomatis di latar depan`** cleanly in both light and dark modes with zero overflow.
+- **Offline indicator honesty (PASS):** Under airplane mode (`Active default network: none`), the recovered ledger stayed intact (`12` entities, `cursor=13`, `0` outbox) and tapping `"Perbarui data cloud"` failed honestly (`Sinkronisasi gagal sementara` / `Gagal mengambil perubahan cloud. Periksa koneksi dan coba lagi.`).
+- **Foreground resume auto-recovery (`>30s`, no manual Refresh — PASS):** After restoring network (`Active default network: 102`), backgrounding via `KEYCODE_HOME`, waiting `35s` (`>30s` cooldown), and resuming CashFlow without tapping Refresh, M6D automatically fired and recovered from `Sinkronisasi gagal sementara` back to **`"Tersinkron"`** (`last_pull_at` advanced automatically from `09:01:03` → `09:03:30 WIB`, `13 dari 13`, `12` entities, `0` duplicates, `0` pending outbox ops, `0` conflicts, `0` unintended hosted mutations).
+- **Deferred cosmetic polish:** Updating the Sync Center bottom footnote wording when auto-sync is active is deferred to M7 UI polish.
+- **Sanitized captures ([README](../design/implementation/m6d-runtime/README.md) · [manifest.json](../design/implementation/m6d-runtime/manifest.json)):**
+  - [01-sync-center-auto-light.png](../design/implementation/m6d-runtime/01-sync-center-auto-light.png) (`960 × 1600`, light mode, `Mode sinkronisasi: Otomatis di latar depan`, zero PII)
+  - [02-sync-center-auto-dark.png](../design/implementation/m6d-runtime/02-sync-center-auto-dark.png) (`960 × 1600`, dark mode, `Mode sinkronisasi: Otomatis di latar depan`, zero PII)
+
+## 6. Explicitly Deferred Post-MVP Boundaries
 
 Per [SYNC_SPECIFICATION](SYNC_SPECIFICATION.md), [DATABASE_SCHEMA](DATABASE_SCHEMA.md), and [TASKS](TASKS.md), the following remain intentionally **deferred beyond MVP** and are NOT claimed as implemented:
 

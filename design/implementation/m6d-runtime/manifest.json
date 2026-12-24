@@ -1,0 +1,24 @@
+{
+  "milestone": "M6D",
+  "environment": "cashflow-staging (ccbskebmstxblwzcgaua)",
+  "device": "CashFlow_M0_API_30 (Android 11 / API 30, x86_64)",
+  "baseline_commit": "18540ad483cb98f7ab239c230a16756586e3cf05",
+  "captured_date": "2026-12-24",
+  "pii_sanitized": true,
+  "screenshots": [
+    {
+      "filename": "01-sync-center-auto-light.png",
+      "width": 960,
+      "height": 1600,
+      "bytes": 146650,
+      "sha256": "efc72970db080ae53c34509e35a9d4c7c4704371ce1bd56fc1a1bd26bbe44867"
+    },
+    {
+      "filename": "02-sync-center-auto-dark.png",
+      "width": 960,
+      "height": 1600,
+      "bytes": 148716,
+      "sha256": "9a818a4233fbba72412206384824f16ba885716bf1441361fd1637a8bfcc65d3"
+    }
+  ]
+}
