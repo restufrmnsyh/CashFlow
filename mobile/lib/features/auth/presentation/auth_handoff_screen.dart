@@ -95,18 +95,18 @@ class _AuthHandoffScreenState extends ConsumerState<AuthHandoffScreen> {
   String _blockReasonMessage(OwnerBootstrapState bootstrap) {
     switch (bootstrap.blockReason) {
       case BootstrapBlockReason.remoteHistoryRequiresReplay:
-        return 'Akun ini sudah memiliki riwayat data cloud. Pemulihan awal data cloud (M6) wajib selesai sebelum membuka beranda atau penyiapan awal, sehingga CashFlow tidak akan menimpa akun dengan dompet kosong.';
+        return 'Akun ini sudah memiliki riwayat data cloud. Pemulihan awal data cloud wajib selesai sebelum membuka beranda atau penyiapan awal, sehingga CashFlow tidak akan menimpa akun dengan dompet kosong.';
       case BootstrapBlockReason.remoteCheckFailed:
         return bootstrap.authFailure?.userMessage ??
             'Tidak dapat memeriksa status data cloud akun saat ini. Coba periksa ulang saat koneksi stabil.';
       case BootstrapBlockReason.offlineUninitialized:
         return 'Perangkat belum memiliki data lokal yang selesai disiapkan untuk akun ini. Hubungkan ke internet untuk memverifikasi akun.';
       case BootstrapBlockReason.productionNoBypass:
-        return 'Pemulihan awal data cloud (M6) belum aktif pada build ini. CashFlow tidak menganggap database lokal yang kosong sebagai akun cloud baru.';
+        return 'Pemulihan awal data cloud belum aktif pada build ini. CashFlow tidak menganggap database lokal yang kosong sebagai akun cloud baru.';
       case BootstrapBlockReason.stagingOwnerNotAuthorized:
       case BootstrapBlockReason.localFixtureNotAuthorized:
       case null:
-        return 'Penyiapan akun produksi (M5C) memerlukan pemulihan awal data cloud (M6) atau otorisasi fixture khusus. CashFlow tidak menganggap database lokal yang kosong sebagai akun cloud kosong.';
+        return 'Penyiapan akun memerlukan pemulihan awal data cloud atau otorisasi khusus. CashFlow tidak menganggap database lokal yang kosong sebagai akun cloud kosong.';
     }
   }
 

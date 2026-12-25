@@ -646,7 +646,7 @@ final class SyncPushWorker {
                 rejectedCount: rejectedCount,
                 retriableErrorCount: retriableErrorCount,
                 recoveredLeaseCount: recoveredLeaseCount,
-                lastErrorMessage: 'Akun ini belum diotorisasi di server untuk unggah sinkronisasi M6A. Data lokal dan antrean tetap aman di perangkat; hubungi administrator untuk otorisasi lalu unggah ulang secara manual.',
+                lastErrorMessage: 'Akun ini belum diotorisasi di server untuk sinkronisasi cloud. Data lokal dan antrean tetap aman di perangkat; hubungi administrator untuk otorisasi lalu coba sinkronkan kembali secara manual.',
               );
             }
             await store.recordRejectedReceipt(
@@ -1047,7 +1047,8 @@ final syncConflictResolutionEnabledProvider = Provider<bool>((ref) {
 /// Strictly requires M6A push, M6B pull, M6C conflict resolution, AND M6D
 /// auto-sync policy to all be authorized for this owner and build mode.
 /// Unconditionally `false` in `CashFlowEnvironment.production` and
-/// `AppBuildMode.release`.
+/// `release + local`; allowed on `staging` (including closed release
+/// candidates) only with explicit flags and exact staging-owner allowlist.
 final syncAutoSyncEnabledProvider = Provider<bool>((ref) {
   final buildMode = ref.watch(appBuildModeProvider);
   final auth = ref.watch(authControllerProvider);

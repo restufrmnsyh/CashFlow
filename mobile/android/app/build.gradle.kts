@@ -1,7 +1,52 @@
+import java.io.FileInputStream
+import java.util.Properties
+import org.gradle.api.GradleException
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+val keystorePropertiesFile = rootProject.file("key.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.isFile) {
+        FileInputStream(keystorePropertiesFile).use { load(it) }
+    }
+}
+
+val releaseStoreFileProp = keystoreProperties.getProperty("storeFile")?.trim().orEmpty()
+val releaseStorePasswordProp = keystoreProperties.getProperty("storePassword")?.trim().orEmpty()
+val releaseKeyAliasProp = keystoreProperties.getProperty("keyAlias")?.trim().orEmpty()
+val releaseKeyPasswordProp = keystoreProperties.getProperty("keyPassword")?.trim().orEmpty()
+
+val releaseStoreFile = if (releaseStoreFileProp.isNotEmpty()) {
+    rootProject.file(releaseStoreFileProp)
+} else {
+    null
+}
+
+val releaseSigningError: String? = when {
+    !keystorePropertiesFile.isFile ->
+        "Missing release signing configuration at mobile/android/key.properties. " +
+            "Copy mobile/android/key.properties.example to mobile/android/key.properties " +
+            "and configure your release upload keystore before running a release build."
+    releaseStoreFileProp.isEmpty() ||
+        releaseStorePasswordProp.isEmpty() ||
+        releaseKeyAliasProp.isEmpty() ||
+        releaseKeyPasswordProp.isEmpty() ->
+        "Incomplete release signing configuration in mobile/android/key.properties. " +
+            "Required keys: storeFile, storePassword, keyAlias, keyPassword " +
+            "(see mobile/android/key.properties.example)."
+    releaseStorePasswordProp.startsWith("REPLACE_WITH_") ||
+        releaseKeyPasswordProp.startsWith("REPLACE_WITH_") ->
+        "Placeholder values detected in mobile/android/key.properties. " +
+            "Replace template placeholders with your real upload keystore credentials " +
+            "(see mobile/android/key.properties.example)."
+    releaseStoreFile == null || !releaseStoreFile.isFile ->
+        "Release keystore file not found at '${releaseStoreFile?.path ?: releaseStoreFileProp}'. " +
+            "Update storeFile in mobile/android/key.properties (see mobile/android/key.properties.example)."
+    else -> null
 }
 
 android {
@@ -28,12 +73,43 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (releaseSigningError == null) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = releaseStorePasswordProp
+                keyAlias = releaseKeyAliasProp
+                keyPassword = releaseKeyPasswordProp
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Never fall back to debug signing; release tasks fail closed if key.properties is absent.
+            signingConfig = if (releaseSigningError == null) {
+                signingConfigs.getByName("release")
+            } else {
+                null
+            }
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
+    }
+}
+
+gradle.taskGraph.whenReady {
+    val requestsReleaseTask = allTasks.any { task ->
+        task.project.path == project.path &&
+            Regex("^(assemble|bundle|package|sign|validateSigning).*Release$")
+                .matches(task.name)
+    }
+    if (requestsReleaseTask && releaseSigningError != null) {
+        throw GradleException(releaseSigningError)
     }
 }
 

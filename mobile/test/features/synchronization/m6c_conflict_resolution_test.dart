@@ -497,11 +497,12 @@ void main() {
     );
 
     testWidgets(
-      'M6C fails closed in production and release builds (conflicts read-only, detail route unavailable)',
+      'M6C fails closed in production and release+local builds (conflicts read-only, detail route unavailable)',
       (tester) async {
         for (final scenario in [
           (mode: AppBuildMode.release, env: CashFlowEnvironment.local),
           (mode: AppBuildMode.debug, env: CashFlowEnvironment.production),
+          (mode: AppBuildMode.release, env: CashFlowEnvironment.production),
         ]) {
           final fakeAuth = FakeAuthAdapter();
           final dbFactory = const InMemoryOwnerDatabaseFactory();
@@ -546,11 +547,18 @@ void main() {
           expect(find.text('Periksa konflik'), findsNothing);
           expect(find.text('Tersinkron'), findsNothing);
           await tester.scrollUntilVisible(
-            find.textContaining('tahap M6C'),
+            find.textContaining(
+              'Penyelesaian konflik belum aktif pada build ini',
+            ),
             200,
             scrollable: find.byType(Scrollable).first,
           );
-          expect(find.textContaining('tahap M6C'), findsOneWidget);
+          expect(
+            find.textContaining(
+              'Penyelesaian konflik belum aktif pada build ini',
+            ),
+            findsOneWidget,
+          );
 
           await tester.pumpWidget(
             UncontrolledProviderScope(

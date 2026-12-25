@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:cashflow/app/build_mode.dart';
+import 'package:cashflow/core/config/onboarding_bootstrap_policy.dart';
 import 'package:cashflow/core/config/supabase_config.dart';
 import 'package:cashflow/core/config/sync_push_policy.dart';
 import 'package:cashflow/core/database/app_database.dart';
@@ -577,50 +578,95 @@ void main() {
     expect(await store.readCheckpoint(), isNull);
   });
 
-  test(
-    'pull rollout requires non-release, non-production and exact staging owner',
-    () {
-      final policy = SyncPushPolicy(
-        enableLocalPush: true,
-        enableStagingPush: true,
-        authorizedStagingOwnerIds: {_owner.userId},
-      );
-      bool allowed(
-        AppBuildMode mode,
-        CashFlowEnvironment env,
-        OwnerIdentity owner,
-      ) => policy
-          .evaluate(
-            buildMode: mode,
-            environment: env,
-            owner: owner,
-            isDebugPreview: false,
-            isOnlineAuthenticated: true,
-            hasValidSupabaseConfig: true,
-          )
-          .isAuthorized;
-      expect(
-        allowed(AppBuildMode.debug, CashFlowEnvironment.staging, _owner),
-        isTrue,
-      );
-      expect(
-        allowed(AppBuildMode.release, CashFlowEnvironment.staging, _owner),
-        isFalse,
-      );
-      expect(
-        allowed(AppBuildMode.debug, CashFlowEnvironment.production, _owner),
-        isFalse,
-      );
-      expect(
-        allowed(
-          AppBuildMode.debug,
-          CashFlowEnvironment.staging,
-          OwnerIdentity.parse(_id(999)),
-        ),
-        isFalse,
-      );
-    },
-  );
+  test('pull rollout allows release+staging only with explicit flag and exact staging owner while denying production and release+local', () {
+    final policy = SyncPushPolicy(
+      enableLocalPush: true,
+      enableStagingPush: true,
+      authorizedStagingOwnerIds: {_owner.userId},
+    );
+    final noStagingFlag = SyncPushPolicy(
+      enableLocalPush: true,
+      enableStagingPush: false,
+      authorizedStagingOwnerIds: {_owner.userId},
+    );
+    bool allowed(
+      SyncPushPolicy activePolicy,
+      AppBuildMode mode,
+      CashFlowEnvironment env,
+      OwnerIdentity owner,
+    ) => activePolicy
+        .evaluate(
+          buildMode: mode,
+          environment: env,
+          owner: owner,
+          isDebugPreview: false,
+          isOnlineAuthenticated: true,
+          hasValidSupabaseConfig: true,
+        )
+        .isAuthorized;
+    expect(
+      allowed(policy, AppBuildMode.debug, CashFlowEnvironment.staging, _owner),
+      isTrue,
+    );
+    expect(
+      allowed(
+        policy,
+        AppBuildMode.release,
+        CashFlowEnvironment.staging,
+        _owner,
+      ),
+      isTrue,
+    );
+    expect(
+      allowed(
+        noStagingFlag,
+        AppBuildMode.release,
+        CashFlowEnvironment.staging,
+        _owner,
+      ),
+      isFalse,
+    );
+    expect(
+      allowed(
+        policy,
+        AppBuildMode.release,
+        CashFlowEnvironment.staging,
+        OwnerIdentity.parse(_id(999)),
+      ),
+      isFalse,
+    );
+    expect(
+      allowed(policy, AppBuildMode.release, CashFlowEnvironment.local, _owner),
+      isFalse,
+    );
+    expect(
+      allowed(
+        policy,
+        AppBuildMode.debug,
+        CashFlowEnvironment.production,
+        _owner,
+      ),
+      isFalse,
+    );
+    expect(
+      allowed(
+        policy,
+        AppBuildMode.release,
+        CashFlowEnvironment.production,
+        _owner,
+      ),
+      isFalse,
+    );
+    expect(
+      allowed(
+        policy,
+        AppBuildMode.debug,
+        CashFlowEnvironment.staging,
+        OwnerIdentity.parse(_id(999)),
+      ),
+      isFalse,
+    );
+  });
 
   for (final hasHistory in [false, true]) {
     test(
@@ -950,6 +996,77 @@ void main() {
     stall = true;
     await expectLater(fetch(), throwsA(isA<SyncTimeoutException>()));
     reply.complete();
+  });
+
+  test('release+staging closed release candidate permits real cloud bootstrap for allowlisted owner while keeping M5C local fixture bypass disabled', () async {
+    SharedPreferences.setMockInitialValues({});
+    final fake = FakeAuthAdapter()
+      ..seedAccount(
+        userId: _owner.userId,
+        email: 'm6b@example.test',
+        password: 'Example123!',
+      );
+
+    // M5C local fixture bypass stays unconditionally denied in release
+    final m5cDecision =
+        LocalOnboardingAuthorizationPolicy(
+          allowDisposableLocalFixtures: true,
+          authorizedOwnerIds: {_owner.userId},
+        ).evaluate(
+          buildMode: AppBuildMode.release,
+          environment: CashFlowEnvironment.staging,
+          owner: _owner,
+        );
+    expect(m5cDecision.isAuthorized, isFalse);
+    expect(m5cDecision.blockReason, BootstrapBlockReason.productionNoBypass);
+
+    // Authorized staging release candidate completes real M6B cloud replay
+    final container = ProviderContainer(
+      overrides: [
+        appBuildModeProvider.overrideWithValue(AppBuildMode.release),
+        appearanceStoreProvider.overrideWithValue(MemoryAppearanceStore()),
+        authTerminationBarrierProvider.overrideWithValue(
+          MemoryAuthTerminationBarrier(),
+        ),
+        secureKeyValueStoreProvider.overrideWithValue(
+          InMemorySecureKeyValueStore(),
+        ),
+        authAdapterOverrideProvider.overrideWithValue(fake),
+        ownerDatabaseFactoryProvider.overrideWithValue(
+          const InMemoryOwnerDatabaseFactory(),
+        ),
+        supabaseConfigProvider.overrideWithValue(
+          SupabaseConfigReady(
+            SupabaseClientConfig(
+              environment: CashFlowEnvironment.staging,
+              url: Uri.parse('https://ccbskebmstxblwzcgaua.supabase.co'),
+              publishableKey: 'sb_publishable_staging_test_key_123456789012345',
+              authCallbackUri: cashFlowAuthCallbackUri,
+            ),
+          ),
+        ),
+        syncPullPolicyProvider.overrideWithValue(
+          SyncPushPolicy(
+            enableStagingPush: true,
+            authorizedStagingOwnerIds: {_owner.userId},
+          ),
+        ),
+        syncPullTransportOverrideProvider.overrideWithValue(_Pull(_fixture)),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await _signIn(container);
+    await _waitForBootstrap(container, OwnerBootstrapStatus.ready);
+    expect(container.read(syncPullEnabledProvider), isTrue);
+    expect(
+      container.read(ownerBootstrapControllerProvider).cloudBootstrapComplete,
+      isTrue,
+    );
+    expect(
+      container.read(appGateStateProvider).asData?.value,
+      BootstrapState.previewReady,
+    );
   });
 }
 

@@ -5,18 +5,18 @@ import '../../app/build_mode.dart';
 import '../database/owner_identity.dart';
 import 'supabase_config.dart';
 
-/// Explicit fail-closed reason explaining why manual M6A push sync is blocked.
+/// Explicit fail-closed reason explaining why cloud synchronization is blocked.
 enum SyncPushBlockReason {
-  /// Production environment permanently disables incomplete M6A push sync.
+  /// Production environment permanently disables staging/unreleased cloud sync.
   productionDisabled,
 
-  /// Release builds permanently disable incomplete M6A push sync.
+  /// Release builds permanently disable local-environment cloud sync.
   releaseBuildDisabled,
 
-  /// Explicit M6A local/test push rollout flag is not enabled.
+  /// Explicit sync rollout flag or staging owner allowlist is not satisfied.
   featureFlagDisabled,
 
-  /// M1–M4 debug preview session does not have a real Supabase owner session.
+  /// Debug preview session does not have a real Supabase owner session.
   debugPreviewDisabled,
 
   /// Active owner is signed in offline (no verified online session).
@@ -29,7 +29,7 @@ enum SyncPushBlockReason {
   unconfiguredSupabase,
 }
 
-/// Result of evaluating [SyncPushPolicy] for a manual foreground push request.
+/// Result of evaluating [SyncPushPolicy] for a synchronization request.
 @immutable
 final class SyncPushAuthorizationDecision {
   const SyncPushAuthorizationDecision.authorized({required this.reasonLabel})
@@ -45,11 +45,8 @@ final class SyncPushAuthorizationDecision {
   final String? reasonLabel;
 }
 
-/// Explicit read-only contract separating M6A manual push from M6B initial
-/// cloud replay (`sync_checkpoints.initialized`).
-///
-/// In M6A, [cloudBootstrapInitialized] MUST remain `false` because initial
-/// cloud replay and incremental pull are not yet implemented.
+/// Explicit read-only contract separating push state from initial cloud replay
+/// (`sync_checkpoints.initialized`).
 @immutable
 final class CloudBootstrapReadiness {
   const CloudBootstrapReadiness({
@@ -65,17 +62,19 @@ final class CloudBootstrapReadiness {
   bool get isFullCloudSyncReady => cloudBootstrapInitialized;
 }
 
-/// Fail-closed rollout gate controlling M6A manual push synchronization.
+/// Fail-closed rollout gate controlling cloud synchronization capabilities
+/// (M6A push, M6B pull, M6C conflict resolution, and M6D foreground auto-sync).
 ///
 /// Hard invariants:
-/// - **Production & release builds are unconditionally denied.** No `--dart-define`
-///   flag can enable incomplete M6A push sync in `CashFlowEnvironment.production`
-///   or `AppBuildMode.release`.
-/// - **Disabled by default in local and staging.** Explicit opt-in via
-///   `--dart-define=CASHFLOW_M6A_ENABLE_LOCAL_PUSH=true` (local disposable stack)
-///   is required; staging remains denied by default unless explicitly authorized
-///   via owner allowlist + opt-in in a non-release build.
-/// - **Never enables automatic background or startup synchronization.**
+/// - **Production environment is unconditionally denied.** No `--dart-define`
+///   flag can enable cloud sync in `CashFlowEnvironment.production` until a
+///   dedicated production Supabase backend is provisioned and approved.
+/// - **Local environment is disabled in release builds.** Local sync requires a
+///   non-release build plus explicit `--dart-define` opt-in.
+/// - **Staging environment is denied by default.** Allowed in both non-release
+///   and `AppBuildMode.release` closed release candidates ONLY when the matching
+///   `CASHFLOW_M6*_ENABLE_STAGING_*=true` flag is explicitly set AND the
+///   authenticated owner UUID matches `AUTHORIZED_STAGING_OWNER_IDS`.
 @immutable
 final class SyncPushPolicy {
   const SyncPushPolicy({
@@ -99,11 +98,10 @@ final class SyncPushPolicy {
   final Set<String> authorizedStagingOwnerIds;
 
   factory SyncPushPolicy.fromEnvironment({required AppBuildMode buildMode}) {
-    if (buildMode == AppBuildMode.release) {
-      return const SyncPushPolicy();
-    }
     return SyncPushPolicy(
-      enableLocalPush: _enableLocalPushDefine,
+      enableLocalPush: buildMode == AppBuildMode.release
+          ? false
+          : _enableLocalPushDefine,
       enableStagingPush: _enableStagingPushDefine,
       authorizedStagingOwnerIds: _parseOwnerIds(_authorizedStagingOwnersDefine),
     );
@@ -132,11 +130,6 @@ final class SyncPushPolicy {
     required bool isOnlineAuthenticated,
     required bool hasValidSupabaseConfig,
   }) {
-    if (buildMode == AppBuildMode.release) {
-      return const SyncPushAuthorizationDecision.denied(
-        blockReason: SyncPushBlockReason.releaseBuildDisabled,
-      );
-    }
     if (environment == CashFlowEnvironment.production) {
       return const SyncPushAuthorizationDecision.denied(
         blockReason: SyncPushBlockReason.productionDisabled,
@@ -165,9 +158,14 @@ final class SyncPushPolicy {
 
     switch (environment) {
       case CashFlowEnvironment.local:
+        if (buildMode == AppBuildMode.release) {
+          return const SyncPushAuthorizationDecision.denied(
+            blockReason: SyncPushBlockReason.releaseBuildDisabled,
+          );
+        }
         if (enableLocalPush) {
           return const SyncPushAuthorizationDecision.authorized(
-            reasonLabel: 'Unggah manual M6A aktif pada lingkungan lokal (pull/bootstrap M6B belum tersedia)',
+            reasonLabel: 'Sinkronisasi cloud aktif pada lingkungan lokal.',
           );
         }
         return const SyncPushAuthorizationDecision.denied(
@@ -177,7 +175,7 @@ final class SyncPushPolicy {
         if (enableStagingPush &&
             authorizedStagingOwnerIds.contains(owner.userId)) {
           return const SyncPushAuthorizationDecision.authorized(
-            reasonLabel: 'Unggah manual M6A terotorisasi untuk akun QA staging (pull/bootstrap M6B belum tersedia)',
+            reasonLabel: 'Sinkronisasi cloud terotorisasi untuk akun staging.',
           );
         }
         return const SyncPushAuthorizationDecision.denied(
@@ -197,17 +195,16 @@ final syncPushPolicyProvider = Provider<SyncPushPolicy>((ref) {
   return SyncPushPolicy.fromEnvironment(buildMode: buildMode);
 });
 
-/// Separate opt-in for M6B. The same hard production/release guards and
-/// exact staging-owner checks apply independently of the M6A push flags.
+/// Separate fail-closed opt-in for M6B pull synchronization. Unconditionally
+/// disabled in `CashFlowEnvironment.production` and `release + local`; allowed
+/// on `staging` (including closed release candidates) only with explicit flag
+/// and exact staging-owner allowlist.
 final syncPullPolicyProvider = Provider<SyncPushPolicy>((ref) {
   final buildMode = ref.watch(appBuildModeProvider);
-  if (buildMode == AppBuildMode.release) {
-    return const SyncPushPolicy();
-  }
   return SyncPushPolicy(
-    enableLocalPush: const bool.fromEnvironment(
-      'CASHFLOW_M6B_ENABLE_LOCAL_PULL',
-    ),
+    enableLocalPush: buildMode == AppBuildMode.release
+        ? false
+        : const bool.fromEnvironment('CASHFLOW_M6B_ENABLE_LOCAL_PULL'),
     enableStagingPush: const bool.fromEnvironment(
       'CASHFLOW_M6B_ENABLE_STAGING_PULL',
     ),
@@ -219,16 +216,16 @@ final syncPullPolicyProvider = Provider<SyncPushPolicy>((ref) {
 
 /// Separate fail-closed opt-in for M6C manual conflict resolution &
 /// `accept_remote`. Unconditionally disabled in `production` and
-/// `AppBuildMode.release`, independent of M6A push and M6B pull flags.
+/// `release + local`; allowed on `staging` (including closed release
+/// candidates) only with explicit flag and exact staging-owner allowlist.
 final syncConflictResolutionPolicyProvider = Provider<SyncPushPolicy>((ref) {
   final buildMode = ref.watch(appBuildModeProvider);
-  if (buildMode == AppBuildMode.release) {
-    return const SyncPushPolicy();
-  }
   return SyncPushPolicy(
-    enableLocalPush: const bool.fromEnvironment(
-      'CASHFLOW_M6C_ENABLE_LOCAL_CONFLICT_RESOLUTION',
-    ),
+    enableLocalPush: buildMode == AppBuildMode.release
+        ? false
+        : const bool.fromEnvironment(
+            'CASHFLOW_M6C_ENABLE_LOCAL_CONFLICT_RESOLUTION',
+          ),
     enableStagingPush: const bool.fromEnvironment(
       'CASHFLOW_M6C_ENABLE_STAGING_CONFLICT_RESOLUTION',
     ),
@@ -243,17 +240,15 @@ final syncConflictResolutionPolicyProvider = Provider<SyncPushPolicy>((ref) {
 /// cooldown, reconnect sync, and foreground persisted-backoff retry timer).
 ///
 /// Unconditionally disabled in `CashFlowEnvironment.production` and
-/// `AppBuildMode.release`. Also requires M6A + M6B + M6C to be active via
-/// `syncAutoSyncEnabledProvider` before firing any automatic pass.
+/// `release + local`. Allowed on `staging` (including closed release
+/// candidates) only with explicit flag, exact staging-owner allowlist, and
+/// M6A + M6B + M6C all active via `syncAutoSyncEnabledProvider`.
 final syncAutoSyncPolicyProvider = Provider<SyncPushPolicy>((ref) {
   final buildMode = ref.watch(appBuildModeProvider);
-  if (buildMode == AppBuildMode.release) {
-    return const SyncPushPolicy();
-  }
   return SyncPushPolicy(
-    enableLocalPush: const bool.fromEnvironment(
-      'CASHFLOW_M6D_ENABLE_LOCAL_AUTO_SYNC',
-    ),
+    enableLocalPush: buildMode == AppBuildMode.release
+        ? false
+        : const bool.fromEnvironment('CASHFLOW_M6D_ENABLE_LOCAL_AUTO_SYNC'),
     enableStagingPush: const bool.fromEnvironment(
       'CASHFLOW_M6D_ENABLE_STAGING_AUTO_SYNC',
     ),

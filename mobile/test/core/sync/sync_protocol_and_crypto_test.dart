@@ -306,14 +306,18 @@ void main() {
   });
 
   group('M6A Rollout Policy & Exponential Backoff Full Jitter', () {
-    test('SyncPushPolicy is unconditionally denied in production and release builds', () {
+    test('SyncPushPolicy enforces Option A release+staging gating and unconditionally denies production and release+local', () {
       final owner = OwnerIdentity.parse('11111111-1111-4111-8111-111111111111');
+      final otherOwner = OwnerIdentity.parse(
+        '22222222-2222-4222-8222-222222222222',
+      );
       final permissive = SyncPushPolicy(
         enableLocalPush: true,
         enableStagingPush: true,
         authorizedStagingOwnerIds: <String>{owner.userId},
       );
 
+      // 1. release + local is ALWAYS denied even with enableLocalPush=true
       expect(
         permissive
             .evaluate(
@@ -328,21 +332,69 @@ void main() {
         SyncPushBlockReason.releaseBuildDisabled,
       );
 
+      // 2. production is ALWAYS denied in both debug and release even with flags set
+      for (final mode in [AppBuildMode.debug, AppBuildMode.release]) {
+        expect(
+          permissive
+              .evaluate(
+                buildMode: mode,
+                environment: CashFlowEnvironment.production,
+                owner: owner,
+                isDebugPreview: false,
+                isOnlineAuthenticated: true,
+                hasValidSupabaseConfig: true,
+              )
+              .blockReason,
+          SyncPushBlockReason.productionDisabled,
+        );
+      }
+
+      // 3. release + staging + explicit flag + authorized owner -> ALLOWED
+      final releaseStagingOk = permissive.evaluate(
+        buildMode: AppBuildMode.release,
+        environment: CashFlowEnvironment.staging,
+        owner: owner,
+        isDebugPreview: false,
+        isOnlineAuthenticated: true,
+        hasValidSupabaseConfig: true,
+      );
+      expect(releaseStagingOk.isAuthorized, isTrue);
+
+      // 4. release + staging + unauthorized owner -> DENIED
       expect(
         permissive
             .evaluate(
-              buildMode: AppBuildMode.debug,
-              environment: CashFlowEnvironment.production,
+              buildMode: AppBuildMode.release,
+              environment: CashFlowEnvironment.staging,
+              owner: otherOwner,
+              isDebugPreview: false,
+              isOnlineAuthenticated: true,
+              hasValidSupabaseConfig: true,
+            )
+            .blockReason,
+        SyncPushBlockReason.featureFlagDisabled,
+      );
+
+      // 5. release + staging + missing flag (or default policy) -> DENIED
+      final unflaggedStaging = SyncPushPolicy(
+        enableStagingPush: false,
+        authorizedStagingOwnerIds: <String>{owner.userId},
+      );
+      expect(
+        unflaggedStaging
+            .evaluate(
+              buildMode: AppBuildMode.release,
+              environment: CashFlowEnvironment.staging,
               owner: owner,
               isDebugPreview: false,
               isOnlineAuthenticated: true,
               hasValidSupabaseConfig: true,
             )
             .blockReason,
-        SyncPushBlockReason.productionDisabled,
+        SyncPushBlockReason.featureFlagDisabled,
       );
 
-      // Default policy denies local too until explicitly opted in
+      // 6. Default policy (and fromEnvironment without defines) fails closed
       const defaultPolicy = SyncPushPolicy();
       expect(
         defaultPolicy
@@ -357,8 +409,29 @@ void main() {
             .blockReason,
         SyncPushBlockReason.featureFlagDisabled,
       );
+      final envReleaseDefault = SyncPushPolicy.fromEnvironment(
+        buildMode: AppBuildMode.release,
+      );
+      expect(envReleaseDefault.enableLocalPush, isFalse);
+      expect(envReleaseDefault.enableStagingPush, isFalse);
+      expect(envReleaseDefault.authorizedStagingOwnerIds, isEmpty);
 
-      // Opted-in local online authenticated owner is authorized
+      // 7. Debug preview is always denied even on staging release candidate
+      expect(
+        permissive
+            .evaluate(
+              buildMode: AppBuildMode.release,
+              environment: CashFlowEnvironment.staging,
+              owner: owner,
+              isDebugPreview: true,
+              isOnlineAuthenticated: true,
+              hasValidSupabaseConfig: true,
+            )
+            .blockReason,
+        SyncPushBlockReason.debugPreviewDisabled,
+      );
+
+      // 8. Opted-in local online authenticated owner in debug is authorized
       expect(
         permissive
             .evaluate(

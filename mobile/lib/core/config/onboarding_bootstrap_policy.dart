@@ -125,7 +125,8 @@ final class LocalOnboardingAuthorizationPolicy {
       case CashFlowEnvironment.local:
         if (allowDisposableLocalFixtures || ownerAllowlisted) {
           return const LocalOnboardingAuthorizationDecision.authorized(
-            reasonLabel: 'Fixture lokal terotorisasi (sinkronisasi cloud M6 belum aktif)',
+            reasonLabel:
+                'Fixture lokal terotorisasi (sinkronisasi cloud belum aktif)',
           );
         }
         return const LocalOnboardingAuthorizationDecision.denied(
@@ -134,7 +135,7 @@ final class LocalOnboardingAuthorizationPolicy {
       case CashFlowEnvironment.staging:
         if (ownerAllowlisted) {
           return const LocalOnboardingAuthorizationDecision.authorized(
-            reasonLabel: 'Akun QA staging terotorisasi (mode lokal M5C, sinkronisasi cloud belum aktif)',
+            reasonLabel: 'Akun QA staging terotorisasi (mode lokal, sinkronisasi cloud belum aktif)',
           );
         }
         return const LocalOnboardingAuthorizationDecision.denied(

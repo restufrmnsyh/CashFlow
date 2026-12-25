@@ -343,21 +343,27 @@ void main() {
         isFalse,
       );
 
-      // 2. Production environment unconditionally denied even with all flags true
-      final cProd = await _createHarness(
-        owner: _ownerA,
-        fakeAuth: FakeAuthAdapter(),
-        dbFactory: InMemoryOwnerDatabaseFactory(),
-        clock: clock,
-        scheduler: scheduler,
-        transport: transport,
-        environment: CashFlowEnvironment.production,
-      );
-      addTearDown(cProd.dispose);
-      expect(cProd.read(syncAutoSyncEnabledProvider), isFalse);
+      // 2. Production environment unconditionally denied in debug & release even with all flags true
+      for (final mode in [AppBuildMode.debug, AppBuildMode.release]) {
+        final cProd = await _createHarness(
+          owner: _ownerA,
+          fakeAuth: FakeAuthAdapter(),
+          dbFactory: InMemoryOwnerDatabaseFactory(),
+          clock: clock,
+          scheduler: scheduler,
+          transport: transport,
+          buildMode: mode,
+          environment: CashFlowEnvironment.production,
+        );
+        addTearDown(cProd.dispose);
+        expect(cProd.read(syncPushAuthorizationProvider).isAuthorized, isFalse);
+        expect(cProd.read(syncPullEnabledProvider), isFalse);
+        expect(cProd.read(syncConflictResolutionEnabledProvider), isFalse);
+        expect(cProd.read(syncAutoSyncEnabledProvider), isFalse);
+      }
 
-      // 3. Release build unconditionally denied even in local with all flags true
-      final cRelease = await _createHarness(
+      // 3. Release + local unconditionally denied even with all flags true
+      final cReleaseLocal = await _createHarness(
         owner: _ownerA,
         fakeAuth: FakeAuthAdapter(),
         dbFactory: InMemoryOwnerDatabaseFactory(),
@@ -366,35 +372,78 @@ void main() {
         transport: transport,
         buildMode: AppBuildMode.release,
       );
-      addTearDown(cRelease.dispose);
-      expect(cRelease.read(syncAutoSyncEnabledProvider), isFalse);
-
-      // 4. Staging requires exact owner allowlist
-      final cStagingDenied = await _createHarness(
-        owner: _ownerB,
-        fakeAuth: FakeAuthAdapter(),
-        dbFactory: InMemoryOwnerDatabaseFactory(),
-        clock: clock,
-        scheduler: scheduler,
-        transport: transport,
-        environment: CashFlowEnvironment.staging,
-        stagingOwners: <String>{_ownerA.userId},
+      addTearDown(cReleaseLocal.dispose);
+      expect(
+        cReleaseLocal.read(syncPushAuthorizationProvider).isAuthorized,
+        isFalse,
       );
-      addTearDown(cStagingDenied.dispose);
-      expect(cStagingDenied.read(syncAutoSyncEnabledProvider), isFalse);
-
-      final cStagingOk = await _createHarness(
-        owner: _ownerA,
-        fakeAuth: FakeAuthAdapter(),
-        dbFactory: InMemoryOwnerDatabaseFactory(),
-        clock: clock,
-        scheduler: scheduler,
-        transport: transport,
-        environment: CashFlowEnvironment.staging,
-        stagingOwners: <String>{_ownerA.userId},
+      expect(cReleaseLocal.read(syncPullEnabledProvider), isFalse);
+      expect(
+        cReleaseLocal.read(syncConflictResolutionEnabledProvider),
+        isFalse,
       );
-      addTearDown(cStagingOk.dispose);
-      expect(cStagingOk.read(syncAutoSyncEnabledProvider), isTrue);
+      expect(cReleaseLocal.read(syncAutoSyncEnabledProvider), isFalse);
+
+      // 4. Staging requires exact owner allowlist + explicit flag (works in both debug and release)
+      for (final mode in [AppBuildMode.debug, AppBuildMode.release]) {
+        final cStagingDeniedOwner = await _createHarness(
+          owner: _ownerB,
+          fakeAuth: FakeAuthAdapter(),
+          dbFactory: InMemoryOwnerDatabaseFactory(),
+          clock: clock,
+          scheduler: scheduler,
+          transport: transport,
+          buildMode: mode,
+          environment: CashFlowEnvironment.staging,
+          stagingOwners: <String>{_ownerA.userId},
+        );
+        addTearDown(cStagingDeniedOwner.dispose);
+        expect(
+          cStagingDeniedOwner.read(syncPushAuthorizationProvider).isAuthorized,
+          isFalse,
+        );
+        expect(cStagingDeniedOwner.read(syncPullEnabledProvider), isFalse);
+        expect(
+          cStagingDeniedOwner.read(syncConflictResolutionEnabledProvider),
+          isFalse,
+        );
+        expect(cStagingDeniedOwner.read(syncAutoSyncEnabledProvider), isFalse);
+
+        final cStagingDeniedFlag = await _createHarness(
+          owner: _ownerA,
+          fakeAuth: FakeAuthAdapter(),
+          dbFactory: InMemoryOwnerDatabaseFactory(),
+          clock: clock,
+          scheduler: scheduler,
+          transport: transport,
+          buildMode: mode,
+          environment: CashFlowEnvironment.staging,
+          stagingOwners: <String>{_ownerA.userId},
+          enableM6D: false,
+        );
+        addTearDown(cStagingDeniedFlag.dispose);
+        expect(cStagingDeniedFlag.read(syncAutoSyncEnabledProvider), isFalse);
+
+        final cStagingOk = await _createHarness(
+          owner: _ownerA,
+          fakeAuth: FakeAuthAdapter(),
+          dbFactory: InMemoryOwnerDatabaseFactory(),
+          clock: clock,
+          scheduler: scheduler,
+          transport: transport,
+          buildMode: mode,
+          environment: CashFlowEnvironment.staging,
+          stagingOwners: <String>{_ownerA.userId},
+        );
+        addTearDown(cStagingOk.dispose);
+        expect(
+          cStagingOk.read(syncPushAuthorizationProvider).isAuthorized,
+          isTrue,
+        );
+        expect(cStagingOk.read(syncPullEnabledProvider), isTrue);
+        expect(cStagingOk.read(syncConflictResolutionEnabledProvider), isTrue);
+        expect(cStagingOk.read(syncAutoSyncEnabledProvider), isTrue);
+      }
 
       // 5. Missing M6A, M6B, or M6C blocks M6D auto-sync
       for (final combo in const <(bool, bool, bool)>[
@@ -1384,31 +1433,57 @@ void main() {
           expect(tester.takeException(), isNull);
         }
 
-        // 1. M6D disabled (manual only, light mode, 360dp, 200% text)
-        await pumpSyncCenter(enableM6D: false, offline: false, dark: false);
-        expect(find.text('Perbarui data cloud'), findsOneWidget);
-        await tester.drag(find.byType(ListView), const Offset(0, -600));
-        await tester.pumpAndSettle();
-        expect(find.text('Mode sinkronisasi'), findsOneWidget);
-        expect(find.text('Manual saja'), findsOneWidget);
-        expect(tester.takeException(), isNull);
+        const manualFootnote =
+            'Sinkronisasi berjalan manual saat Anda menekan tombol perbarui. Setiap konflik membutuhkan pilihan Anda sebelum data digantikan.';
+        const autoFootnote =
+            'Sinkronisasi berjalan otomatis saat aplikasi aktif dan terhubung ke internet. Anda tetap dapat memperbarui secara manual kapan saja, dan setiap konflik selalu membutuhkan pilihan Anda sebelum data digantikan.';
 
-        // 2. M6D enabled online (dark mode, 360dp, 200% text)
-        await pumpSyncCenter(enableM6D: true, offline: false, dark: true);
-        expect(find.text('Perbarui data cloud'), findsOneWidget);
-        await tester.drag(find.byType(ListView), const Offset(0, -600));
-        await tester.pumpAndSettle();
-        expect(find.text('Mode sinkronisasi'), findsOneWidget);
-        expect(find.text('Otomatis di latar depan'), findsOneWidget);
-        expect(tester.takeException(), isNull);
+        // 1. M6D disabled (manual only, light & dark mode, 360dp, 200% text)
+        for (final dark in [false, true]) {
+          await pumpSyncCenter(enableM6D: false, offline: false, dark: dark);
+          expect(find.text('Perbarui data cloud'), findsOneWidget);
+          await tester.scrollUntilVisible(
+            find.text(manualFootnote),
+            300,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Mode sinkronisasi'), findsOneWidget);
+          expect(find.text('Manual saja'), findsOneWidget);
+          expect(find.text(manualFootnote), findsOneWidget);
+          expect(find.text(autoFootnote), findsNothing);
+          expect(tester.takeException(), isNull);
+        }
+
+        // 2. M6D enabled online (light & dark mode, 360dp, 200% text)
+        for (final dark in [false, true]) {
+          await pumpSyncCenter(enableM6D: true, offline: false, dark: dark);
+          expect(find.text('Perbarui data cloud'), findsOneWidget);
+          await tester.scrollUntilVisible(
+            find.text(autoFootnote),
+            300,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Mode sinkronisasi'), findsOneWidget);
+          expect(find.text('Otomatis di latar depan'), findsOneWidget);
+          expect(find.text(autoFootnote), findsOneWidget);
+          expect(find.text(manualFootnote), findsNothing);
+          expect(tester.takeException(), isNull);
+        }
 
         // 3. M6D enabled offline returning owner (light mode, 360dp, 200% text)
         await pumpSyncCenter(enableM6D: true, offline: true, dark: false);
         expect(find.text('Perbarui data cloud'), findsNothing);
-        await tester.drag(find.byType(ListView), const Offset(0, -600));
+        await tester.scrollUntilVisible(
+          find.text(autoFootnote),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
         await tester.pumpAndSettle();
         expect(find.text('Mode sinkronisasi'), findsOneWidget);
         expect(find.text('Otomatis dijeda (luring)'), findsOneWidget);
+        expect(find.text(autoFootnote), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

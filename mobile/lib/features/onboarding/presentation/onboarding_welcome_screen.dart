@@ -195,7 +195,9 @@ class _OnboardingWelcomeScreenState
                             ),
                           ),
                           child: Text(
-                            'Data disimpan secara lokal di perangkat. Sinkronisasi cloud belum aktif.',
+                            bootstrap.cloudBootstrapComplete
+                                ? 'Data disimpan di perangkat dan siap disinkronkan ke cloud.'
+                                : 'Data disimpan secara lokal di perangkat. Sinkronisasi cloud belum aktif.',
                             style: textTheme.bodySmall?.copyWith(
                               color: c.brand,
                             ),

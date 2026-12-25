@@ -203,7 +203,7 @@ class SyncCenterScreen extends ConsumerWidget {
                 _MetricRow(
                   label: syncState.pullEnabled
                       ? 'Kursor perubahan cloud'
-                      : 'Sinkronisasi penuh (pull M6B)',
+                      : 'Sinkronisasi cloud dua arah',
                   value:
                       syncState.pullEnabled && summary.cloudBootstrapInitialized
                       ? (syncState.pullProgress == null
@@ -251,7 +251,7 @@ class SyncCenterScreen extends ConsumerWidget {
                                     ConflictStatusValues.resolutionPending
                                 ? 'Menunggu konfirmasi server. Ketuk untuk melihat detail atau sinkronkan.'
                                 : 'Menunggu pilihan Anda. Ketuk untuk membandingkan versi perangkat dan cloud.')
-                          : 'Versi dasar ${syncState.openConflicts[i].baseVersion} vs server ${syncState.openConflicts[i].serverVersion}. Penyelesaian konflik penuh tersedia pada tahap M6C.',
+                          : 'Versi dasar ${syncState.openConflicts[i].baseVersion} vs server ${syncState.openConflicts[i].serverVersion}. Penyelesaian konflik belum aktif pada build ini.',
                       isResolutionPending:
                           syncState.openConflicts[i].status ==
                           ConflictStatusValues.resolutionPending,
@@ -327,11 +327,13 @@ class SyncCenterScreen extends ConsumerWidget {
             const SizedBox(height: 24),
             if (!auth.isDebugPreview)
               Text(
-                syncState.m6cEnabled && syncState.pullEnabled
+                syncState.autoSyncEnabled
+                    ? 'Sinkronisasi berjalan otomatis saat aplikasi aktif dan terhubung ke internet. Anda tetap dapat memperbarui secara manual kapan saja, dan setiap konflik selalu membutuhkan pilihan Anda sebelum data digantikan.'
+                    : syncState.m6cEnabled && syncState.pullEnabled
                     ? 'Sinkronisasi berjalan manual saat Anda menekan tombol perbarui. Setiap konflik membutuhkan pilihan Anda sebelum data digantikan.'
                     : syncState.pullEnabled
                     ? 'Perubahan cloud diambil saat Anda memperbarui data. Konflik yang membutuhkan tinjauan tetap ditampilkan di sini.'
-                    : 'Catatan: CashFlow belum menampilkan status "Tersinkron" penuh sebelum sinkronisasi dua arah dan pemulihan awal cloud (M6B) selesai diverifikasi.',
+                    : 'Catatan: CashFlow hanya menampilkan status "Tersinkron" setelah sinkronisasi cloud dua arah aktif dan seluruh antrean selesai diperiksa.',
                 style: Theme.of(context).textTheme.bodySmall
                     ?.copyWith(color: c.mutedInk),
               ),
@@ -367,14 +369,14 @@ class SyncCenterScreen extends ConsumerWidget {
         report.pullProgress != null
             ? 'Perubahan cloud selesai diperiksa. Operasi diunggah: $accepted.'
             : report.acceptedCount > 0
-            ? '${report.acceptedCount} perubahan berhasil diunggah ke server (sinkronisasi penuh M6B belum aktif).'
+            ? '${report.acceptedCount} perubahan berhasil diunggah ke server (sinkronisasi tarik cloud belum aktif).'
             : 'Tidak ada perubahan tertunda untuk diunggah.',
       SyncPushPassStatus.completedWithBlockedWork =>
         '${report.acceptedCount} perubahan diunggah; sebagian operasi masih tertahan oleh konflik, penolakan, atau jadwal coba ulang.',
       SyncPushPassStatus.pausedAuthRequired =>
         report.lastErrorMessage ??
             'Sesi kedaluwarsa. Masuk ulang untuk melanjutkan unggah.',
-      SyncPushPassStatus.pausedServerUnauthorized => report.lastErrorMessage ?? 'Akun belum diotorisasi server untuk unggah M6A. Data lokal dan antrean tetap aman di perangkat.',
+      SyncPushPassStatus.pausedServerUnauthorized => report.lastErrorMessage ?? 'Akun belum diotorisasi server untuk sinkronisasi cloud. Data lokal dan antrean tetap aman di perangkat.',
       SyncPushPassStatus.pausedRetriableError =>
         report.lastErrorMessage ??
             'Unggah gagal sementara. Perubahan tetap tersimpan di perangkat.',
@@ -436,7 +438,7 @@ class SyncCenterScreen extends ConsumerWidget {
             ? 'Data cloud tersedia'
             : 'Pemeriksaan cloud dijeda',
         subtitle: subtitle,
-        guidance: error ?? 'Perubahan cloud diperiksa secara manual. Penyelesaian konflik penuh tersedia pada M6C.',
+        guidance: error ?? 'Perubahan cloud diperiksa secara manual. Penyelesaian konflik belum aktif pada build ini.',
         badgeBg: error == null ? c.brandTint : c.warningTint,
         badgeInk: error == null ? c.brand : c.warningInk,
       );
@@ -513,7 +515,7 @@ class SyncCenterScreen extends ConsumerWidget {
         return _SyncStatusPresentation(
           title: 'Belum diotorisasi server',
           subtitle: '$pending perubahan tetap tersimpan aman di perangkat',
-          guidance: syncState.lastReport?.lastErrorMessage ?? 'Akun ini belum diotorisasi di server untuk unggah sinkronisasi M6A. Tidak ada percobaan ulang otomatis; hubungi administrator untuk otorisasi lalu unggah ulang secara manual.',
+          guidance: syncState.lastReport?.lastErrorMessage ?? 'Akun ini belum diotorisasi di server untuk sinkronisasi cloud. Tidak ada percobaan ulang otomatis; hubungi administrator untuk otorisasi lalu coba sinkronkan kembali secara manual.',
           badgeBg: c.warningTint,
           badgeInk: c.warningInk,
         );
@@ -529,23 +531,29 @@ class SyncCenterScreen extends ConsumerWidget {
       case SyncUiStatus.pendingUpload:
         return _SyncStatusPresentation(
           title: 'Menunggu sinkronisasi',
-          subtitle: '$pending perubahan siap diunggah secara manual',
-          guidance: syncState.policyDecision.reasonLabel ?? 'Unggah berjalan manual saat Anda menekan tombol di bawah. Tidak ada sinkronisasi latar belakang otomatis.',
+          subtitle: syncState.autoSyncEnabled
+              ? '$pending perubahan menunggu sinkronisasi otomatis atau manual'
+              : '$pending perubahan siap diunggah secara manual',
+          guidance: syncState.autoSyncEnabled
+              ? 'Perubahan akan disinkronkan otomatis saat aplikasi aktif dan terhubung ke internet, atau Anda dapat menekan tombol di bawah kapan saja.'
+              : (syncState.policyDecision.reasonLabel ??
+                    'Unggah berjalan manual saat Anda menekan tombol di bawah. Tidak ada sinkronisasi latar belakang otomatis.'),
           badgeBg: c.warningTint,
           badgeInk: c.warningInk,
         );
       case SyncUiStatus.uploadedPendingFullSync:
         return _SyncStatusPresentation(
-          title: 'Unggah lokal selesai (M6A)',
-          subtitle: 'Sinkronisasi penuh dua arah (M6B) belum tersedia',
-          guidance: 'Seluruh antrean lokal telah terkonfirmasi server, namun pemulihan awal dan sinkronisasi tarik (pull) baru tersedia pada M6B.',
+          title: 'Unggah lokal selesai',
+          subtitle: 'Sinkronisasi dua arah belum aktif',
+          guidance: 'Seluruh antrean lokal telah terkonfirmasi server, namun pemulihan awal dan sinkronisasi tarik dari cloud belum aktif pada build ini.',
           badgeBg: c.brandTint,
           badgeInk: c.brand,
         );
       case SyncUiStatus.localOnly:
         final reasonText = switch (syncState.policyDecision.blockReason) {
           SyncPushBlockReason.productionDisabled ||
-          SyncPushBlockReason.releaseBuildDisabled => 'Sinkronisasi cloud dinonaktifkan pada build rilis/produksi hingga seluruh tahap M6 selesai diverifikasi.',
+          SyncPushBlockReason.releaseBuildDisabled =>
+            'Sinkronisasi cloud dinonaktifkan pada lingkungan ini.',
           SyncPushBlockReason.debugPreviewDisabled =>
             'Mode pratinjau lokal tidak terhubung ke server Supabase.',
           _ => 'Seluruh data keuangan Anda tersimpan aman di perangkat. Unggah manual cloud belum diaktifkan pada build ini.',

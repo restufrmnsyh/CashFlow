@@ -147,7 +147,7 @@ class OnboardingCompleteScreen extends ConsumerWidget {
                           ),
                         const SizedBox(height: CashFlowSpace.lg),
                         Text(
-                          'Tersimpan di perangkat • Menunggu sinkronisasi cloud (M6).',
+                          'Tersimpan di perangkat • Menunggu sinkronisasi cloud.',
                           style: textTheme.bodySmall?.copyWith(
                             color: c.mutedInk,
                           ),

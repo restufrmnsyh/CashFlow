@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark mode launch splash (API 21+) matching CashFlowColors.dark.canvas (#121420) -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#121420" />
+        </shape>
+    </item>
+</layer-list>

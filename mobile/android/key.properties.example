@@ -1,0 +1,9 @@
+# Copy this file to `mobile/android/key.properties` (gitignored) and populate
+# with your release upload keystore credentials before running release builds.
+# Never commit `key.properties` or any keystore file (`*.jks`, `*.keystore`).
+#
+# `storeFile` may be an absolute path or a path relative to `mobile/android/`.
+storePassword=REPLACE_WITH_KEYSTORE_PASSWORD
+keyPassword=REPLACE_WITH_KEY_PASSWORD
+keyAlias=upload
+storeFile=upload-keystore.jks

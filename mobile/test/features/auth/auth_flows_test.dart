@@ -223,7 +223,9 @@ void main() {
         expect(find.text('Sesi akun aktif'), findsOneWidget);
         expect(find.text('nadira@contoh.id'), findsOneWidget);
         expect(
-          find.textContaining('Penyiapan akun produksi (M5C)'),
+          find.textContaining(
+            'Penyiapan akun memerlukan pemulihan awal data cloud',
+          ),
           findsOneWidget,
         );
       },

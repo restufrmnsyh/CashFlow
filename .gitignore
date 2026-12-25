@@ -19,6 +19,7 @@
 key.properties
 *.keystore
 *.jks
+upload-keystore*
 *.p12
 *.pfx
 *.pem
