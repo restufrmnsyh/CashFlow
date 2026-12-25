@@ -316,3 +316,20 @@ On 23 December 2026 (baseline `a0590f5`, Linux x86_64 VM — Flutter `3.50.0`, D
 - **Status:** **M6 (M6A–M6D) closed.** Supabase Realtime WebSockets, journal/receipt pruning, OS WorkManager, and **M7** physical-device production release sign-off remain deferred/pending.
 
 [M6D Foreground Auto-Sync](M6D_AUTO_SYNC.md) · [Reviewed smoke captures](../design/implementation/m6d-runtime/README.md)
+
+## Executed M7 Signed R8 Release APK & Physical Android 16 Acceptance (25 December 2026)
+
+- **Offline Flutter & static verification (`69a5a3f`, post-polish):**
+  - `dart format --output=none --set-exit-if-changed lib test`: exit `0` (`200 files, 0 changed`).
+  - `flutter analyze --no-pub`: exit `0` (**`0` issues**).
+  - `flutter test --no-pub --reporter compact`: exit `0` (**`389 passed, 0 failed, 15 skipped`** — including new widget assertions in `test/features/m4_feedback_test.dart` for floating dark SnackBar `#252A3F` / `3s` auto-dismiss, `"Buang perubahan?"` dialog at `390dp/1.0×` and `360dp/2.0×` Light/Dark, and Account `SynchronizationStatusIndicator` status mapping; `15` skipped are live local Docker Supabase integration tests).
+- **Signed R8 release APK build & manifest audit (`v1.0.0+1`, `com.restufrmnsyh.cashflow`):**
+  - Initial RC APK (`dd078ce`): `69,064,061` bytes (`65.9 MB`), SHA-256 `c2031dae255cd3439a75a535257f272b47d5fb8e6f5156e58387ccae9ab4847f`.
+  - Final post-polish RC APK (`69a5a3f`): `69,096,829` bytes (`65.9 MB`), SHA-256 `ee972ede9e98e8a34563b7650b07b4da1df248220f263a98a169236a224e923e`.
+  - Validated with `apksigner verify --verbose` (v2 RSA 2048-bit upload keystore cert SHA-256 `efec2a2e5f51c2e48e5c5f405d56c71808b3ffb9cd6e4afe56318eb173f0b329`, non-debug) and `aapt2` (`debuggable=false`, `allowBackup=false`, `usesCleartextTraffic=false`, single `INTERNET` permission, `0` R8 missing-class errors).
+- **Physical device acceptance (`iQOO Z10R 5G` / `I2505`, Android 16 / API 36, `1080 × 2392`, read-only vs `cashflow-staging`):**
+  - **PASS:** Dark cold-start splash (`#121420`, zero white flash), Android Keystore session persistence across force-stop/relaunch/`adb install -r`, full ledger reconciliation (`Total saldo Rp3.322.500`, `Tunai QA Rp525.000`, `Bank QA Rp2.797.500`, `Pemasukan Rp2.000.000`, `Pengeluaran Rp177.500`, `Budget Makan QA Rp175.000 / Rp300.000 (58,3%)`, `Transfer Rp200.000 / Biaya Rp2.500`, `0` duplicates/outbox/conflicts), zero milestone jargon, offline honest failure + `>30s` foreground resume auto-recovery, `200%` font scale without overflow, Light/Dark live switching, predictive Back, `3/3` post-polish UI checks (`• Tersinkron` pill in Account, elevated `#252A3F` floating SnackBar on read-only refresh, spaced `"Buang perubahan?"` dialog with clean discard and `0` mutations), and `0` logcat R8/runtime errors.
+  - **MANUAL / SKIPPED:** Full TalkBack live audio traversal (structural `uiautomator` semantics & `>= 48dp` targets verified; full audio pass tracked in post-RC rollout backlog).
+- **Status:** **M7 complete (`v1.0.0+1` staging RC closed).** `CASHFLOW_ENV=production` remains fail-closed pending dedicated production Supabase setup and Play Store `.aab` rollout.
+
+[M7 Release Readiness](M7_RELEASE_READINESS.md) · [CHANGELOG](../CHANGELOG.md) · [Reviewed physical Android captures](../design/implementation/m7-runtime/README.md)

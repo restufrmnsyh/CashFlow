@@ -433,12 +433,15 @@ If the deadline is short, keep cloud features disabled rather than shipping part
 
 **Objective:** release a tested Android artifact for the implemented scope. **Dependencies:** M0–M5; M6 mandatory for cloud-enabled release.
 
-Tasks: run all relevant test suites; compare main/auth/supporting screens against exports; check narrow phones, large fonts, keyboard, TalkBack, offline/restart, timezone boundaries, animations and Android Back; profile real performance before optimizing; verify migrations and restore paths; remove debug controls; document deferred features; configure secure release signing outside source; build and install a release candidate.
+**Status (25 December 2026):** **Complete (`v1.0.0+1` staging Release Candidate verified on physical Android 16).** Release hardening landed in `dd078ce`, pre-close UI polish landed in `69a5a3f`, and signed R8 release APK acceptance passed on physical **iQOO Z10R 5G (Android 16 / API 36)** against live `cashflow-staging` with `13` sanitized captures archived. See [M7 Release Readiness](M7_RELEASE_READINESS.md), [CHANGELOG](../CHANGELOG.md), and [M7 physical captures](../design/implementation/m7-runtime/README.md).
 
-**Expected output:** versioned Android build, reproducible instructions and truthful release checklist. **Acceptance:** no critical financial/isolation/data-loss defects; no dead visible controls; no secrets; design regressions resolved; installation and offline journeys pass on a physical device. **Tests:** unit/DB/repository/widget/navigation/auth plus sync if enabled; device checklist in TESTING; format/analyze/build.
+- [x] **M7.1 Release Hardening & Automated Gates (`dd078ce`, `69a5a3f`):** R8/ProGuard keep rules for `flutter_secure_storage`/Supabase/Drift, dark cold-start splash (`#121420`), hardened Android manifest (`allowBackup=false`, `usesCleartextTraffic=false`, `debuggable=false`, single `INTERNET` permission), zero visible milestone jargon, floating themed SnackBar, clean destructive/secondary dialog actions, live Account `Sinkronisasi` status pill, `dart format` (`200 files, 0 changed`), `flutter analyze --no-pub` (`0` issues), and `flutter test --no-pub` (**`389 passed, 0 failed, 15 skipped`**).
+- [x] **M7.2 Physical Android Acceptance (`iQOO Z10R 5G` / Android 16 / API 36):** Signed R8 release APK (`69,096,829` bytes / `65.9 MB`, SHA-256 `ee972ede9e98e8a34563b7650b07b4da1df248220f263a98a169236a224e923e`, v2 RSA 2048-bit upload keystore cert `efec2a2e5f51c2e48e5c5f405d56c71808b3ffb9cd6e4afe56318eb173f0b329`) verified for dark splash, Keystore session persistence across force-stop/relaunch/`adb install -r`, exact IDR totals (`Rp3.322.500`), offline honesty + `>30s` foreground resume auto-recovery, `200%` font scale, Light/Dark switching, predictive Back, `3/3` UI polish re-verification, and `0` R8/runtime logcat errors (`13` sanitized captures archived).
+- [x] **M7.3 Deferred Features & Release Gating:** `CASHFLOW_ENV=production` remains fail-closed under Option A policy; Google Sign-In, Realtime WebSockets, WorkManager, and pruning remain honestly excluded/deferred.
+- [x] **M7.4 Release Artifact, Version & Signing Documentation:** Version `1.0.0+1`, upload keystore/signing hygiene outside Git, manifest audit, and reproducible build instructions recorded in [M7_RELEASE_READINESS.md](M7_RELEASE_READINESS.md) and [CHANGELOG.md](../CHANGELOG.md).
+- [x] **M7.5 Known Issues Assessed:** Zero critical financial/isolation/data-loss/R8 release blockers remain; TalkBack live audio traversal noted as manual/skipped (structural semantics & `48dp` targets verified via `uiautomator` and widget tests).
 
-- [ ] Relevant automated suites and static analysis pass.
-- [ ] Physical Android acceptance evidence recorded.
-- [ ] Deferred cloud/Google features hidden or honestly unavailable.
-- [ ] Release artifact/version/signing handling documented.
-- [ ] Known issues assessed; no critical release blocker remains.
+**Post-RC production rollout backlog (outside M0–M7 scope):**
+- Provision dedicated production Supabase project (isolated PostgreSQL 17, auth SMTP/OTP, migrations, backups) before enabling `CASHFLOW_ENV=production`.
+- Prepare Google Play Store listing, Play App Signing, and signed `.aab` upload.
+- Complete a dedicated full TalkBack audio traversal pass on physical Android before public Play Store launch.

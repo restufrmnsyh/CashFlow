@@ -1,0 +1,137 @@
+{
+  "milestone": "M7",
+  "release_version": "1.0.0+1",
+  "environment": "cashflow-staging (ccbskebmstxblwzcgaua)",
+  "device": "iQOO Z10R 5G (I2505, Android 16 / API 36, 1080x2392)",
+  "initial_rc_commit": "dd078ce6e1b50125aed78cb325101b3416738104",
+  "final_rc_commit": "69a5a3fa127836626012a347b93ca9d240846c64",
+  "initial_rc_apk": {
+    "bytes": 69064061,
+    "sha256": "c2031dae255cd3439a75a535257f272b47d5fb8e6f5156e58387ccae9ab4847f"
+  },
+  "final_rc_apk": {
+    "bytes": 69096829,
+    "sha256": "ee972ede9e98e8a34563b7650b07b4da1df248220f263a98a169236a224e923e"
+  },
+  "captured_date": "2026-12-25",
+  "pii_sanitized": true,
+  "screenshots": [
+    {
+      "filename": "m7-01-beranda-dark.png",
+      "width": 1080,
+      "height": 2392,
+      "bytes": 228546,
+      "sha256": "685f5eab212bd24f75f376a176c910696190cd565c244b2042884278879d470d",
+      "screen": "Beranda (Dark)",
+      "description": "Replayed QA ledger on physical Android 16: Total saldo Rp3.322.500, Tunai QA Rp525.000, Bank QA Rp2.797.500, Pemasukan Rp2.000.000, Pengeluaran Rp177.500."
+    },
+    {
+      "filename": "m7-02-anggaran-dark.png",
+      "width": 1080,
+      "height": 2392,
+      "bytes": 182735,
+      "sha256": "dd4e44f4f111a64514af1231e768453546a421203b503da5c0797526ef1e42f4",
+      "screen": "Anggaran (Dark)",
+      "description": "Monthly budget Makan QA Rp175.000 / Rp300.000 (58,3%) and Safe-to-Spend summary on dark theme."
+    },
+    {
+      "filename": "m7-03-aktivitas-dark.png",
+      "width": 1080,
+      "height": 2392,
+      "bytes": 176416,
+      "sha256": "240ffdde6dd52c279dd0def91d53fd7befd7d4a4e033298e6b3de03eea2f33e5",
+      "screen": "Aktivitas (Dark)",
+      "description": "Canonical transaction and transfer ledger including Transfer Rp200.000 with Biaya Rp2.500 and zero duplicate entries."
+    },
+    {
+      "filename": "m7-04-sync-center-dark.png",
+      "width": 1080,
+      "height": 2392,
+      "bytes": 205940,
+      "sha256": "9c63fd2d062c87733a9d7ab405808754ce0a6f22cc13edd7686dda74d63dd082",
+      "screen": "Pusat Sinkronisasi — Top (Dark)",
+      "description": "Tersinkron status card with WIB timestamp, 0 pending outbox, and 0 open conflicts."
+    },
+    {
+      "filename": "m7-05-sync-center-details-dark.png",
+      "width": 1080,
+      "height": 2392,
+      "bytes": 226910,
+      "sha256": "23d6327aa6e68a18ecfdd224bb6c35b0a7296c76624346acc0da9194124b44bf",
+      "screen": "Pusat Sinkronisasi — Details (Dark)",
+      "description": "Queue metrics, Mode sinkronisasi: Otomatis di latar depan, and updated auto-sync footnote with zero milestone jargon."
+    },
+    {
+      "filename": "m7-06-dark-splash.png",
+      "width": 1080,
+      "height": 2392,
+      "bytes": 93981,
+      "sha256": "30f297120ed9715f99ee09db39a0d31912f0ff0e2e87e9f3f6984ce6bac5cc13",
+      "screen": "Cold-Start Splash (Dark)",
+      "description": "Dark native launch background (#121420) without bright white flash on cold start."
+    },
+    {
+      "filename": "m7-07-sync-center-font200.png",
+      "width": 1080,
+      "height": 2392,
+      "bytes": 214402,
+      "sha256": "7ceceb45552440b5416bcb298d689b7c8ce348f590238f3b49df6f3ce7abb193",
+      "screen": "Pusat Sinkronisasi — 200% Font Scale (Dark)",
+      "description": "Sync Center verified at 200% system font scale with zero RenderFlex overflow or clipping."
+    },
+    {
+      "filename": "m7-08-sync-center-light.png",
+      "width": 1080,
+      "height": 2392,
+      "bytes": 204568,
+      "sha256": "a41a0af6b53dce43dc3c5daf7be669afb16e0142998ed0e18551a64a2d6ecaf7",
+      "screen": "Pusat Sinkronisasi — Top (Light)",
+      "description": "Sync Center Tersinkron status in light theme with clean contrast."
+    },
+    {
+      "filename": "m7-09-sync-center-details-light.png",
+      "width": 1080,
+      "height": 2392,
+      "bytes": 224560,
+      "sha256": "5a0f6558ec9e6af60ee8532a4781ebd0608198b515e03f9bb028bd6fb4a21261",
+      "screen": "Pusat Sinkronisasi — Details (Light)",
+      "description": "Sync Center queue details and auto-sync mode in light theme."
+    },
+    {
+      "filename": "m7-10-beranda-light.png",
+      "width": 1080,
+      "height": 2392,
+      "bytes": 224117,
+      "sha256": "b669474a9b671d6fbe2b15841a0030c296a8f7295f183cfe66d9aee2163c6279",
+      "screen": "Beranda (Light)",
+      "description": "Home dashboard rendered cleanly after live Dark-to-Light switching."
+    },
+    {
+      "filename": "m7-11-akun-sync-subtitle-dark.png",
+      "width": 1080,
+      "height": 1792,
+      "bytes": 81598,
+      "sha256": "6c3a11014f40a8a4e8952eed60bbc6b0ae33f18ba79a7f30ed29905cf66fdceb",
+      "screen": "Akun — Sinkronisasi Status Pill (Dark, profile header cropped)",
+      "description": "Post-polish re-verification showing green '• Tersinkron' status pill on the Sinkronisasi menu row (cropped below profile header for PII sanitation)."
+    },
+    {
+      "filename": "m7-12-floating-snackbar-dark.png",
+      "width": 1080,
+      "height": 2392,
+      "bytes": 223228,
+      "sha256": "f96f5404fb5725ced0dd30d7c3e5c8713e60fee3b809b45a1f26e7550b003b56",
+      "screen": "Floating SnackBar Overlay (Dark)",
+      "description": "Post-polish re-verification showing elevated dark floating SnackBar (#252A3F) at bottom after read-only manual refresh (Operasi diunggah: 0) with zero AppBar shift."
+    },
+    {
+      "filename": "m7-13-dialog-buang-perubahan-dark.png",
+      "width": 1080,
+      "height": 775,
+      "bytes": 44545,
+      "sha256": "5c5f197a391257ae814154e4329db14bb3ae36235642a647fc564cf19d118008",
+      "screen": "Edit Profil — Buang Perubahan Dialog (Dark, cropped to dialog)",
+      "description": "Post-polish re-verification showing full-width destructive FilledButton 'Buang perubahan' and TextButton 'Lanjut mengisi' with 10dp vertical spacing and zero overlap."
+    }
+  ]
+}
