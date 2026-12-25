@@ -736,7 +736,7 @@ void main() {
         // Explicit tombstone confirmation dialog appears
         expect(find.text('Pulihkan catatan dari perangkat?'), findsOneWidget);
         // Cancel -> conflict stays open
-        await tester.tap(find.widgetWithText(FilledButton, 'Batal'));
+        await tester.tap(find.widgetWithText(TextButton, 'Batal'));
         await tester.pumpAndSettle();
         var conflictRow = await tester.runAsync(
           () => (db.select(

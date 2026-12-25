@@ -61,6 +61,7 @@ class _DraftPreviewScreenState extends ConsumerState<DraftPreviewScreen> {
           message: 'Isian pratinjau ini belum disimpan.',
           cancelLabel: 'Lanjut mengisi',
           confirmLabel: 'Buang perubahan',
+          isDestructive: true,
         );
     _confirming = false;
     if (discard && mounted) {

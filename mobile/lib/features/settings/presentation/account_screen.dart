@@ -10,6 +10,7 @@ import '../../../shared/widgets/screen_layout.dart';
 import '../../auth/application/auth_controllers.dart';
 import '../../auth/domain/auth_models.dart';
 import '../../auth/presentation/auth_shared_widgets.dart';
+import '../../synchronization/application/sync_push_worker.dart';
 import '../../wallets/application/wallet_controllers.dart';
 import '../application/appearance.dart';
 import '../application/profile_controllers.dart';
@@ -42,6 +43,11 @@ class AccountScreen extends ConsumerWidget {
     final isOffline = auth.isDebugPreview
         ? ref.watch(previewScenarioProvider) == PreviewScenario.offline
         : auth.status == AuthStatus.offlineReturningOwner;
+    final syncUiStatus = auth.isDebugPreview
+        ? null
+        : ref.watch(
+            syncCenterControllerProvider.select((state) => state.uiStatus),
+          );
     return MainScreenBody(
       storageKey: '/account',
       children: [
@@ -87,6 +93,7 @@ class AccountScreen extends ConsumerWidget {
               trailing: SynchronizationStatusIndicator(
                 offline: isOffline,
                 pendingCount: pendingSyncCount,
+                syncStatus: syncUiStatus,
               ),
               onPressed: () => context.push('/account/sync'),
             ),

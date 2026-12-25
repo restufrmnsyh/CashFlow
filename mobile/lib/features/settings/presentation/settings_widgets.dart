@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/cashflow_colors.dart';
 import '../../../shared/widgets/cashflow_icon.dart';
+import '../../synchronization/application/sync_push_worker.dart';
 import '../application/profile_controllers.dart';
 
 class ProfileHeader extends StatelessWidget {
@@ -72,24 +73,62 @@ class SynchronizationStatusIndicator extends StatelessWidget {
     super.key,
     this.offline = false,
     this.pendingCount = 0,
+    this.syncStatus,
   });
   final bool offline;
   final int pendingCount;
+  final SyncUiStatus? syncStatus;
+
   @override
   Widget build(BuildContext context) {
     final c = CashFlowColors.of(context);
-    final hasPending = !offline && pendingCount > 0;
-    final useWarning = offline || hasPending;
-    final ink = useWarning ? c.warningInk : c.positiveInk;
-    final label = offline
-        ? '• Luring'
-        : hasPending
-        ? '• $pendingCount tertunda'
-        : '• Lokal';
+    final (String label, Color bg, Color ink) = switch ((
+      offline,
+      syncStatus,
+      pendingCount > 0,
+    )) {
+      (true, _, _) ||
+      (_, SyncUiStatus.offline, _) => ('• Luring', c.warningTint, c.warningInk),
+      (_, SyncUiStatus.conflict, _) => (
+        '• Konflik',
+        c.expenseTint,
+        c.negativeInk,
+      ),
+      (_, SyncUiStatus.rejected, _) => (
+        '• Ditolak',
+        c.expenseTint,
+        c.negativeInk,
+      ),
+      (_, SyncUiStatus.syncing, _) => ('• Menyinkronkan', c.brandTint, c.brand),
+      (
+        _,
+        SyncUiStatus.retryAvailable ||
+            SyncUiStatus.authRequired ||
+            SyncUiStatus.serverUnauthorized,
+        _,
+      ) =>
+        ('• Dijeda', c.warningTint, c.warningInk),
+      (_, _, true) || (_, SyncUiStatus.pendingUpload, _) => (
+        '• $pendingCount tertunda',
+        c.warningTint,
+        c.warningInk,
+      ),
+      (_, SyncUiStatus.synced, _) => (
+        '• Tersinkron',
+        c.incomeTint,
+        c.positiveInk,
+      ),
+      (_, SyncUiStatus.uploadedPendingFullSync, _) => (
+        '• Cloud siap',
+        c.brandTint,
+        c.brand,
+      ),
+      _ => ('• Lokal', c.incomeTint, c.positiveInk),
+    };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       decoration: BoxDecoration(
-        color: useWarning ? c.warningTint : c.incomeTint,
+        color: bg,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(

@@ -79,6 +79,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       message: 'Perubahan nama profil yang belum disimpan akan dibatalkan.',
       confirmLabel: 'Buang perubahan',
       cancelLabel: 'Lanjut mengisi',
+      isDestructive: true,
     );
     if (!discard || !mounted) return;
     setState(() => _allowPop = true);

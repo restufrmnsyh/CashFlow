@@ -92,6 +92,7 @@ class _OnboardingProfileScreenState
       message: 'Nama panggilan yang belum disimpan akan dihapus.',
       confirmLabel: 'Buang perubahan',
       cancelLabel: 'Lanjut mengisi',
+      isDestructive: true,
     );
     if (!discard || !mounted) return;
     ref.read(onboardingDraftProvider.notifier).reset();

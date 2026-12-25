@@ -116,6 +116,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
       message: 'Input kata sandi yang belum disimpan akan dihapus.',
       confirmLabel: 'Buang perubahan',
       cancelLabel: 'Lanjut mengisi',
+      isDestructive: true,
     );
     if (!discard || !mounted) return;
     _currentController.clear();

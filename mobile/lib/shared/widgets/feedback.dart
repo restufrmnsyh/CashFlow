@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/database/owner_identity.dart';
@@ -11,7 +13,12 @@ void showCashFlowFeedback(BuildContext context, String message) {
   host?._show(message);
 }
 
-/// Keeps one accessible message in the page layout across route transitions.
+void dismissCashFlowFeedback(BuildContext context) {
+  context.findAncestorStateOfType<_CashFlowFeedbackHostState>()?._dismiss();
+}
+
+/// Keeps one accessible floating SnackBar message across route transitions
+/// without shifting page layout or blocking navigation/CTA controls.
 class CashFlowFeedbackHost extends StatefulWidget {
   const CashFlowFeedbackHost({
     super.key,
@@ -27,35 +34,105 @@ class CashFlowFeedbackHost extends StatefulWidget {
 }
 
 class _CashFlowFeedbackHostState extends State<CashFlowFeedbackHost> {
+  static const Duration _autoDismissDuration = Duration(seconds: 3);
+
   String? _message;
+  int _generation = 0;
+  Timer? _dismissTimer;
 
   @override
   void didUpdateWidget(CashFlowFeedbackHost oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.owner != widget.owner) _message = null;
+    if (oldWidget.owner != widget.owner) {
+      _dismissTimer?.cancel();
+      _dismissTimer = null;
+      _message = null;
+    }
   }
 
-  void _show(String message) => setState(() => _message = message);
-  void _dismiss() => setState(() => _message = null);
+  @override
+  void dispose() {
+    _dismissTimer?.cancel();
+    _dismissTimer = null;
+    super.dispose();
+  }
+
+  void _show(String message) {
+    _dismissTimer?.cancel();
+    setState(() {
+      _generation++;
+      _message = message;
+    });
+    _dismissTimer = Timer(_autoDismissDuration, _dismiss);
+  }
+
+  void _dismiss() {
+    _dismissTimer?.cancel();
+    _dismissTimer = null;
+    if (!mounted || _message == null) return;
+    setState(() => _message = null);
+  }
 
   @override
   Widget build(BuildContext context) {
     final message = _message;
     final colors = CashFlowColors.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final theme = Theme.of(context);
+    final snackTheme = theme.snackBarTheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final viewInsetsBottom = MediaQuery.viewInsetsOf(context).bottom;
+    final padding = MediaQuery.paddingOf(context);
+    final keyboardOpen = viewInsetsBottom > 0;
+
+    final backgroundColor =
+        snackTheme.backgroundColor ??
+        (isDark ? const Color(0xFF252A3F) : colors.surface);
+    final contentStyle =
+        snackTheme.contentTextStyle ??
+        CashFlowTypography.body.copyWith(color: colors.ink);
+    final actionColor = snackTheme.actionTextColor ?? colors.brand;
+    final shape =
+        snackTheme.shape ??
+        RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: colors.border),
+        );
+    final elevation = snackTheme.elevation ?? (isDark ? 4.0 : 3.0);
+
+    return Stack(
+      fit: StackFit.expand,
       children: [
+        // A pushed route's modal barrier must only block route semantics.
+        Semantics(
+          key: const ValueKey('feedback-route-content'),
+          container: true,
+          explicitChildNodes: true,
+          child: widget.child,
+        ),
         if (message != null)
-          ColoredBox(
-            color: colors.canvas,
-            child: SafeArea(
-              bottom: false,
+          Positioned(
+            left: CashFlowSpace.lg,
+            right: CashFlowSpace.lg,
+            top: keyboardOpen ? padding.top + kToolbarHeight + 8 : null,
+            bottom: keyboardOpen ? null : padding.bottom + 88,
+            child: Dismissible(
+              key: ValueKey('cashflow-floating-snackbar-$_generation'),
+              direction: DismissDirection.horizontal,
+              onDismissed: (_) => _dismiss(),
               child: Material(
-                color: colors.ink,
+                color: backgroundColor,
+                elevation: elevation,
+                shadowColor: Colors.black.withValues(
+                  alpha: isDark ? 0.45 : 0.16,
+                ),
+                shape: shape,
+                clipBehavior: Clip.antiAlias,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: CashFlowSpace.lg,
-                    vertical: CashFlowSpace.xs,
+                  padding: const EdgeInsets.fromLTRB(
+                    CashFlowSpace.lg,
+                    CashFlowSpace.xs,
+                    CashFlowSpace.sm,
+                    CashFlowSpace.xs,
                   ),
                   child: Semantics(
                     container: true,
@@ -64,19 +141,20 @@ class _CashFlowFeedbackHostState extends State<CashFlowFeedbackHost> {
                     child: Row(
                       children: [
                         Expanded(
-                          child: Text(
-                            message,
-                            style: CashFlowTypography.body.copyWith(
-                              color: colors.surface,
-                            ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Text(message, style: contentStyle),
                           ),
                         ),
                         const SizedBox(width: CashFlowSpace.sm),
                         TextButton(
                           style: TextButton.styleFrom(
-                            foregroundColor: colors.surface,
+                            foregroundColor: actionColor,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: CashFlowSpace.md,
+                            ),
                             minimumSize: const Size(
-                              64,
+                              CashFlowSize.touchTarget,
                               CashFlowSize.touchTarget,
                             ),
                           ),
@@ -90,19 +168,6 @@ class _CashFlowFeedbackHostState extends State<CashFlowFeedbackHost> {
               ),
             ),
           ),
-        Expanded(
-          key: const ValueKey('feedback-route-content'),
-          child: MediaQuery.removePadding(
-            context: context,
-            removeTop: message != null,
-            // A pushed route's modal barrier must only block route semantics.
-            child: Semantics(
-              container: true,
-              explicitChildNodes: true,
-              child: widget.child,
-            ),
-          ),
-        ),
       ],
     );
   }

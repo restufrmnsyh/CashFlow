@@ -158,11 +158,19 @@ abstract final class CashFlowTheme {
         ),
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: c.ink,
-        contentTextStyle: CashFlowTypography.body.copyWith(color: c.surface),
-        actionTextColor: c.surface,
+        backgroundColor: brightness == Brightness.dark
+            ? const Color(0xFF252A3F)
+            : c.surface,
+        contentTextStyle: CashFlowTypography.body.copyWith(color: c.ink),
+        actionTextColor: c.brand,
         behavior: SnackBarBehavior.floating,
-        elevation: 0,
+        elevation: brightness == Brightness.dark ? 4 : 3,
+        insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        dismissDirection: DismissDirection.horizontal,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: c.border),
+        ),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(color: c.brand),
       dividerTheme: DividerThemeData(color: c.border, thickness: 1, space: 1),
