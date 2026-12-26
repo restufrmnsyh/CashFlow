@@ -1442,14 +1442,14 @@ void main() {
         for (final dark in [false, true]) {
           await pumpSyncCenter(enableM6D: false, offline: false, dark: dark);
           expect(find.text('Perbarui data cloud'), findsOneWidget);
+          expect(find.text('Ringkasan sinkronisasi'), findsNothing);
+          expect(find.text('Detail teknis'), findsNothing);
           await tester.scrollUntilVisible(
             find.text(manualFootnote),
             300,
             scrollable: find.byType(Scrollable).first,
           );
           await tester.pumpAndSettle();
-          expect(find.text('Mode sinkronisasi'), findsOneWidget);
-          expect(find.text('Manual saja'), findsOneWidget);
           expect(find.text(manualFootnote), findsOneWidget);
           expect(find.text(autoFootnote), findsNothing);
           expect(tester.takeException(), isNull);
@@ -1459,14 +1459,14 @@ void main() {
         for (final dark in [false, true]) {
           await pumpSyncCenter(enableM6D: true, offline: false, dark: dark);
           expect(find.text('Perbarui data cloud'), findsOneWidget);
+          expect(find.text('Ringkasan sinkronisasi'), findsNothing);
+          expect(find.text('Detail teknis'), findsNothing);
           await tester.scrollUntilVisible(
             find.text(autoFootnote),
             300,
             scrollable: find.byType(Scrollable).first,
           );
           await tester.pumpAndSettle();
-          expect(find.text('Mode sinkronisasi'), findsOneWidget);
-          expect(find.text('Otomatis di latar depan'), findsOneWidget);
           expect(find.text(autoFootnote), findsOneWidget);
           expect(find.text(manualFootnote), findsNothing);
           expect(tester.takeException(), isNull);
@@ -1475,14 +1475,15 @@ void main() {
         // 3. M6D enabled offline returning owner (light mode, 360dp, 200% text)
         await pumpSyncCenter(enableM6D: true, offline: true, dark: false);
         expect(find.text('Perbarui data cloud'), findsNothing);
+        expect(find.text('Luring — tersimpan di perangkat'), findsOneWidget);
+        expect(find.text('Ringkasan sinkronisasi'), findsNothing);
+        expect(find.text('Detail teknis'), findsNothing);
         await tester.scrollUntilVisible(
           find.text(autoFootnote),
           300,
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
-        expect(find.text('Mode sinkronisasi'), findsOneWidget);
-        expect(find.text('Otomatis dijeda (luring)'), findsOneWidget);
         expect(find.text(autoFootnote), findsOneWidget);
         expect(tester.takeException(), isNull);
       },

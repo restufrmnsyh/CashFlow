@@ -759,31 +759,12 @@ void main() {
           );
           expect(buttonFinder, findsOneWidget);
           expect(tester.getSize(buttonFinder).height, greaterThanOrEqualTo(48));
-          expect(find.text('Ringkasan sinkronisasi'), findsOneWidget);
-          expect(find.text('Perlu perhatian'), findsOneWidget);
-          expect(find.text('Tidak ada'), findsOneWidget);
-          expect(find.text('Pemeriksaan terakhir'), findsOneWidget);
-          expect(find.textContaining('WIB'), findsWidgets);
-          expect(find.textContaining('Kursor 13'), findsNothing);
+          expect(find.textContaining('Terakhir diperiksa:'), findsOneWidget);
+          expect(find.textContaining('WIB'), findsOneWidget);
+          expect(find.textContaining('Kursor'), findsNothing);
+          expect(find.text('Ringkasan sinkronisasi'), findsNothing);
+          expect(find.text('Detail teknis'), findsNothing);
           expect(find.text('Tersinkron'), findsNothing);
-
-          // Raw diagnostics stay collapsed inside Detail teknis until expanded.
-          expect(find.text('Siap diunggah / menunggu'), findsNothing);
-          expect(find.text('Kursor perubahan cloud'), findsNothing);
-          final detailsTile = find.byKey(
-            const ValueKey('sync-technical-details-tile'),
-          );
-          await tester.scrollUntilVisible(
-            detailsTile,
-            200,
-            scrollable: find.byType(Scrollable).first,
-          );
-          await tester.pumpAndSettle();
-          await tester.tap(detailsTile);
-          await tester.pumpAndSettle();
-          expect(find.text('Siap diunggah / menunggu'), findsOneWidget);
-          expect(find.text('Terkonfirmasi server (unggah)'), findsOneWidget);
-          expect(find.text('Kursor perubahan cloud'), findsOneWidget);
           expect(tester.takeException(), isNull);
         }
       }

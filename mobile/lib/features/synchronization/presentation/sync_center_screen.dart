@@ -32,20 +32,12 @@ class SyncCenterScreen extends ConsumerWidget {
     final syncState = ref.watch(syncCenterControllerProvider);
     final auth = ref.watch(authControllerProvider);
     final summary = syncState.summary;
-    final pullCursor = syncState.pullProgress?.cursor;
-    final pullHighWater = syncState.pullProgress?.highWater;
 
     final statusVisual = _resolveStatusPresentation(context, syncState);
     final firstActionableConflict =
         syncState.m6cEnabled && syncState.openConflicts.isNotEmpty
         ? syncState.openConflicts.first
         : null;
-    final attentionCount =
-        summary.openConflictCount +
-        summary.rejectedCount +
-        syncState.resolutionPendingConflictCount;
-    final hasModeRow =
-        syncState.pullEnabled || syncState.policyDecision.isAuthorized;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Pusat sinkronisasi')),
@@ -167,116 +159,6 @@ class SyncCenterScreen extends ConsumerWidget {
                         ),
                       ),
                     ],
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 24),
-            const SectionHeading(title: 'Ringkasan sinkronisasi'),
-            const SizedBox(height: 12),
-            SurfaceGroup(
-              children: [
-                _MetricRow(
-                  label: 'Perubahan tertunda',
-                  value: '${summary.totalPendingCount}',
-                ),
-                _MetricRow(
-                  label: 'Perlu perhatian',
-                  value: attentionCount == 0 ? 'Tidak ada' : '$attentionCount',
-                  valueColor: attentionCount == 0
-                      ? null
-                      : (summary.openConflictCount > 0 ||
-                                summary.rejectedCount > 0
-                            ? c.negativeInk
-                            : c.warningInk),
-                  divider: syncState.pullEnabled || hasModeRow,
-                ),
-                if (syncState.pullEnabled)
-                  _MetricRow(
-                    label: 'Pemeriksaan terakhir',
-                    value: summary.lastPullAtMs == null
-                        ? 'Belum pernah'
-                        : _formatJakartaTimestamp(summary.lastPullAtMs!),
-                    divider: hasModeRow,
-                  ),
-                if (hasModeRow)
-                  _MetricRow(
-                    label: 'Mode sinkronisasi',
-                    value: syncState.autoSyncEnabled
-                        ? (syncState.isOnlineAuthenticated
-                              ? 'Otomatis di latar depan'
-                              : 'Otomatis dijeda (luring)')
-                        : 'Manual saja',
-                    divider: false,
-                  ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Material(
-              color: c.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(color: c.border),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Theme(
-                data: Theme.of(context)
-                    .copyWith(dividerColor: Colors.transparent),
-                child: ExpansionTile(
-                  key: const ValueKey('sync-technical-details-tile'),
-                  initiallyExpanded: false,
-                  tilePadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 2,
-                  ),
-                  childrenPadding: EdgeInsets.zero,
-                  iconColor: c.mutedInk,
-                  collapsedIconColor: c.mutedInk,
-                  title: Text(
-                    'Detail teknis',
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  children: [
-                    Divider(height: 1, thickness: 1, color: c.border),
-                    _MetricRow(
-                      label: 'Siap diunggah / menunggu',
-                      value: '${summary.readyCount + summary.waitingCount}',
-                    ),
-                    _MetricRow(
-                      label: 'Menunggu coba ulang',
-                      value: '${summary.retryCount}',
-                    ),
-                    _MetricRow(
-                      label: 'Konflik terbuka',
-                      value: '${summary.openConflictCount}',
-                    ),
-                    if (syncState.m6cEnabled ||
-                        syncState.resolutionPendingConflictCount > 0)
-                      _MetricRow(
-                        label: 'Menunggu konfirmasi server',
-                        value: '${syncState.resolutionPendingConflictCount}',
-                      ),
-                    _MetricRow(
-                      label: 'Ditolak validasi server',
-                      value: '${summary.rejectedCount}',
-                    ),
-                    _MetricRow(
-                      label: 'Terkonfirmasi server (unggah)',
-                      value: '${summary.acknowledgedCount}',
-                    ),
-                    _MetricRow(
-                      label: syncState.pullEnabled
-                          ? 'Kursor perubahan cloud'
-                          : 'Sinkronisasi cloud dua arah',
-                      value:
-                          syncState.pullEnabled &&
-                              summary.cloudBootstrapInitialized
-                          ? (syncState.pullProgress == null
-                                ? summary.lastPullCursor.toString()
-                                : '$pullCursor dari $pullHighWater')
-                          : 'Belum tersedia',
-                      divider: false,
-                    ),
                   ],
                 ),
               ),
@@ -636,52 +518,6 @@ String _formatJakartaTimestamp(int utcEpochMs) {
   String pad2(int value) => value.toString().padLeft(2, '0');
   return '${pad2(wib.day)}/${pad2(wib.month)}/${wib.year} '
       '${pad2(wib.hour)}:${pad2(wib.minute)} WIB';
-}
-
-class _MetricRow extends StatelessWidget {
-  const _MetricRow({
-    required this.label,
-    required this.value,
-    this.valueColor,
-    this.divider = true,
-  });
-
-  final String label;
-  final String value;
-  final Color? valueColor;
-  final bool divider;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = CashFlowColors.of(context);
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 14),
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      constraints: const BoxConstraints(minHeight: 48),
-      decoration: BoxDecoration(
-        border: divider ? Border(bottom: BorderSide(color: c.border)) : null,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            flex: 3,
-            child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
-          ),
-          const SizedBox(width: 12),
-          Flexible(
-            flex: 2,
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: Theme.of(context).textTheme.titleSmall
-                  ?.copyWith(color: valueColor ?? c.ink),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _ConflictItemRow extends StatelessWidget {
