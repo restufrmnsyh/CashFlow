@@ -40,6 +40,12 @@ class SyncCenterScreen extends ConsumerWidget {
         syncState.m6cEnabled && syncState.openConflicts.isNotEmpty
         ? syncState.openConflicts.first
         : null;
+    final attentionCount =
+        summary.openConflictCount +
+        summary.rejectedCount +
+        syncState.resolutionPendingConflictCount;
+    final hasModeRow =
+        syncState.pullEnabled || syncState.policyDecision.isAuthorized;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Pusat sinkronisasi')),
@@ -166,7 +172,7 @@ class SyncCenterScreen extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 24),
-            const SectionHeading(title: 'Ringkasan antrean lokal'),
+            const SectionHeading(title: 'Ringkasan sinkronisasi'),
             const SizedBox(height: 12),
             SurfaceGroup(
               children: [
@@ -175,55 +181,25 @@ class SyncCenterScreen extends ConsumerWidget {
                   value: '${summary.totalPendingCount}',
                 ),
                 _MetricRow(
-                  label: 'Siap diunggah / menunggu',
-                  value: '${summary.readyCount + summary.waitingCount}',
-                ),
-                _MetricRow(
-                  label: 'Menunggu coba ulang',
-                  value: '${summary.retryCount}',
-                ),
-                _MetricRow(
-                  label: 'Konflik terbuka',
-                  value: '${summary.openConflictCount}',
-                ),
-                if (syncState.m6cEnabled ||
-                    syncState.resolutionPendingConflictCount > 0)
-                  _MetricRow(
-                    label: 'Menunggu konfirmasi server',
-                    value: '${syncState.resolutionPendingConflictCount}',
-                  ),
-                _MetricRow(
-                  label: 'Ditolak validasi server',
-                  value: '${summary.rejectedCount}',
-                ),
-                _MetricRow(
-                  label: 'Terkonfirmasi server (unggah)',
-                  value: '${summary.acknowledgedCount}',
-                ),
-                _MetricRow(
-                  label: syncState.pullEnabled
-                      ? 'Kursor perubahan cloud'
-                      : 'Sinkronisasi cloud dua arah',
-                  value:
-                      syncState.pullEnabled && summary.cloudBootstrapInitialized
-                      ? (syncState.pullProgress == null
-                            ? summary.lastPullCursor.toString()
-                            : '$pullCursor dari $pullHighWater')
-                      : 'Belum tersedia',
-                  divider:
-                      syncState.pullEnabled ||
-                      syncState.policyDecision.isAuthorized,
+                  label: 'Perlu perhatian',
+                  value: attentionCount == 0 ? 'Tidak ada' : '$attentionCount',
+                  valueColor: attentionCount == 0
+                      ? null
+                      : (summary.openConflictCount > 0 ||
+                                summary.rejectedCount > 0
+                            ? c.negativeInk
+                            : c.warningInk),
+                  divider: syncState.pullEnabled || hasModeRow,
                 ),
                 if (syncState.pullEnabled)
                   _MetricRow(
-                    label: 'Pemeriksaan cloud terakhir',
+                    label: 'Pemeriksaan terakhir',
                     value: summary.lastPullAtMs == null
                         ? 'Belum pernah'
                         : _formatJakartaTimestamp(summary.lastPullAtMs!),
-                    divider: true,
+                    divider: hasModeRow,
                   ),
-                if (syncState.pullEnabled ||
-                    syncState.policyDecision.isAuthorized)
+                if (hasModeRow)
                   _MetricRow(
                     label: 'Mode sinkronisasi',
                     value: syncState.autoSyncEnabled
@@ -234,6 +210,76 @@ class SyncCenterScreen extends ConsumerWidget {
                     divider: false,
                   ),
               ],
+            ),
+            const SizedBox(height: 16),
+            Material(
+              color: c.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(color: c.border),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Theme(
+                data: Theme.of(context)
+                    .copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  key: const ValueKey('sync-technical-details-tile'),
+                  initiallyExpanded: false,
+                  tilePadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 2,
+                  ),
+                  childrenPadding: EdgeInsets.zero,
+                  iconColor: c.mutedInk,
+                  collapsedIconColor: c.mutedInk,
+                  title: Text(
+                    'Detail teknis',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  children: [
+                    Divider(height: 1, thickness: 1, color: c.border),
+                    _MetricRow(
+                      label: 'Siap diunggah / menunggu',
+                      value: '${summary.readyCount + summary.waitingCount}',
+                    ),
+                    _MetricRow(
+                      label: 'Menunggu coba ulang',
+                      value: '${summary.retryCount}',
+                    ),
+                    _MetricRow(
+                      label: 'Konflik terbuka',
+                      value: '${summary.openConflictCount}',
+                    ),
+                    if (syncState.m6cEnabled ||
+                        syncState.resolutionPendingConflictCount > 0)
+                      _MetricRow(
+                        label: 'Menunggu konfirmasi server',
+                        value: '${syncState.resolutionPendingConflictCount}',
+                      ),
+                    _MetricRow(
+                      label: 'Ditolak validasi server',
+                      value: '${summary.rejectedCount}',
+                    ),
+                    _MetricRow(
+                      label: 'Terkonfirmasi server (unggah)',
+                      value: '${summary.acknowledgedCount}',
+                    ),
+                    _MetricRow(
+                      label: syncState.pullEnabled
+                          ? 'Kursor perubahan cloud'
+                          : 'Sinkronisasi cloud dua arah',
+                      value:
+                          syncState.pullEnabled &&
+                              summary.cloudBootstrapInitialized
+                          ? (syncState.pullProgress == null
+                                ? summary.lastPullCursor.toString()
+                                : '$pullCursor dari $pullHighWater')
+                          : 'Belum tersedia',
+                      divider: false,
+                    ),
+                  ],
+                ),
+              ),
             ),
             if (syncState.openConflicts.isNotEmpty) ...[
               const SizedBox(height: 24),
@@ -397,15 +443,10 @@ class SyncCenterScreen extends ConsumerWidget {
   ) {
     final c = CashFlowColors.of(context);
     final pending = syncState.summary.totalPendingCount;
-    final cursor = syncState.summary.lastPullCursor;
     if (syncState.isPulling) {
-      final progress = syncState.pullProgress;
-      final pageStatus = progress == null
-          ? 'Memeriksa riwayat terbaru.'
-          : 'Kursor penyimpanan: ${progress.cursor} dari ${progress.highWater}';
       return _SyncStatusPresentation(
         title: 'Mengambil perubahan cloud',
-        subtitle: pageStatus,
+        subtitle: 'Memeriksa dan menyelaraskan catatan terbaru…',
         guidance: 'Perubahan yang telah disimpan tetap tersedia jika koneksi terputus.',
         badgeBg: c.brandTint,
         badgeInk: c.brand,
@@ -414,8 +455,8 @@ class SyncCenterScreen extends ConsumerWidget {
     if (syncState.isFullySynced && syncState.uiStatus == SyncUiStatus.synced) {
       final lastPullAt = syncState.summary.lastPullAtMs;
       final subtitle = lastPullAt == null
-          ? 'Kursor tersimpan: $cursor'
-          : 'Kursor $cursor • ${_formatJakartaTimestamp(lastPullAt)}';
+          ? 'Seluruh catatan telah selaras'
+          : 'Terakhir diperiksa: ${_formatJakartaTimestamp(lastPullAt)}';
       return _SyncStatusPresentation(
         title: 'Tersinkron',
         subtitle: subtitle,
@@ -431,8 +472,8 @@ class SyncCenterScreen extends ConsumerWidget {
       final error = syncState.lastReport?.lastErrorMessage;
       final lastPullAt = syncState.summary.lastPullAtMs;
       final subtitle = lastPullAt == null
-          ? 'Kursor tersimpan: $cursor'
-          : 'Kursor $cursor • ${_formatJakartaTimestamp(lastPullAt)}';
+          ? 'Belum pernah diperiksa'
+          : 'Terakhir diperiksa: ${_formatJakartaTimestamp(lastPullAt)}';
       return _SyncStatusPresentation(
         title: error == null
             ? 'Data cloud tersedia'
@@ -448,7 +489,7 @@ class SyncCenterScreen extends ConsumerWidget {
         // Fallback safety: never render Tersinkron unless isFullySynced held.
         return _SyncStatusPresentation(
           title: 'Data cloud tersedia',
-          subtitle: 'Kursor tersimpan: $cursor',
+          subtitle: 'Perubahan cloud diperiksa secara manual',
           guidance: 'Perubahan cloud diperiksa secara manual.',
           badgeBg: c.brandTint,
           badgeInk: c.brand,
@@ -601,11 +642,13 @@ class _MetricRow extends StatelessWidget {
   const _MetricRow({
     required this.label,
     required this.value,
+    this.valueColor,
     this.divider = true,
   });
 
   final String label;
   final String value;
+  final Color? valueColor;
   final bool divider;
 
   @override
@@ -632,7 +675,7 @@ class _MetricRow extends StatelessWidget {
               value,
               textAlign: TextAlign.end,
               style: Theme.of(context).textTheme.titleSmall
-                  ?.copyWith(color: c.ink),
+                  ?.copyWith(color: valueColor ?? c.ink),
             ),
           ),
         ],

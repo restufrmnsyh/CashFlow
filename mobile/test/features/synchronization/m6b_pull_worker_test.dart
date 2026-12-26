@@ -736,6 +736,8 @@ void main() {
       for (final width in [360.0, 390.0]) {
         await tester.binding.setSurfaceSize(Size(width, 780));
         for (final dark in [false, true]) {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump();
           await tester.pumpWidget(
             UncontrolledProviderScope(
               container: container,
@@ -757,9 +759,31 @@ void main() {
           );
           expect(buttonFinder, findsOneWidget);
           expect(tester.getSize(buttonFinder).height, greaterThanOrEqualTo(48));
-          expect(find.text('Pemeriksaan cloud terakhir'), findsOneWidget);
+          expect(find.text('Ringkasan sinkronisasi'), findsOneWidget);
+          expect(find.text('Perlu perhatian'), findsOneWidget);
+          expect(find.text('Tidak ada'), findsOneWidget);
+          expect(find.text('Pemeriksaan terakhir'), findsOneWidget);
           expect(find.textContaining('WIB'), findsWidgets);
+          expect(find.textContaining('Kursor 13'), findsNothing);
           expect(find.text('Tersinkron'), findsNothing);
+
+          // Raw diagnostics stay collapsed inside Detail teknis until expanded.
+          expect(find.text('Siap diunggah / menunggu'), findsNothing);
+          expect(find.text('Kursor perubahan cloud'), findsNothing);
+          final detailsTile = find.byKey(
+            const ValueKey('sync-technical-details-tile'),
+          );
+          await tester.scrollUntilVisible(
+            detailsTile,
+            200,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(detailsTile);
+          await tester.pumpAndSettle();
+          expect(find.text('Siap diunggah / menunggu'), findsOneWidget);
+          expect(find.text('Terkonfirmasi server (unggah)'), findsOneWidget);
+          expect(find.text('Kursor perubahan cloud'), findsOneWidget);
           expect(tester.takeException(), isNull);
         }
       }
@@ -770,6 +794,11 @@ void main() {
         await auth.refreshSession();
       });
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Luring — tersimpan di perangkat'),
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Luring — tersimpan di perangkat'), findsOneWidget);
       expect(find.text('Perbarui data cloud'), findsNothing);
       expect(

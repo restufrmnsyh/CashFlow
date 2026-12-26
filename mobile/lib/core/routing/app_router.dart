@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/bootstrap.dart';
 import '../../app/foundation_screens.dart';
 import '../../app/navigation_shell.dart';
-import '../../app/preview/development_destination.dart';
 import '../../features/auth/presentation/forgot_password_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/register_screen.dart';
@@ -28,6 +27,7 @@ import '../../features/onboarding/presentation/onboarding_wallet_screen.dart';
 import '../../features/onboarding/presentation/onboarding_welcome_screen.dart';
 import '../../features/safe_to_spend/presentation/safe_to_spend_detail_screen.dart';
 import '../../features/safe_to_spend/presentation/safe_to_spend_form_screen.dart';
+import '../../features/settings/presentation/about_screen.dart';
 import '../../features/settings/presentation/account_screen.dart';
 import '../../features/settings/presentation/account_security_screen.dart';
 import '../../features/settings/presentation/change_password_screen.dart';
@@ -400,14 +400,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 routes: [
                   GoRoute(
                     path: 'about',
-                    pageBuilder: (context, state) => cashFlowPage(
-                      context,
-                      state,
-                      const DevelopmentDestination(
-                        title: 'Tentang CashFlow',
-                        previewControls: true,
-                      ),
-                    ),
+                    pageBuilder: (context, state) =>
+                        cashFlowPage(context, state, const AboutScreen()),
                   ),
                 ],
               ),

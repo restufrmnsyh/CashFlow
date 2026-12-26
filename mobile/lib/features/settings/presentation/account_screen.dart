@@ -14,6 +14,7 @@ import '../../synchronization/application/sync_push_worker.dart';
 import '../../wallets/application/wallet_controllers.dart';
 import '../application/appearance.dart';
 import '../application/profile_controllers.dart';
+import 'about_screen.dart';
 import 'appearance_selector.dart';
 import 'settings_widgets.dart';
 
@@ -123,7 +124,7 @@ class AccountScreen extends ConsumerWidget {
             SettingsListItem(
               label: 'Tentang aplikasi',
               icon: CashFlowGlyph.info,
-              detail: '1.0',
+              detail: CashFlowAppInfo.version,
               divider: false,
               onPressed: () => context.push('/account/about'),
             ),
