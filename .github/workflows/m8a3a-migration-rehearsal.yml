@@ -1,0 +1,418 @@
+name: M8A.3a Local Migration Rehearsal
+
+on:
+  push:
+    branches: [ci/m8a3a-migration-rehearsal]
+
+permissions:
+  contents: read
+
+jobs:
+  rehearse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    defaults:
+      run:
+        shell: bash
+    env:
+      BASELINE: 5255fd1185f2a4feed43b3f7cee111804cf9da15
+      CLI_VERSION: '3.8.0'
+      CLI_SHA256: 2400039a779e802bd6b347e153162b6bc22e9961d160e3fabe14d032a9dffc96
+      DB_CONTAINER: supabase_db_cashflow
+      PROJECT_LABEL: com.supabase.cli.project=cashflow
+      PROJECT_NAME_FILTER: supabase_.*_cashflow$
+      DO_NOT_TRACK: '1'
+
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify baseline and runner
+        id: baseline
+        run: |
+          test "$GITHUB_REF" = refs/heads/ci/m8a3a-migration-rehearsal
+          test "$RUNNER_OS" = Linux
+          test "$RUNNER_ARCH" = X64
+          test "$(uname -m)" = x86_64
+          git merge-base --is-ancestor "$BASELINE" HEAD
+          test "$(git diff --name-only "$BASELINE" HEAD)" = .github/workflows/m8a3a-migration-rehearsal.yml
+          test -z "$(git status --porcelain)"
+          test ! -e supabase/.temp/project-ref
+          test ! -e supabase/.temp/linked-project.json
+
+          shopt -s nullglob
+          tracked=()
+          for file in supabase/migrations/*; do
+            test -f "$file" && test ! -L "$file"
+            tracked+=("$file")
+          done
+          test "${#tracked[@]}" = 5
+          expected=(20261208000001 20261208000002 20261216000001 20261218000001 20261221000001)
+          node_version="$(node --version)"
+          {
+            printf '## Baseline and runner\n\n'
+            printf -- '- Baseline: %s\n- Checkout: %s\n' "$BASELINE" "$(git rev-parse HEAD)"
+            printf -- '- Runner: %s %s, image %s\n' "$RUNNER_OS" "$RUNNER_ARCH" "$ImageVersion"
+            printf -- '- Git: %s\n- Node.js: %s\n' "$(git --version)" "$node_version"
+            printf '\n| Migration | Git blob | SHA-256 |\n| --- | --- | --- |\n'
+            for i in "${!tracked[@]}"; do
+              file="${tracked[$i]}"
+              name="${file##*/}"
+              [[ "$name" =~ ^${expected[$i]}_[a-z0-9_]+\.sql$ ]]
+              blob="$(git rev-parse "$BASELINE:$file")"
+              test "$(git hash-object --no-filters "$file")" = "$blob"
+              digest="$(sha256sum "$file")"
+              printf '| %s | %s | %s |\n' "$name" "$blob" "${digest%% *}"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          # A remote Docker daemon, inherited target, or reused project is a hard failure.
+          test -z "${DOCKER_HOST:-}${DOCKER_CONTEXT:-}"
+          test "$(docker context inspect --format '{{.Endpoints.docker.Host}}' "$(docker context show)")" = unix:///var/run/docker.sock
+          docker_version="$(docker version --format '{{.Server.Version}}')"
+          test -n "$docker_version"
+          printf '\nDocker daemon: %s\n' "$docker_version" >> "$GITHUB_STEP_SUMMARY"
+          for variable in SUPABASE_ACCESS_TOKEN SUPABASE_PROJECT_ID SUPABASE_DB_URL SUPABASE_DB_PASSWORD SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY SUPABASE_STACK SUPABASE_SERVICES_HOSTNAME DATABASE_URL; do
+            if [[ -v $variable ]]; then
+              echo "::error::Unexpected inherited configuration variable $variable"
+              exit 1
+            fi
+          done
+          inventory() {
+            docker "$@" --quiet --filter "label=$PROJECT_LABEL" &&
+            docker "$@" --quiet --filter "name=$PROJECT_NAME_FILTER"
+          }
+          if ! containers="$(inventory ps -a 2>/dev/null)" ||
+             ! volumes="$(inventory volume ls 2>/dev/null)" ||
+             ! networks="$(inventory network ls 2>/dev/null)"; then
+            echo '::error::Docker preflight inventory failed.'
+            exit 1
+          fi
+          if [[ -n "$containers$volumes$networks" ]]; then
+            echo '::error::Pre-existing cashflow Docker resources detected.'
+            exit 1
+          fi
+          printf '\nDocker preflight: no cashflow containers, volumes, or networks.\n' >> "$GITHUB_STEP_SUMMARY"
+          command -v jq >/dev/null
+          private_dir="$(mktemp -d "$RUNNER_TEMP/cashflow-rehearsal.XXXXXX")"
+          printf 'REHEARSAL_DIR=%s\n' "$private_dir" >> "$GITHUB_ENV"
+
+      - name: Install pinned Supabase CLI and inspect command support
+        id: cli
+        timeout-minutes: 5
+        run: |
+          cd "$REHEARSAL_DIR"
+          curl --fail --silent --show-error --location --retry 3 --max-time 120 \
+            "https://github.com/supabase/cli/releases/download/v$CLI_VERSION/supabase_${CLI_VERSION}_linux_amd64.tar.gz" \
+            --output supabase.tar.gz
+          printf '%s  supabase.tar.gz\n' "$CLI_SHA256" | sha256sum --check --status
+          tar -xzf supabase.tar.gz supabase
+          test "$(./supabase --version)" = "$CLI_VERSION"
+          for command in start status stop 'test db'; do
+            read -ra args <<< "$command"
+            ./supabase "${args[@]}" --help
+          done
+          printf '%s\n' "$REHEARSAL_DIR" >> "$GITHUB_PATH"
+          printf '\nSupabase CLI: %s (archive SHA-256 verified)\n' "$CLI_VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Start the disposable local stack
+        id: stack
+        timeout-minutes: 13
+        run: |
+          umask 077
+          # Mark ownership before start so that a partial startup is also cleaned up.
+          touch "$REHEARSAL_DIR/start-attempted"
+          rc=0
+          timeout --kill-after=10s 660s supabase start --workdir "$GITHUB_WORKSPACE" --agent=no \
+            > "$REHEARSAL_DIR/start.log" 2>&1 || rc=$?
+          if (( rc != 0 )); then
+            category='startup command failed'
+            if (( rc == 124 || rc == 137 )); then category='startup timeout or forced termination'; fi
+            printf '\nLocal startup failure: %s (exit %s).\n' "$category" "$rc" >> "$GITHUB_STEP_SUMMARY"
+            printf '::error::Local startup: %s (exit %s).\n' "$category" "$rc"
+            exit 1
+          fi
+          test ! -e supabase/.temp/project-ref
+          test ! -e supabase/.temp/linked-project.json
+
+      - name: Confirm loopback targets and audit the local catalog
+        id: catalog
+        timeout-minutes: 3
+        run: |
+          umask 077
+          status="$REHEARSAL_DIR/status.json"
+          rc=0
+          timeout --kill-after=5s 30s supabase status --workdir "$GITHUB_WORKSPACE" --agent=no -o json \
+            > "$status" 2> "$REHEARSAL_DIR/status.log" || rc=$?
+          if (( rc != 0 )); then
+            category='status command failed'
+            if (( rc == 124 || rc == 137 )); then category='status timeout or forced termination'; fi
+            printf '\nLocal status failure: %s (exit %s).\n' "$category" "$rc" >> "$GITHUB_STEP_SUMMARY"
+            printf '::error::Local status: %s (exit %s).\n' "$category" "$rc"
+            exit 1
+          fi
+          # Parse privately so malformed credentials or URLs cannot appear in errors.
+          if ! node --input-type=module - "$status" > /dev/null 2>&1 <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const status = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          const api = new URL(status.API_URL);
+          const db = new URL(status.DB_URL);
+          const loopback = ['localhost', '127.0.0.1'];
+          assert(!status.linked_project && !status.LINKED_PROJECT_REF);
+          assert(loopback.includes(api.hostname) && loopback.includes(db.hostname));
+          assert.equal(api.protocol, 'http:');
+          assert.equal(api.port, '54321');
+          assert.equal(api.pathname, '/');
+          assert(!api.username && !api.password && !api.search && !api.hash);
+          assert(['postgres:', 'postgresql:'].includes(db.protocol));
+          assert.equal(db.port, '54322');
+          assert.equal(db.pathname, '/postgres');
+          assert.equal(db.username, 'postgres');
+          assert(!db.search && !db.hash);
+          assert.match(status.PUBLISHABLE_KEY, /^sb_publishable_[A-Za-z0-9_-]+$/);
+          assert.match(status.SECRET_KEY, /^sb_secret_[A-Za-z0-9_-]+$/);
+          JS
+          then
+            echo '::error::Local endpoint or credential format verification failed.'
+            exit 1
+          fi
+
+          sql() {
+            docker exec -i "$DB_CONTAINER" psql -X -qAt -U postgres -d postgres \
+              -v ON_ERROR_STOP=1 "$@" 2>> "$REHEARSAL_DIR/catalog.log"
+          }
+          history="$(sql -c 'SELECT version FROM supabase_migrations.schema_migrations ORDER BY version;')"
+          expected="$(printf '%s\n' 20261208000001 20261208000002 20261216000001 20261218000001 20261221000001)"
+          if [[ "$history" != "$expected" ]]; then
+            echo '::error::Local migration history differs from the five expected versions.'
+            exit 1
+          fi
+          version="$(sql -c 'SHOW server_version_num;')"
+          [[ "$version" =~ ^17[0-9]{4}$ ]]
+          posture="$(sql <<'SQL'
+          WITH cashflow_tables AS (
+            SELECT c.oid, c.relrowsecurity, c.relforcerowsecurity
+            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public' AND c.relkind = 'r'
+              AND c.relname IN ('profiles', 'wallets', 'categories', 'transactions',
+                'transfers', 'budgets', 'safe_to_spend_configs', 'safe_to_spend_wallets',
+                'sync_counters', 'sync_changes', 'sync_operation_receipts')
+          ), rpc AS (
+            SELECT p.oid, p.prosecdef, p.proname, r.rolname
+            FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner
+            WHERE p.oid IN ('public.push_sync_operation(jsonb)'::regprocedure,
+                            'public.pull_sync_changes(jsonb)'::regprocedure)
+          )
+          SELECT
+            (SELECT count(*) FROM cashflow_tables WHERE relrowsecurity AND relforcerowsecurity
+              AND has_table_privilege('authenticated', oid, 'SELECT')
+              AND NOT has_table_privilege('authenticated', oid, 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+              AND NOT has_table_privilege('anon', oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')),
+            (SELECT count(*) FROM rpc WHERE prosecdef
+              AND (proname, rolname) IN (('push_sync_operation', 'cashflow_sync_writer'),
+                                        ('pull_sync_changes', 'cashflow_sync_reader'))
+              AND has_function_privilege('authenticated', oid, 'EXECUTE')
+              AND NOT has_function_privilege('anon', oid, 'EXECUTE')),
+            (SELECT count(*) FROM pg_roles WHERE rolname IN ('cashflow_sync_writer', 'cashflow_sync_reader')
+              AND NOT (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreaterole)),
+            NOT (has_schema_privilege('authenticated', 'cashflow_sync', 'USAGE')
+                 OR has_schema_privilege('anon', 'cashflow_sync', 'USAGE')),
+            (SELECT count(*) FROM cashflow_sync.sync_authorized_owners);
+          SQL
+          )"
+          if [[ "$posture" != '11|2|2|t|0' ]]; then
+            echo '::error::Local catalog security assertions failed.'
+            exit 1
+          fi
+          {
+            printf '\n## Local database\n\n'
+            printf -- '- Loopback API and PostgreSQL endpoints verified.\n'
+            printf -- '- PostgreSQL server_version_num: %s\n' "$version"
+            printf -- '- Migration history: %s\n' "$(paste -sd, <<< "$history")"
+            printf -- '- Catalog PASS: 11 forced-RLS tables with intended client grants; 2 definer RPCs and 2 restricted roles; private schema; empty allowlist before tests.\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run pgTAP, HTTP security and concurrency suites
+        id: tests
+        timeout-minutes: 22
+        run: |
+          umask 077
+          status="$REHEARSAL_DIR/status.json"
+          SUPABASE_PUBLISHABLE_KEY="$(jq -er '.PUBLISHABLE_KEY' "$status" 2>/dev/null)"
+          SUPABASE_SECRET_KEY="$(jq -er '.SECRET_KEY' "$status" 2>/dev/null)"
+          printf '::add-mask::%s\n' "$SUPABASE_PUBLISHABLE_KEY" "$SUPABASE_SECRET_KEY"
+          export SUPABASE_URL=http://127.0.0.1:54321
+          export SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY
+          export CASHFLOW_DB_CONTAINER="$DB_CONTAINER"
+
+          # Only publish fixed labels, exit codes and counters parsed from test output.
+          printf '\n## Rehearsal results\n\n| Suite | Result | Exit | Timed out | Observed output |\n| --- | --- | --- | --- | --- |\n' >> "$GITHUB_STEP_SUMMARY"
+          failed=0
+          run_suite() {
+            local name="$1" kind="$2" expected="$3" seconds="$4"
+            shift 4
+            local log rc=0 timed_out=no summary observed='' category='' result check_count upgrades
+            log="$(mktemp "$REHEARSAL_DIR/suite.XXXXXX")"
+            timeout --verbose --kill-after=10s "${seconds}s" "$@" > "$log" 2>&1 || rc=$?
+            if grep -q '^timeout: sending signal ' "$log" || (( rc == 124 )); then
+              timed_out=yes
+              category='timeout'
+            elif (( rc != 0 )); then
+              category='command failed'
+            fi
+
+            if [[ "$kind" == tap ]]; then
+              summary="$(grep -Eo '^Files=[0-9]+, Tests=[0-9]+' "$log" || true)"
+              if [[ "$summary" =~ ^Files=[0-9]+,\ Tests=[0-9]+$ ]]; then
+                observed="$summary"
+              fi
+              if grep -Eqi '#[[:space:]]*(SKIP|TODO)([[:space:]]|$)|[[:space:]]skipped:' "$log"; then
+                category="${category:+$category; }skip or TODO reported"
+              fi
+            else
+              summary="$(grep -E '^(ALL [0-9]+ REST API SECURITY CHECKS PASSED\.|M6[ABC]_(HTTP_SECURITY|CONCURRENCY)_OK: [0-9]+/[0-9]+ checks passed\.)$' "$log" || true)"
+              check_count="$(grep -Ec '^(ok [1-9][0-9]* - |PASS \[[1-9][0-9]*\]: )' "$log" || true)"
+              if [[ "$summary" == *$'\n'* ]]; then summary=''; fi
+              observed="${summary:-No unique completion line}; $check_count successful check lines"
+              if [[ "$check_count" != "${expected_count[$kind]}" ]]; then
+                category="${category:+$category; }check line count mismatch"
+              fi
+
+              if [[ "$kind" == concurrency ]]; then
+                upgrades=()
+                for stage in M6B M6C; do
+                  if [[ "$(grep -c "^${stage}_UPGRADE_OK:" "$log" || true)" == 1 ]]; then
+                    upgrades+=("$stage marker present")
+                  else
+                    upgrades+=("$stage marker missing or repeated")
+                    category="${category:+$category; }$stage upgrade marker invalid"
+                  fi
+                done
+                observed="$observed; ${upgrades[0]}; ${upgrades[1]}"
+              fi
+            fi
+
+            if [[ -z "$summary" ]]; then
+              category="${category:+$category; }missing completion summary"
+            elif [[ "$summary" != "$expected" ]]; then
+              category="${category:+$category; }result count or completion summary mismatch"
+            fi
+            if [[ -z "$category" ]]; then
+              result=PASS
+            else
+              result="FAIL ($category)"
+              failed=1
+              printf '::error::%s: %s (exit %s, timed out %s).\n' "$name" "$category" "$rc" "$timed_out"
+            fi
+            printf '| %s | %s | %s | %s | %s |\n' "$name" "$result" "$rc" "$timed_out" "${observed:-No unique count reported}" >> "$GITHUB_STEP_SUMMARY"
+          }
+
+          tap_files=(
+            supabase/tests/01_schema_structure_test.sql
+            supabase/tests/02_schema_integrity_test.sql
+            supabase/tests/03_rls_security_test.sql
+            supabase/tests/04_m6a_rpc_security_test.sql
+            supabase/tests/05_m6b_pull_rpc_test.sql
+            supabase/tests/06_m6c_conflict_resolution_test.sql
+          )
+          tap_counts=(82 47 88 94 33 51)
+          tap_command=(supabase test db --workdir "$GITHUB_WORKSPACE" --agent=no --jobs 1)
+          # Isolated CLI invocations provide real per-file counts. The second pass
+          # verifies the combined result independently using the same six files.
+          for i in "${!tap_files[@]}"; do
+            run_suite "pgTAP ${tap_files[$i]##*/}" tap "Files=1, Tests=${tap_counts[$i]}" 80 \
+              "${tap_command[@]}" "${tap_files[$i]}"
+          done
+          run_suite 'pgTAP aggregate' tap 'Files=6, Tests=395' 120 "${tap_command[@]}" "${tap_files[@]}"
+
+          declare -A expected_count=([rest]=46 [m6a]=17 [m6b]=7 [m6c]=7 [concurrency]=9)
+          run_suite 'M5A REST' rest 'ALL 46 REST API SECURITY CHECKS PASSED.' 90 \
+            node supabase/tests/rest_api_security_test.mjs
+          run_suite 'M6A HTTP' m6a 'M6A_HTTP_SECURITY_OK: 17/17 checks passed.' 90 \
+            node supabase/tests/m6a_rpc_http_security_test.mjs
+          run_suite 'M6B HTTP' m6b 'M6B_HTTP_SECURITY_OK: 7/7 checks passed.' 90 \
+            node supabase/tests/m6b_rpc_http_security_test.mjs
+          run_suite 'M6C HTTP' m6c 'M6C_HTTP_SECURITY_OK: 7/7 checks passed.' 90 \
+            node supabase/tests/m6c_rpc_http_security_test.mjs
+          run_suite 'M6A concurrency and M6B/M6C upgrades' concurrency 'M6A_CONCURRENCY_OK: 9/9 checks passed.' 150 \
+            env CASHFLOW_TEST_M6B=1 CASHFLOW_TEST_M6C=1 node supabase/tests/m6a_concurrency_test.mjs
+          exit "$failed"
+
+      - name: Stop only this rehearsal stack and remove private files
+        id: cleanup
+        if: always()
+        timeout-minutes: 4
+        run: |
+          if [[ -z "${REHEARSAL_DIR:-}" ]]; then
+            printf '\nCleanup: skipped (no rehearsal directory created).\n' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # Refuse deletion unless this is the job's exact mktemp directory.
+          name="${REHEARSAL_DIR##*/}"
+          if ! root="$(realpath -e -- "$RUNNER_TEMP" 2>/dev/null)" ||
+             ! dir="$(realpath -e -- "$REHEARSAL_DIR" 2>/dev/null)" ||
+             [[ ! -d "$dir" || ! -O "$dir" || -L "$REHEARSAL_DIR" ||
+                "${dir%/*}" != "$root" || "$dir" != "$root/$name" ||
+                ! "$name" =~ ^cashflow-rehearsal\.[A-Za-z0-9]{6}$ ]]; then
+            printf '\nCleanup: FAIL (unsafe rehearsal directory path).\n' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          cleanup_failed=0
+          if [[ -f "$dir/start-attempted" ]]; then
+            stop_rc=0
+            timeout --kill-after=10s 120s "$dir/supabase" stop --workdir "$GITHUB_WORKSPACE" \
+              --agent=no --project-id cashflow --no-backup > "$dir/stop.log" 2>&1 || stop_rc=$?
+            if (( stop_rc != 0 )); then
+              category='stop command failed'
+              if (( stop_rc == 124 || stop_rc == 137 )); then category='stop timeout or forced termination'; fi
+              printf '\nCleanup: FAIL (%s, exit %s).\n' "$category" "$stop_rc" >> "$GITHUB_STEP_SUMMARY"
+              cleanup_failed=1
+            fi
+
+            inventory() {
+              docker "$@" --quiet --filter "label=$PROJECT_LABEL" &&
+              docker "$@" --quiet --filter "name=$PROJECT_NAME_FILTER"
+            }
+            if ! containers="$(inventory ps -a 2>> "$dir/stop.log")" ||
+               ! volumes="$(inventory volume ls 2>> "$dir/stop.log")" ||
+               ! networks="$(inventory network ls 2>> "$dir/stop.log")"; then
+              printf '\nCleanup: FAIL (Docker resource verification unavailable).\n' >> "$GITHUB_STEP_SUMMARY"
+              cleanup_failed=1
+            elif [[ -n "$containers$volumes$networks" ]]; then
+              printf '\nCleanup: FAIL (remaining cashflow resources: containers=%s, volumes=%s, networks=%s).\n' \
+                "$([[ -n "$containers" ]] && echo yes || echo no)" \
+                "$([[ -n "$volumes" ]] && echo yes || echo no)" \
+                "$([[ -n "$networks" ]] && echo yes || echo no)" >> "$GITHUB_STEP_SUMMARY"
+              cleanup_failed=1
+            else
+              printf '\nCleanup verified: no cashflow containers, volumes, or networks remain.\n' >> "$GITHUB_STEP_SUMMARY"
+            fi
+          else
+            printf '\nDocker cleanup skipped (no local start attempted).\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          if rm -rf -- "$dir" && [[ ! -e "$dir" && ! -L "$dir" ]]; then
+            printf '\nPrivate rehearsal directory removed.\n' >> "$GITHUB_STEP_SUMMARY"
+          else
+            printf '\nCleanup: FAIL (private files could not be removed).\n' >> "$GITHUB_STEP_SUMMARY"
+            cleanup_failed=1
+          fi
+          exit "$cleanup_failed"
+
+      - name: Summarize step outcomes
+        if: always()
+        env:
+          BASELINE_RESULT: ${{ steps.baseline.outcome }}
+          CLI_RESULT: ${{ steps.cli.outcome }}
+          STACK_RESULT: ${{ steps.stack.outcome }}
+          CATALOG_RESULT: ${{ steps.catalog.outcome }}
+          TESTS_RESULT: ${{ steps.tests.outcome }}
+          CLEANUP_RESULT: ${{ steps.cleanup.outcome }}
+        run: |
+          printf '\n## Step outcomes\n\n- Baseline: %s\n- CLI: %s\n- Local startup: %s\n- Local catalog: %s\n- Test suites: %s\n- Cleanup step: %s\n' \
+            "$BASELINE_RESULT" "$CLI_RESULT" "$STACK_RESULT" "$CATALOG_RESULT" "$TESTS_RESULT" "$CLEANUP_RESULT" >> "$GITHUB_STEP_SUMMARY"
