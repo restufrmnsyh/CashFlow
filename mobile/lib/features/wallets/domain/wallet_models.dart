@@ -111,3 +111,16 @@ final class ArchiveWalletCommand {
   final String walletId;
   final int expectedLocalRevision;
 }
+
+@immutable
+final class UnarchiveWalletCommand {
+  const UnarchiveWalletCommand({
+    required this.operationId,
+    required this.walletId,
+    required this.expectedLocalRevision,
+  });
+
+  final String operationId;
+  final String walletId;
+  final int expectedLocalRevision;
+}

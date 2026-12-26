@@ -18,6 +18,7 @@ abstract interface class WalletRepository {
   Future<WalletRecord> createWallet(CreateWalletCommand command);
   Future<WalletRecord> updateWallet(UpdateWalletCommand command);
   Future<WalletRecord> archiveWallet(ArchiveWalletCommand command);
+  Future<WalletRecord> unarchiveWallet(UnarchiveWalletCommand command);
   Future<int> getWalletBalance(String walletId);
   Future<int> getHistoricalBalance(String walletId, JakartaDate asOf);
   Future<int> getTotalWalletBalance({JakartaDate? asOf});
@@ -416,6 +417,108 @@ class DriftWalletRepository implements WalletRepository {
           )..where((t) => t.userId.equals(_ownerId) & t.id.equals(existing.id)))
           .write(
             WalletsCompanion(archivedAt: Value(nowMs), updatedAt: Value(nowMs)),
+          );
+
+      final recorded = await _writer.recordMutation(
+        operationId: command.operationId,
+        entityType: SyncEntityTypeValues.wallets,
+        entityId: existing.id,
+        action: OutboxActionValues.update,
+        expectedLocalRevision: command.expectedLocalRevision,
+        canonicalPayload: payload,
+        nowMs: nowMs,
+      );
+
+      final updated =
+          await (_db.select(_db.wallets)..where(
+                (t) => t.userId.equals(_ownerId) & t.id.equals(existing.id),
+              ))
+              .getSingle();
+      return _toRecord(updated, recorded.localRevision);
+    });
+  }
+
+  @override
+  Future<WalletRecord> unarchiveWallet(UnarchiveWalletCommand command) {
+    return _writer.runAtomic(() async {
+      final existing =
+          await (_db.select(_db.wallets)..where(
+                (t) =>
+                    t.userId.equals(_ownerId) &
+                    t.id.equals(command.walletId) &
+                    t.deletedAt.isNull(),
+              ))
+              .getSingleOrNull();
+      if (existing == null) {
+        throw const EntityNotFoundFailure('Dompet tidak ditemukan.');
+      }
+
+      // Handle duplicate submit for an already-applied unarchive operation.
+      final existingOutbox =
+          await (_db.select(_db.syncOutbox)..where(
+                (t) =>
+                    t.userId.equals(_ownerId) &
+                    t.operationId.equals(command.operationId),
+              ))
+              .getSingleOrNull();
+      if (existingOutbox != null) {
+        final expectedPayload = _canonicalWalletPayload(
+          id: existing.id,
+          name: existing.name,
+          type: existing.type,
+          initialBalance: existing.initialBalance,
+          openedOn: existing.openedOn,
+          iconKey: existing.iconKey,
+          colorKey: existing.colorKey,
+          archivedAt: existing.archivedAt,
+          deletedAt: existing.deletedAt,
+        );
+        final idempotency = await _writer.checkIdempotency(
+          operationId: command.operationId,
+          entityType: SyncEntityTypeValues.wallets,
+          entityId: existing.id,
+          action: OutboxActionValues.update,
+          canonicalPayload: expectedPayload,
+        );
+        if (idempotency == IdempotencyCheckResult.alreadyApplied) {
+          final current = await getWallet(existing.id);
+          if (current == null) throw const EntityNotFoundFailure();
+          return current;
+        }
+      }
+
+      // No-op cleanly when the wallet is already active.
+      if (existing.archivedAt == null) {
+        final currentRev =
+            await _writer.getLocalRevision(
+              entityType: SyncEntityTypeValues.wallets,
+              entityId: existing.id,
+            ) ??
+            1;
+        return _toRecord(existing, currentRev);
+      }
+
+      final nowMs = _clock.nowEpochMs();
+      final payload = _canonicalWalletPayload(
+        id: existing.id,
+        name: existing.name,
+        type: existing.type,
+        initialBalance: existing.initialBalance,
+        openedOn: existing.openedOn,
+        iconKey: existing.iconKey,
+        colorKey: existing.colorKey,
+        archivedAt: null,
+        deletedAt: existing.deletedAt,
+      );
+
+      await (_db.update(
+            _db.wallets,
+          )..where((t) => t.userId.equals(_ownerId) & t.id.equals(existing.id)))
+          .write(
+            WalletsCompanion(
+              archivedAt: const Value(null),
+              updatedAt: Value(nowMs),
+            ),
           );
 
       final recorded = await _writer.recordMutation(

@@ -408,6 +408,10 @@ class _ControllableWalletRepository implements WalletRepository {
       throw UnimplementedError();
 
   @override
+  Future<WalletRecord> unarchiveWallet(UnarchiveWalletCommand command) =>
+      throw UnimplementedError();
+
+  @override
   Future<int> getHistoricalBalance(String walletId, JakartaDate asOf) async =>
       0;
 

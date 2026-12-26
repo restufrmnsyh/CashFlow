@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:cashflow/core/constants/cashflow_constants.dart';
@@ -8,9 +9,11 @@ import 'package:cashflow/core/utils/clock.dart';
 import 'package:cashflow/core/utils/id_generator.dart';
 import 'package:cashflow/core/utils/jakarta_date.dart';
 import 'package:cashflow/features/categories/domain/category_models.dart';
+import 'package:cashflow/features/settings/application/appearance.dart';
 import 'package:cashflow/features/transactions/domain/transaction_models.dart';
 import 'package:cashflow/features/wallets/domain/wallet_models.dart';
 import 'package:cashflow/shared/providers/repository_providers.dart';
+import 'package:cashflow/shared/widgets/overlays.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -555,4 +558,258 @@ void main() {
       expect(find.text('Rp2.750.000'), findsNWidgets(2));
     },
   );
+
+  testWidgets(
+    'unarchiveWallet clears archived_at locally, enqueues update outbox with null archived_at, and is idempotent',
+    (tester) async {
+      viewport(tester, 390);
+      final container = await pumpCashFlow(tester, clock: fixedClock);
+      final repo = container.read(walletRepositoryProvider);
+      final db = container.read(requiredOwnerDatabaseProvider);
+      final ids = const UuidV4Generator();
+
+      final created = await repo.createWallet(
+        CreateWalletCommand(
+          operationId: ids.newUuid(),
+          name: 'Dompet Cadangan',
+          type: WalletTypeValues.ewallet,
+          initialBalance: 450000,
+          openedOn: JakartaDate(2026, 11, 1),
+          iconKey: WalletIconKeyValues.wallet,
+          colorKey: ColorKeyValues.amber,
+        ),
+      );
+      final archived = await repo.archiveWallet(
+        ArchiveWalletCommand(
+          operationId: ids.newUuid(),
+          walletId: created.id,
+          expectedLocalRevision: created.localRevision,
+        ),
+      );
+      expect(archived.isArchived, isTrue);
+
+      final restoreOpId = ids.newUuid();
+      final restored = await repo.unarchiveWallet(
+        UnarchiveWalletCommand(
+          operationId: restoreOpId,
+          walletId: archived.id,
+          expectedLocalRevision: archived.localRevision,
+        ),
+      );
+      expect(restored.isArchived, isFalse);
+      expect(restored.archivedAt, isNull);
+      expect(restored.localRevision, archived.localRevision + 1);
+
+      final persistedRow = await (db.select(
+        db.wallets,
+      )..where((t) => t.id.equals(created.id))).getSingle();
+      expect(persistedRow.archivedAt, isNull);
+
+      final outboxRows = await db.select(db.syncOutbox).get();
+      expect(outboxRows, hasLength(3)); // create, archive, unarchive
+      final restoreOutbox = outboxRows.singleWhere(
+        (row) => row.operationId == restoreOpId,
+      );
+      expect(restoreOutbox.entityType, SyncEntityTypeValues.wallets);
+      expect(restoreOutbox.entityId, created.id);
+      expect(restoreOutbox.action, OutboxActionValues.update);
+      final payload = jsonDecode(restoreOutbox.payload) as Map<String, Object?>;
+      expect(payload.containsKey('archived_at'), isTrue);
+      expect(payload['archived_at'], isNull);
+
+      // Duplicate submit with same operationId returns cleanly without new outbox row.
+      final duplicate = await repo.unarchiveWallet(
+        UnarchiveWalletCommand(
+          operationId: restoreOpId,
+          walletId: archived.id,
+          expectedLocalRevision: archived.localRevision,
+        ),
+      );
+      expect(duplicate.isArchived, isFalse);
+      expect(duplicate.localRevision, restored.localRevision);
+      expect(await db.select(db.syncOutbox).get(), hasLength(3));
+
+      // Calling unarchiveWallet on an already-active wallet is a clean no-op.
+      final noOp = await repo.unarchiveWallet(
+        UnarchiveWalletCommand(
+          operationId: ids.newUuid(),
+          walletId: restored.id,
+          expectedLocalRevision: restored.localRevision,
+        ),
+      );
+      expect(noOp.isArchived, isFalse);
+      expect(noOp.localRevision, restored.localRevision);
+      expect(await db.select(db.syncOutbox).get(), hasLength(3));
+    },
+  );
+
+  testWidgets(
+    'restoring an archived wallet from WalletDetailScreen confirms via CashFlowConfirmationDialog, shows floating feedback, and returns it to active list',
+    (tester) async {
+      viewport(tester, 390);
+      final container = await pumpCashFlow(tester, clock: fixedClock);
+      final router = container.read(appRouterProvider);
+      final repo = container.read(walletRepositoryProvider);
+      final ids = const UuidV4Generator();
+
+      final walletA = await repo.createWallet(
+        CreateWalletCommand(
+          operationId: ids.newUuid(),
+          name: 'Bank Arsip',
+          type: WalletTypeValues.bank,
+          initialBalance: 1000000,
+          openedOn: JakartaDate(2026, 11, 1),
+          iconKey: WalletIconKeyValues.bank,
+          colorKey: ColorKeyValues.indigo,
+        ),
+      );
+      await repo.createWallet(
+        CreateWalletCommand(
+          operationId: ids.newUuid(),
+          name: 'Tunai Aktif',
+          type: WalletTypeValues.cash,
+          initialBalance: 500000,
+          openedOn: JakartaDate(2026, 11, 1),
+          iconKey: WalletIconKeyValues.cash,
+          colorKey: ColorKeyValues.green,
+        ),
+      );
+      await repo.archiveWallet(
+        ArchiveWalletCommand(
+          operationId: ids.newUuid(),
+          walletId: walletA.id,
+          expectedLocalRevision: walletA.localRevision,
+        ),
+      );
+
+      router.push('/wallets');
+      await tester.pumpAndSettle();
+      expect(find.text('1 dompet aktif · 1 diarsipkan'), findsOneWidget);
+
+      await tester.tap(find.text('Bank Arsip'));
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/wallets/${walletA.id}');
+      expect(
+        find.text(
+          'Dompet ini sudah diarsipkan. Riwayat transaksi dan saldo historis tetap tersimpan.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Aktifkan kembali dompet'), findsOneWidget);
+
+      // Cancel in confirmation dialog first.
+      await tester.ensureVisible(find.text('Aktifkan kembali dompet'));
+      await tester.tap(find.text('Aktifkan kembali dompet'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CashFlowConfirmationDialog), findsOneWidget);
+      expect(find.text('Aktifkan kembali dompet?'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Batal'), findsOneWidget);
+      expect(
+        find.widgetWithText(FilledButton, 'Aktifkan kembali'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.widgetWithText(TextButton, 'Batal'));
+      await tester.pumpAndSettle();
+      expect((await repo.getWallet(walletA.id))!.isArchived, isTrue);
+
+      // Confirm restoration.
+      await tester.ensureVisible(find.text('Aktifkan kembali dompet'));
+      await tester.tap(find.text('Aktifkan kembali dompet'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Aktifkan kembali'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Dompet diaktifkan kembali.'), findsOneWidget);
+      expect(router.state.uri.path, '/wallets');
+      expect(find.text('2 dompet aktif'), findsOneWidget);
+      expect(find.text('Dompet diarsipkan'), findsNothing);
+      expect(find.text('Rp1.500.000'), findsOneWidget);
+      expect((await repo.getWallet(walletA.id))!.isArchived, isFalse);
+
+      // Wait for auto-dismiss timer to settle cleanly.
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+    },
+  );
+
+  for (final appearance in [
+    AppearancePreference.light,
+    AppearancePreference.dark,
+  ]) {
+    testWidgets(
+      'archived WalletDetailScreen and restore confirmation dialog stay overflow-free at 360dp and 200% font scale (${appearance.name})',
+      (tester) async {
+        viewport(tester, 360);
+        tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+        final container = await pumpCashFlow(
+          tester,
+          store: MemoryAppearanceStore()..value = appearance,
+          clock: fixedClock,
+        );
+
+        final repo = container.read(walletRepositoryProvider);
+        final ids = const UuidV4Generator();
+        final wallet = await repo.createWallet(
+          CreateWalletCommand(
+            operationId: ids.newUuid(),
+            name: 'Dompet Uji Skala',
+            type: WalletTypeValues.ewallet,
+            initialBalance: 250000,
+            openedOn: JakartaDate(2026, 11, 1),
+            iconKey: WalletIconKeyValues.wallet,
+            colorKey: ColorKeyValues.indigo,
+          ),
+        );
+        await repo.archiveWallet(
+          ArchiveWalletCommand(
+            operationId: ids.newUuid(),
+            walletId: wallet.id,
+            expectedLocalRevision: wallet.localRevision,
+          ),
+        );
+
+        container.read(appRouterProvider).push('/wallets/${wallet.id}');
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        final detailScrollable = find.descendant(
+          of: find.byKey(PageStorageKey('/wallets/${wallet.id}')),
+          matching: find.byType(Scrollable),
+        );
+        final restoreBtn = find.widgetWithText(
+          FilledButton,
+          'Aktifkan kembali dompet',
+        );
+        await tester.scrollUntilVisible(
+          restoreBtn,
+          200,
+          scrollable: detailScrollable,
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(tester.getSize(restoreBtn).height, greaterThanOrEqualTo(48));
+
+        await tester.tap(restoreBtn);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.byType(CashFlowConfirmationDialog), findsOneWidget);
+
+        final confirmBtn = find.widgetWithText(
+          FilledButton,
+          'Aktifkan kembali',
+        );
+        final cancelBtn = find.widgetWithText(TextButton, 'Batal');
+        expect(tester.getSize(confirmBtn).height, greaterThanOrEqualTo(48));
+        expect(tester.getSize(cancelBtn).height, greaterThanOrEqualTo(48));
+
+        await tester.tap(cancelBtn);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }

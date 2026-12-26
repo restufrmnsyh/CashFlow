@@ -252,6 +252,21 @@ class WalletMutationController extends Notifier<bool> {
     );
   });
 
+  Future<WalletRecord> unarchiveWallet({
+    required String operationId,
+    required String walletId,
+    required int expectedLocalRevision,
+  }) => _runGuarded(() {
+    final repo = ref.read(walletRepositoryProvider);
+    return repo.unarchiveWallet(
+      UnarchiveWalletCommand(
+        operationId: operationId,
+        walletId: walletId,
+        expectedLocalRevision: expectedLocalRevision,
+      ),
+    );
+  });
+
   Future<T> _runGuarded<T>(Future<T> Function() action) async {
     state = true;
     try {

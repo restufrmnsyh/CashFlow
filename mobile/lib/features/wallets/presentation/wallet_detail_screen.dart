@@ -16,6 +16,7 @@ import '../../../shared/widgets/buttons.dart';
 import '../../../shared/widgets/cashflow_icon.dart';
 import '../../../shared/widgets/entity_pickers.dart';
 import '../../../shared/widgets/feedback.dart';
+import '../../../shared/widgets/overlays.dart';
 import '../../../shared/widgets/screen_layout.dart';
 import '../application/wallet_controllers.dart';
 
@@ -30,7 +31,11 @@ class WalletDetailScreen extends ConsumerStatefulWidget {
 
 class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
   bool _archiving = false;
+  bool _restoring = false;
   String? _archiveOperationId;
+  String? _unarchiveOperationId;
+
+  bool get _mutating => _archiving || _restoring;
 
   void _goBack() {
     if (context.canPop()) {
@@ -41,7 +46,7 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
   }
 
   Future<void> _confirmArchive(WalletDetailState detail) async {
-    if (_archiving || detail.wallet.isArchived) return;
+    if (_mutating || detail.wallet.isArchived) return;
     final c = CashFlowColors.of(context);
     final confirmed = await showArchiveConfirmationSheet(
       context: context,
@@ -97,6 +102,41 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _archiving = false);
+      showCashFlowFeedback(context, userSafeFailureMessage(error));
+    }
+  }
+
+  Future<void> _confirmUnarchive(WalletDetailState detail) async {
+    if (_mutating || !detail.wallet.isArchived) return;
+    final confirmed = await showCashFlowConfirmation(
+      context: context,
+      title: 'Aktifkan kembali dompet?',
+      message: 'Dompet akan kembali muncul di daftar dompet aktif dan dapat dipilih kembali untuk transaksi baru.',
+      confirmLabel: 'Aktifkan kembali',
+      cancelLabel: 'Batal',
+    );
+    if (!confirmed || !mounted) return;
+
+    final opId = _unarchiveOperationId ??= ref
+        .read(idGeneratorProvider)
+        .newUuid();
+    setState(() => _restoring = true);
+    try {
+      await ref
+          .read(walletMutationControllerProvider.notifier)
+          .unarchiveWallet(
+            operationId: opId,
+            walletId: detail.wallet.id,
+            expectedLocalRevision: detail.wallet.localRevision,
+          );
+      if (!mounted) return;
+      _unarchiveOperationId = null;
+      setState(() => _restoring = false);
+      showCashFlowFeedback(context, 'Dompet diaktifkan kembali.');
+      _goBack();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _restoring = false);
       showCashFlowFeedback(context, userSafeFailureMessage(error));
     }
   }
@@ -265,7 +305,7 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
                 CashFlowButton(
                   label: 'Edit dompet',
                   kind: CashFlowButtonKind.secondary,
-                  onPressed: _archiving
+                  onPressed: _mutating
                       ? null
                       : () => context.push('/wallets/${wallet.id}/edit'),
                 ),
@@ -275,15 +315,25 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
                     label: 'Arsipkan dompet',
                     kind: CashFlowButtonKind.text,
                     loading: _archiving,
-                    onPressed: () => _confirmArchive(detail),
+                    onPressed: _mutating ? null : () => _confirmArchive(detail),
                   )
-                else
+                else ...[
+                  CashFlowButton(
+                    label: 'Aktifkan kembali dompet',
+                    kind: CashFlowButtonKind.primary,
+                    loading: _restoring,
+                    onPressed: _mutating
+                        ? null
+                        : () => _confirmUnarchive(detail),
+                  ),
+                  const SizedBox(height: 12),
                   Text(
                     'Dompet ini sudah diarsipkan. Riwayat transaksi dan saldo historis tetap tersimpan.',
                     style: Theme.of(context).textTheme.bodySmall
                         ?.copyWith(color: c.mutedInk),
                     textAlign: TextAlign.center,
                   ),
+                ],
               ],
             ),
           );
