@@ -969,7 +969,14 @@ jobs:
           SQL
 
           # Verify extension & migration-ledger schema prerequisites on Target.
-          test "$(docker exec -i "$DST_DB_CONTAINER" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_extension WHERE extname = 'pgtap';")" = '1'
+          # Note: pgtap is an available PG17 extension installed on demand by `supabase test db`
+          # (and explicitly in the isolated verify_04 DB), not pre-installed in `postgres`.
+          pgtap_avail="$(docker exec -i "$DST_DB_CONTAINER" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c "SELECT count(*) FROM pg_available_extensions WHERE name = 'pgtap';")"
+          if [[ "$pgtap_avail" != '1' ]]; then
+            echo "::error::pgtap extension is not available on Target PostgreSQL 17 (count=$pgtap_avail)."
+            exit 1
+          fi
           dst_mig_exists="$(docker exec -i "$DST_DB_CONTAINER" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 \
             -c "SELECT CASE WHEN to_regclass('supabase_migrations.schema_migrations') IS NOT NULL THEN 'true' ELSE 'false' END;")"
           if [[ "$dst_mig_exists" == 'true' ]]; then
@@ -1016,22 +1023,34 @@ jobs:
           docker cp "$toc_a_filtered" "$DST_DB_CONTAINER:/tmp/archive_a_filtered.toc"
           docker cp "$archive_b" "$DST_DB_CONTAINER:/tmp/archive_b.dump"
 
+          restore_a_rc=0
           timeout --kill-after=10s 180s docker exec "$DST_DB_CONTAINER" \
             pg_restore --format=custom --exit-on-error --verbose \
             --use-list=/tmp/archive_a_filtered.toc \
             -U postgres -d postgres /tmp/archive_a.dump \
-            > "$REHEARSAL_DIR/pg_restore_a.log" 2>&1
+            > "$REHEARSAL_DIR/pg_restore_a.log" 2>&1 || restore_a_rc=$?
+          if (( restore_a_rc != 0 )); then
+            echo "::error::Archive A pg_restore failed (exit $restore_a_rc)."
+            tail -n 40 "$REHEARSAL_DIR/pg_restore_a.log" >&2 || true
+            exit 1
+          fi
 
+          restore_b_rc=0
           if [[ "$dst_mig_exists" == 'true' ]]; then
             timeout --kill-after=10s 120s docker exec "$DST_DB_CONTAINER" \
               pg_restore --format=custom --data-only --exit-on-error --verbose \
               -U postgres -d postgres /tmp/archive_b.dump \
-              > "$REHEARSAL_DIR/pg_restore_b.log" 2>&1
+              > "$REHEARSAL_DIR/pg_restore_b.log" 2>&1 || restore_b_rc=$?
           else
             timeout --kill-after=10s 120s docker exec "$DST_DB_CONTAINER" \
               pg_restore --format=custom --exit-on-error --verbose \
               -U postgres -d postgres /tmp/archive_b.dump \
-              > "$REHEARSAL_DIR/pg_restore_b.log" 2>&1
+              > "$REHEARSAL_DIR/pg_restore_b.log" 2>&1 || restore_b_rc=$?
+          fi
+          if (( restore_b_rc != 0 )); then
+            echo "::error::Archive B pg_restore failed (exit $restore_b_rc)."
+            tail -n 40 "$REHEARSAL_DIR/pg_restore_b.log" >&2 || true
+            exit 1
           fi
 
           docker exec "$DST_DB_CONTAINER" rm -f /tmp/archive_a.dump /tmp/archive_a_filtered.toc /tmp/archive_b.dump
@@ -1235,11 +1254,17 @@ jobs:
           GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role, cashflow_sync_writer, cashflow_sync_reader;
           GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated, service_role, cashflow_sync_writer, cashflow_sync_reader;
           SQL
+          v04_restore_rc=0
           timeout --kill-after=10s 120s docker exec "$DST_DB_CONTAINER" \
             pg_restore --format=custom --schema-only --exit-on-error --verbose \
             --use-list=/tmp/verify04_a.toc \
             -U postgres -d "$VERIFY_04_DB" /tmp/verify04_a.dump \
-            > "$REHEARSAL_DIR/verify04_restore.log" 2>&1
+            > "$REHEARSAL_DIR/verify04_restore.log" 2>&1 || v04_restore_rc=$?
+          if (( v04_restore_rc != 0 )); then
+            echo "::error::verify_04 Archive A schema-only pg_restore failed (exit $v04_restore_rc)."
+            tail -n 40 "$REHEARSAL_DIR/verify04_restore.log" >&2 || true
+            exit 1
+          fi
 
           tap04_log="$REHEARSAL_DIR/pgtap_04_isolated.log"
           tap04_rc=0
