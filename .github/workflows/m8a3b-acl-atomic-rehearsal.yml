@@ -866,7 +866,7 @@ jobs:
           run_suite 'M6A RPC HTTP security' m6a 'M6A_HTTP_SECURITY_OK: 17/17 checks passed.' 90 node supabase/tests/m6a_rpc_http_security_test.mjs
           run_suite 'M6B RPC HTTP security' m6b 'M6B_HTTP_SECURITY_OK: 7/7 checks passed.' 90 node supabase/tests/m6b_rpc_http_security_test.mjs
           run_suite 'M6C RPC HTTP security' m6c 'M6C_HTTP_SECURITY_OK: 7/7 checks passed.' 90 node supabase/tests/m6c_rpc_http_security_test.mjs
-          run_suite 'M6A concurrency & upgrade' concurrency 'M6A_CONCURRENCY_OK: 9/9 checks passed.' 120 node supabase/tests/m6a_concurrency_test.mjs
+          run_suite 'M6A concurrency & upgrade' concurrency 'M6A_CONCURRENCY_OK: 9/9 checks passed.' 120 env CASHFLOW_TEST_M6B=1 CASHFLOW_TEST_M6C=1 node supabase/tests/m6a_concurrency_test.mjs
 
           # Confirm post-test deny-by-default allowlist remains clean (0 rows).
           post_allowlist="$(docker exec -i "$DB_CONTAINER" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 \
