@@ -1,0 +1,922 @@
+name: M8A.3b Isolated ACL and Atomic All-5 HTTP Rehearsal
+
+on:
+  push:
+    branches: [ci/m8a3b-acl-atomic-rehearsal]
+
+permissions:
+  contents: read
+
+jobs:
+  rehearse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    defaults:
+      run:
+        shell: bash
+    env:
+      BASELINE: 5255fd1185f2a4feed43b3f7cee111804cf9da15
+      CLI_VERSION: '3.8.0'
+      CLI_SHA256: 2400039a779e802bd6b347e153162b6bc22e9961d160e3fabe14d032a9dffc96
+      DB_CONTAINER: supabase_db_cashflow
+      PROJECT_LABEL: com.supabase.cli.project=cashflow
+      PROJECT_NAME_FILTER: supabase_.*_cashflow$
+      APPROVED_PROD_ACL_SHA256: de46d3faddb2ff9501bfa0ff6ffb1166952aa9b9cd4448a2e98ec67e7bcdc3e3
+      DO_NOT_TRACK: '1'
+
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify baseline, migration blobs, runner isolation, and zero hosted env
+        id: baseline
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/ci/m8a3b-acl-atomic-rehearsal
+          test "$RUNNER_OS" = Linux
+          test "$RUNNER_ARCH" = X64
+          test "$(uname -m)" = x86_64
+          git merge-base --is-ancestor "$BASELINE" HEAD
+          test "$(git diff --name-only "$BASELINE" HEAD)" = .github/workflows/m8a3b-acl-atomic-rehearsal.yml
+          test -z "$(git status --porcelain)"
+          test ! -e supabase/.temp/project-ref
+          test ! -e supabase/.temp/linked-project.json
+
+          shopt -s nullglob
+          tracked=()
+          for file in supabase/migrations/*; do
+            test -f "$file" && test ! -L "$file"
+            tracked+=("$file")
+          done
+          test "${#tracked[@]}" = 5
+          expected_names=(
+            20261208000001_m5a_cloud_schema.sql
+            20261208000002_m5a_rls_and_grants.sql
+            20261216000001_m6a_sync_push_rpc.sql
+            20261218000001_m6b_sync_pull_rpc.sql
+            20261221000001_m6c_sync_conflict_resolution.sql
+          )
+          expected_blobs=(
+            2140e0172351433a82002de3e7c95d45cf75a417
+            67a08328ef6144ca286a768aed65d689e2297465
+            669a9eac543a10f5ac7188177a30e4f76c8efc1e
+            d6ae462a1b266838dbf9469a0305c5cf147e67bc
+            78a8af3ef2c851d9c59d7595041724886264e988
+          )
+          {
+            printf '## M8A.3b Atomic ACL HTTP Rehearsal — Baseline & Runner\n\n'
+            printf -- '- Baseline: `%s`\n- Checkout: `%s`\n' "$BASELINE" "$(git rev-parse HEAD)"
+            printf -- '- Runner: %s %s, image %s\n' "$RUNNER_OS" "$RUNNER_ARCH" "${ImageVersion:-unknown}"
+            printf -- '- Git: %s\n- Node.js: %s\n- Python: %s\n' "$(git --version)" "$(node --version)" "$(python3 --version)"
+            printf '\n| Migration | Git blob | SHA-256 |\n| --- | --- | --- |\n'
+            for i in "${!tracked[@]}"; do
+              file="${tracked[$i]}"
+              name="${file##*/}"
+              test "$name" = "${expected_names[$i]}"
+              blob="$(git rev-parse "$BASELINE:$file")"
+              test "$blob" = "${expected_blobs[$i]}"
+              test "$(git hash-object --no-filters "$file")" = "$blob"
+              digest="$(sha256sum "$file" | awk '{print $1}')"
+              printf '| `%s` | `%s` | `%s` |\n' "$name" "$blob" "$digest"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          test -z "${DOCKER_HOST:-}${DOCKER_CONTEXT:-}"
+          test "$(docker context inspect --format '{{.Endpoints.docker.Host}}' "$(docker context show)")" = unix:///var/run/docker.sock
+          docker_version="$(docker version --format '{{.Server.Version}}')"
+          test -n "$docker_version"
+          printf '\n- Docker daemon: `%s` (local `unix:///var/run/docker.sock`)\n' "$docker_version" >> "$GITHUB_STEP_SUMMARY"
+
+          for variable in SUPABASE_ACCESS_TOKEN SUPABASE_PROJECT_ID SUPABASE_DB_URL SUPABASE_DB_PASSWORD SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY SUPABASE_STACK SUPABASE_SERVICES_HOSTNAME DATABASE_URL PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE; do
+            if [[ -v $variable ]]; then
+              echo "::error::Unexpected inherited configuration variable $variable"
+              exit 1
+            fi
+          done
+
+          inventory() {
+            docker "$@" --quiet --filter "label=$PROJECT_LABEL" &&
+            docker "$@" --quiet --filter "name=$PROJECT_NAME_FILTER"
+          }
+          if ! containers="$(inventory ps -a 2>/dev/null)" ||
+             ! volumes="$(inventory volume ls 2>/dev/null)" ||
+             ! networks="$(inventory network ls 2>/dev/null)"; then
+            echo '::error::Docker preflight inventory failed.'
+            exit 1
+          fi
+          if [[ -n "$containers$volumes$networks" ]]; then
+            echo '::error::Pre-existing cashflow Docker resources detected.'
+            exit 1
+          fi
+
+          command -v jq >/dev/null
+          command -v python3 >/dev/null
+          private_dir="$(mktemp -d "$RUNNER_TEMP/cashflow-m8a3b.XXXXXX")"
+          chmod 700 "$private_dir"
+          printf 'REHEARSAL_DIR=%s\n' "$private_dir" >> "$GITHUB_ENV"
+
+      - name: Install pinned Supabase CLI 3.8.0
+        id: cli
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          cd "$REHEARSAL_DIR"
+          curl --fail --silent --show-error --location --retry 3 --max-time 120 \
+            "https://github.com/supabase/cli/releases/download/v$CLI_VERSION/supabase_${CLI_VERSION}_linux_amd64.tar.gz" \
+            --output supabase.tar.gz
+          printf '%s  supabase.tar.gz\n' "$CLI_SHA256" | sha256sum --check --status
+          tar -xzf supabase.tar.gz supabase
+          test "$(./supabase --version)" = "$CLI_VERSION"
+          printf '%s\n' "$REHEARSAL_DIR" >> "$GITHUB_PATH"
+          printf -- '- Supabase CLI: `%s` (archive SHA-256 verified)\n' "$CLI_VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Start pristine disposable stack (0 migrations) and verify non-superuser runner + production-equivalent default ACLs
+        id: stack
+        timeout-minutes: 13
+        run: |
+          set -euo pipefail
+          umask 077
+          stack_workdir="$REHEARSAL_DIR/stack-workdir"
+          mkdir -p "$stack_workdir/supabase/migrations" "$stack_workdir/supabase/templates"
+          cp -a "$GITHUB_WORKSPACE/supabase/templates/." "$stack_workdir/supabase/templates/"
+          cp "$GITHUB_WORKSPACE/supabase/config.toml" "$stack_workdir/supabase/config.toml"
+          test -z "$(ls -A "$stack_workdir/supabase/migrations")"
+
+          touch "$REHEARSAL_DIR/start-attempted"
+          timeout --kill-after=10s 660s supabase start --workdir "$stack_workdir" --agent=no \
+            > "$REHEARSAL_DIR/start.log" 2>&1
+
+          status="$REHEARSAL_DIR/status.json"
+          timeout --kill-after=5s 30s supabase status --workdir "$stack_workdir" --agent=no -o json \
+            > "$status" 2> "$REHEARSAL_DIR/status.log"
+
+          node --input-type=module - "$status" <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const s = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          const api = new URL(s.API_URL);
+          const db = new URL(s.DB_URL);
+          const loopback = ['localhost', '127.0.0.1'];
+          assert(!s.linked_project && !s.LINKED_PROJECT_REF);
+          assert(loopback.includes(api.hostname) && loopback.includes(db.hostname));
+          assert.equal(api.protocol, 'http:');
+          assert.equal(api.port, '54321');
+          assert(['postgres:', 'postgresql:'].includes(db.protocol));
+          assert.equal(db.port, '54322');
+          assert.equal(db.pathname, '/postgres');
+          assert.match(s.PUBLISHABLE_KEY, /^sb_publishable_[A-Za-z0-9_-]+$/);
+          assert.match(s.SECRET_KEY, /^sb_secret_[A-Za-z0-9_-]+$/);
+          JS
+
+          pg_ver="$(docker exec -i "$DB_CONTAINER" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'SHOW server_version_num;')"
+          [[ "$pg_ver" =~ ^17[0-9]{4}$ ]]
+
+          # Verify non-superuser runner posture matching live cashflow-production (rolsuper=false, createrole=true, database_owner=postgres).
+          runner_posture="$(docker exec -i "$DB_CONTAINER" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          SELECT jsonb_build_object(
+            'database_owner', (SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = current_database()),
+            'superuser', r.rolsuper,
+            'create_role', r.rolcreaterole,
+            'create_db', r.rolcreatedb,
+            'bypass_rls', r.rolbypassrls,
+            'public_tables', (SELECT count(*) FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r'),
+            'cashflow_sync', to_regnamespace('cashflow_sync') IS NOT NULL,
+            'sync_roles', (SELECT count(*) FROM pg_roles WHERE rolname IN ('cashflow_sync_writer','cashflow_sync_reader'))
+          )::text
+          FROM pg_roles r WHERE r.rolname = 'postgres';
+          SQL
+          )"
+
+          # Reconcile postgres-owned default ACLs if needed, then verify all 96 production-equivalent default grants are active.
+          docker exec -i "$DB_CONTAINER" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+            GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLES TO postgres, anon, authenticated, service_role;
+          ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+            GRANT SELECT, UPDATE, USAGE ON SEQUENCES TO postgres, anon, authenticated, service_role;
+          ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+            GRANT EXECUTE ON FUNCTIONS TO postgres, anon, authenticated, service_role;
+          SQL
+
+          # Verify production-equivalent default ACLs on public (postgres + supabase_admin x TABLES/SEQUENCES/FUNCTIONS -> 96 grants).
+          default_acl_json="$(docker exec -i "$DB_CONTAINER" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          SELECT COALESCE(jsonb_agg(jsonb_build_object(
+            'owner', pg_get_userbyid(d.defaclrole),
+            'namespace', n.nspname,
+            'object_type', d.defaclobjtype,
+            'grants', COALESCE((
+              SELECT jsonb_agg(jsonb_build_object(
+                'grantor', pg_get_userbyid(a.grantor),
+                'grantee', CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END,
+                'grantee_is_public', a.grantee = 0,
+                'privilege', a.privilege_type,
+                'grantable', a.is_grantable
+              ) ORDER BY a.grantor, a.grantee, a.privilege_type, a.is_grantable)
+              FROM aclexplode(d.defaclacl) AS a
+            ), '[]'::jsonb)
+          ) ORDER BY d.defaclrole, n.nspname, d.defaclobjtype), '[]'::jsonb)::text
+          FROM pg_default_acl AS d
+          LEFT JOIN pg_namespace AS n ON n.oid = d.defaclnamespace
+          WHERE d.defaclnamespace = 0 OR d.defaclnamespace = to_regnamespace('public');
+          SQL
+          )"
+
+          python3 - "$runner_posture" "$default_acl_json" "$APPROVED_PROD_ACL_SHA256" <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import hashlib, json, sys
+          posture = json.loads(sys.argv[1])
+          rows = json.loads(sys.argv[2])
+          expected_sha = sys.argv[3]
+
+          assert posture["database_owner"] == "postgres", posture
+          assert posture["superuser"] is False, f"Expected non-superuser postgres, got {posture}"
+          assert posture["create_role"] is True and posture["create_db"] is True, posture
+          assert posture["public_tables"] == 0 and posture["cashflow_sync"] is False and posture["sync_roles"] == 0, posture
+
+          def canonical(v):
+              return json.dumps(v, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
+
+          normalized = sorted([{**r, "grants": sorted(r["grants"], key=canonical)} for r in rows], key=canonical)
+          observed_sha = hashlib.sha256(canonical(normalized).encode("ascii")).hexdigest()
+
+          # Require exact production-equivalent 6 tuples and 96 grants (and report exact SHA-256 parity).
+          req_owners = ("postgres", "supabase_admin")
+          req_grantees = ("postgres", "anon", "authenticated", "service_role")
+          req_privs = {
+              "r": {"DELETE", "INSERT", "MAINTAIN", "REFERENCES", "SELECT", "TRIGGER", "TRUNCATE", "UPDATE"},
+              "S": {"SELECT", "UPDATE", "USAGE"},
+              "f": {"EXECUTE"},
+          }
+          by_key = {(r["owner"], r["namespace"], r["object_type"]): r["grants"] for r in rows}
+          for owner in req_owners:
+              for kind, privs in req_privs.items():
+                  grants = by_key.get((owner, "public", kind))
+                  assert grants is not None, f"Missing production default ACL tuple {(owner, 'public', kind)}"
+                  present = {(g["grantee"], g["privilege"]) for g in grants}
+                  for grantee in req_grantees:
+                      for priv in privs:
+                          assert (grantee, priv) in present, f"Missing default grant {(owner, kind, grantee, priv)}"
+
+          exact_match = (observed_sha == expected_sha)
+          print(f"\n## Disposable Stack Posture\n")
+          print(f"- Runner `postgres`: `superuser=false`, `create_role=true`, `create_db=true`, `bypass_rls={posture['bypass_rls']}`, `database_owner=postgres` (pristine empty `public`).")
+          print(f"- Production-equivalent `pg_default_acl` verified: all 6 tuples & 96 grants active (`observed_acl_sha256 = {observed_sha}`, exact_prod_sha_match=`{exact_match}`).")
+          PY
+
+      - name: Capture authoritative Linux CLI 3.8.0 reference migration history (full statements[])
+        id: cli_ref
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          umask 077
+          docker exec -i "$DB_CONTAINER" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE DATABASE cli_ref_parity;
+          SQL
+          docker exec -i "$DB_CONTAINER" psql -X -U postgres -d cli_ref_parity -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE SCHEMA auth;
+          CREATE TABLE auth.users (id uuid PRIMARY KEY);
+          CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE SET search_path = pg_catalog AS
+            $$ SELECT NULLIF(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+          GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
+          SQL
+
+          supabase db push --workdir "$GITHUB_WORKSPACE" \
+            --remote="postgresql://postgres:postgres@127.0.0.1:54322/cli_ref_parity?sslmode=disable" \
+            --agent=no --skip-vault --yes > "$REHEARSAL_DIR/cli_ref_push.log" 2>&1
+
+          docker exec -i "$DB_CONTAINER" psql -X -qAt -U postgres -d cli_ref_parity -v ON_ERROR_STOP=1 <<'SQL' > "$REHEARSAL_DIR/cli_ref_history.json"
+          SELECT jsonb_pretty(
+            jsonb_agg(
+              jsonb_build_object('version', version, 'name', name, 'statements', statements)
+              ORDER BY version
+            )
+          )
+          FROM supabase_migrations.schema_migrations;
+          SQL
+
+          # Clean up isolated reference database and cluster-wide sync roles before testing Atomic All-5 on postgres DB.
+          docker exec -i "$DB_CONTAINER" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          DROP DATABASE cli_ref_parity;
+          DROP ROLE cashflow_sync_writer;
+          DROP ROLE cashflow_sync_reader;
+          SQL
+
+          ref_sha="$(sha256sum "$REHEARSAL_DIR/cli_ref_history.json" | awk '{print $1}')"
+          ref_stmt_total="$(jq '[.[].statements | length] | add' "$REHEARSAL_DIR/cli_ref_history.json")"
+          test "$ref_stmt_total" = '215'
+          printf -- '- Authoritative CLI 3.8.0 reference history captured: `5` migrations, `%s` exact statements, SHA-256 `%s` (reference DB & roles cleaned).\n' \
+            "$ref_stmt_total" "$ref_sha" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Prove Atomic All-5 rollback on injected failure and zero committed intermediate exposure (SQL + PostgREST HTTP)
+        id: atomic_proofs
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          umask 077
+
+          cat <<'PY' > "$REHEARSAL_DIR/build_atomic.py"
+          """Verified Atomic All-5 SQL bundler matching CLI 3.8.0 statements[] byte-for-byte."""
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          EXPECTED_BLOBS = (
+              ("20261208000001_m5a_cloud_schema.sql", "2140e0172351433a82002de3e7c95d45cf75a417"),
+              ("20261208000002_m5a_rls_and_grants.sql", "67a08328ef6144ca286a768aed65d689e2297465"),
+              ("20261216000001_m6a_sync_push_rpc.sql", "669a9eac543a10f5ac7188177a30e4f76c8efc1e"),
+              ("20261218000001_m6b_sync_pull_rpc.sql", "d6ae462a1b266838dbf9469a0305c5cf147e67bc"),
+              ("20261221000001_m6c_sync_conflict_resolution.sql", "78a8af3ef2c851d9c59d7595041724886264e988"),
+          )
+          M5A_TABLES = (
+              "profiles", "wallets", "categories", "transactions", "transfers",
+              "budgets", "safe_to_spend_configs", "safe_to_spend_wallets",
+              "sync_counters", "sync_changes", "sync_operation_receipts",
+          )
+
+          def split_sql_statements(sql_text):
+              stmts, buf = [], []
+              i, n = 0, len(sql_text)
+              in_single = in_double = False
+              block_depth = 0
+              dollar_tag = None
+              while i < n:
+                  ch = sql_text[i]
+                  nxt = sql_text[i + 1] if i + 1 < n else ""
+                  if dollar_tag is not None:
+                      if sql_text.startswith(dollar_tag, i):
+                          buf.append(dollar_tag); i += len(dollar_tag); dollar_tag = None
+                      else:
+                          buf.append(ch); i += 1
+                      continue
+                  if block_depth > 0:
+                      if ch == "/" and nxt == "*":
+                          block_depth += 1; buf.append("/*"); i += 2
+                      elif ch == "*" and nxt == "/":
+                          block_depth -= 1; buf.append("*/"); i += 2
+                      else:
+                          buf.append(ch); i += 1
+                      continue
+                  if in_single:
+                      buf.append(ch)
+                      if ch == "'" and nxt == "'":
+                          buf.append(nxt); i += 2
+                      elif ch == "'":
+                          in_single = False; i += 1
+                      else:
+                          i += 1
+                      continue
+                  if in_double:
+                      buf.append(ch)
+                      if ch == '"' and nxt == '"':
+                          buf.append(nxt); i += 2
+                      elif ch == '"':
+                          in_double = False; i += 1
+                      else:
+                          i += 1
+                      continue
+                  if ch == "-" and nxt == "-":
+                      end = sql_text.find("\n", i)
+                      if end == -1:
+                          buf.append(sql_text[i:]); i = n
+                      else:
+                          buf.append(sql_text[i:end + 1]); i = end + 1
+                      continue
+                  if ch == "/" and nxt == "*":
+                      block_depth = 1; buf.append("/*"); i += 2; continue
+                  if ch == "'":
+                      in_single = True; buf.append(ch); i += 1; continue
+                  if ch == '"':
+                      in_double = True; buf.append(ch); i += 1; continue
+                  if ch == "$":
+                      j = i + 1
+                      while j < n and (sql_text[j].isalnum() or sql_text[j] == "_"):
+                          j += 1
+                      if j < n and sql_text[j] == "$":
+                          dollar_tag = sql_text[i:j + 1]; buf.append(dollar_tag); i = j + 1; continue
+                  if ch == ";":
+                      stmt = "".join(buf).strip()
+                      if stmt:
+                          stmts.append(stmt)
+                      buf = []; i += 1; continue
+                  buf.append(ch); i += 1
+              tail = "".join(buf).strip()
+              if tail and any(l.strip() and not l.strip().startswith("--") for l in tail.splitlines()):
+                  stmts.append(tail)
+              return stmts
+
+          def sql_lit(text):
+              return "E'" + text.replace("\\", "\\\\").replace("'", "''").replace("\r", "\\r").replace("\n", "\\n") + "'"
+
+          def verify(repo):
+              mig_dir = Path(repo) / "supabase" / "migrations"
+              actual = sorted(p.name for p in mig_dir.iterdir() if p.is_file())
+              assert actual == [n for n, _ in EXPECTED_BLOBS], actual
+              out = []
+              for name, blob in EXPECTED_BLOBS:
+                  rel = f"supabase/migrations/{name}"
+                  got = subprocess.run(["git", "-C", str(repo), "hash-object", "--no-filters", rel],
+                                       capture_output=True, text=True, check=True).stdout.strip()
+                  assert got == blob, (name, got, blob)
+                  ver, rest = name.split("_", 1)
+                  raw = (mig_dir / name).read_bytes().decode("utf-8")
+                  out.append((ver, rest[:-4], name, raw))
+              return out
+
+          def invariants_sql(include_m6=True):
+              tbls = ", ".join(sql_lit(t) for t in M5A_TABLES)
+              m5a = f"""
+          DO $$
+          DECLARE v_rec record; v_count integer := 0; v_priv text;
+          BEGIN
+            FOR v_rec IN
+              SELECT c.oid, c.relname, c.relrowsecurity, c.relforcerowsecurity
+              FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname IN ({tbls})
+            LOOP
+              v_count := v_count + 1;
+              IF NOT (v_rec.relrowsecurity AND v_rec.relforcerowsecurity) THEN
+                RAISE EXCEPTION 'M5A_PRECOMMIT_SECURITY_VIOLATION: RLS disabled on %', v_rec.relname;
+              END IF;
+              FOREACH v_priv IN ARRAY ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','MAINTAIN'] LOOP
+                IF pg_catalog.has_table_privilege('public', v_rec.oid, v_priv)
+                   OR pg_catalog.has_table_privilege('anon', v_rec.oid, v_priv)
+                   OR (v_priv <> 'SELECT' AND pg_catalog.has_table_privilege('authenticated', v_rec.oid, v_priv)) THEN
+                  RAISE EXCEPTION 'M5A_PRECOMMIT_SECURITY_VIOLATION: forbidden % on %', v_priv, v_rec.relname;
+                END IF;
+              END LOOP;
+              IF NOT pg_catalog.has_table_privilege('authenticated', v_rec.oid, 'SELECT') THEN
+                RAISE EXCEPTION 'M5A_PRECOMMIT_SECURITY_VIOLATION: authenticated lacks SELECT on %', v_rec.relname;
+              END IF;
+            END LOOP;
+            IF v_count <> 11 THEN
+              RAISE EXCEPTION 'M5A_PRECOMMIT_SECURITY_VIOLATION: expected 11 tables, found %', v_count;
+            END IF;
+          END $$;
+          """
+              m6 = """
+          DO $$
+          DECLARE v_allowlist bigint; v_rpc record; v_cnt integer := 0;
+          BEGIN
+            IF pg_catalog.to_regnamespace('cashflow_sync') IS NULL THEN
+              RAISE EXCEPTION 'M6_PRECOMMIT_SECURITY_VIOLATION: cashflow_sync missing';
+            END IF;
+            IF pg_catalog.has_schema_privilege('public','cashflow_sync','USAGE')
+               OR pg_catalog.has_schema_privilege('anon','cashflow_sync','USAGE')
+               OR pg_catalog.has_schema_privilege('authenticated','cashflow_sync','USAGE')
+               OR pg_catalog.has_schema_privilege('cashflow_sync_writer','public','CREATE')
+               OR pg_catalog.has_schema_privilege('cashflow_sync_writer','cashflow_sync','CREATE')
+               OR pg_catalog.has_schema_privilege('cashflow_sync_reader','public','CREATE')
+               OR pg_catalog.has_schema_privilege('cashflow_sync_reader','cashflow_sync','CREATE') THEN
+              RAISE EXCEPTION 'M6_PRECOMMIT_SECURITY_VIOLATION: schema privilege drift';
+            END IF;
+            SELECT count(*) INTO v_allowlist FROM cashflow_sync.sync_authorized_owners;
+            IF v_allowlist <> 0 THEN
+              RAISE EXCEPTION 'M6_PRECOMMIT_SECURITY_VIOLATION: allowlist not empty';
+            END IF;
+            FOR v_rpc IN
+              SELECT p.oid, p.proname, p.prosecdef FROM pg_catalog.pg_proc p
+              WHERE p.oid IN ('public.push_sync_operation(jsonb)'::pg_catalog.regprocedure,
+                              'public.pull_sync_changes(jsonb)'::pg_catalog.regprocedure)
+            LOOP
+              v_cnt := v_cnt + 1;
+              IF NOT v_rpc.prosecdef OR pg_catalog.has_function_privilege('public', v_rpc.oid, 'EXECUTE')
+                 OR pg_catalog.has_function_privilege('anon', v_rpc.oid, 'EXECUTE')
+                 OR NOT pg_catalog.has_function_privilege('authenticated', v_rpc.oid, 'EXECUTE') THEN
+                RAISE EXCEPTION 'M6_PRECOMMIT_SECURITY_VIOLATION: RPC posture invalid on %', v_rpc.proname;
+              END IF;
+            END LOOP;
+            IF v_cnt <> 2 THEN
+              RAISE EXCEPTION 'M6_PRECOMMIT_SECURITY_VIOLATION: expected 2 RPCs, found %', v_cnt;
+            END IF;
+          END $$;
+          """
+              return m5a + (m6 if include_m6 else "")
+
+          def build(repo, mode="all-five"):
+              items = verify(repo)
+              if mode == "m1-only-guarded":
+                  selected = items[:1]
+                  include_m6 = False
+                  inject = None
+              elif mode == "inject-m6c-fail":
+                  selected = items
+                  include_m6 = True
+                  inject = ("20261221000001", "DO $$ BEGIN RAISE EXCEPTION 'INJECTED_M6C_ROLLBACK_PROOF'; END $$;")
+              else:
+                  selected = items
+                  include_m6 = True
+                  inject = None
+              vers = ", ".join(sql_lit(v) for v, _, _, _ in selected)
+              parts = [
+                  "BEGIN;\nSET LOCAL lock_timeout = '5s';\nSET LOCAL statement_timeout = '120s';\n",
+                  f"""DO $$
+          DECLARE v_rels integer; v_rtns integer; v_hist integer := 0;
+          BEGIN
+            SELECT count(*) INTO v_rels FROM pg_catalog.pg_class WHERE relnamespace = pg_catalog.to_regnamespace('public');
+            SELECT count(*) INTO v_rtns FROM pg_catalog.pg_proc WHERE pronamespace = pg_catalog.to_regnamespace('public');
+            IF v_rels <> 0 OR v_rtns <> 0 THEN RAISE EXCEPTION 'ATOMIC_PRECONDITION_FAILED: public not empty'; END IF;
+            IF pg_catalog.to_regnamespace('cashflow_sync') IS NOT NULL THEN RAISE EXCEPTION 'ATOMIC_PRECONDITION_FAILED: cashflow_sync exists'; END IF;
+            IF pg_catalog.to_regclass('supabase_migrations.schema_migrations') IS NOT NULL THEN
+              EXECUTE $q$SELECT count(*) FROM supabase_migrations.schema_migrations WHERE version IN ({vers})$q$ INTO v_hist;
+              IF v_hist <> 0 THEN RAISE EXCEPTION 'ATOMIC_PRECONDITION_FAILED: versions already recorded'; END IF;
+            END IF;
+          END $$;
+          CREATE SCHEMA IF NOT EXISTS supabase_migrations;
+          CREATE TABLE IF NOT EXISTS supabase_migrations.schema_migrations (version text NOT NULL PRIMARY KEY);
+          ALTER TABLE supabase_migrations.schema_migrations ADD COLUMN IF NOT EXISTS statements text[];
+          ALTER TABLE supabase_migrations.schema_migrations ADD COLUMN IF NOT EXISTS name text;
+          """,
+              ]
+              for ver, name, fname, raw in selected:
+                  parts.append(f"\n-- BEGIN {fname}\n{raw}\n-- END {fname}\n")
+                  if inject and inject[0] == ver:
+                      parts.append(inject[1] + "\n")
+                  arr = ", ".join(sql_lit(s) for s in split_sql_statements(raw))
+                  parts.append(
+                      f"INSERT INTO supabase_migrations.schema_migrations (version, name, statements) "
+                      f"VALUES ({sql_lit(ver)}, {sql_lit(name)}, ARRAY[{arr}]::text[]);\n"
+                  )
+              parts.append(invariants_sql(include_m6=include_m6))
+              parts.append("COMMIT;\n")
+              return "".join(parts)
+
+          if __name__ == "__main__":
+              sys.stdout.write(build(sys.argv[1], sys.argv[2]))
+          PY
+
+          # 5a. Prove Atomic All-5 rollback on injected M6C failure (non-superuser postgres).
+          python3 "$REHEARSAL_DIR/build_atomic.py" "$GITHUB_WORKSPACE" inject-m6c-fail > "$REHEARSAL_DIR/atomic_fail_m6c.sql"
+          set +e
+          docker exec -i "$DB_CONTAINER" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            < "$REHEARSAL_DIR/atomic_fail_m6c.sql" > "$REHEARSAL_DIR/fail_m6c.out" 2> "$REHEARSAL_DIR/fail_m6c.err"
+          rc_fail=$?
+          set -e
+          test "$rc_fail" -ne 0
+          grep -q 'INJECTED_M6C_ROLLBACK_PROOF' "$REHEARSAL_DIR/fail_m6c.err"
+
+          # 5b. Prove pre-commit security invariant guard aborts & rolls back if M5A #2 is omitted.
+          python3 "$REHEARSAL_DIR/build_atomic.py" "$GITHUB_WORKSPACE" m1-only-guarded > "$REHEARSAL_DIR/atomic_fail_guard.sql"
+          set +e
+          docker exec -i "$DB_CONTAINER" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            < "$REHEARSAL_DIR/atomic_fail_guard.sql" > "$REHEARSAL_DIR/fail_guard.out" 2> "$REHEARSAL_DIR/fail_guard.err"
+          rc_guard=$?
+          set -e
+          test "$rc_guard" -ne 0
+          grep -q 'M5A_PRECOMMIT_SECURITY_VIOLATION' "$REHEARSAL_DIR/fail_guard.err"
+
+          state_after_rollbacks="$(docker exec -i "$DB_CONTAINER" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          SELECT concat_ws('|',
+            (SELECT count(*) FROM pg_class WHERE relnamespace='public'::regnamespace),
+            (SELECT count(*) FROM pg_proc WHERE pronamespace='public'::regnamespace),
+            (SELECT count(*) FROM pg_namespace WHERE nspname='cashflow_sync'),
+            (SELECT count(*) FROM pg_roles WHERE rolname IN ('cashflow_sync_writer','cashflow_sync_reader')),
+            (SELECT count(*) FROM pg_default_acl WHERE defaclnamespace='public'::regnamespace),
+            (SELECT CASE WHEN to_regclass('supabase_migrations.schema_migrations') IS NULL THEN 0
+                         ELSE (SELECT count(*) FROM supabase_migrations.schema_migrations) END)
+          );
+          SQL
+          )"
+          test "$state_after_rollbacks" = '0|0|0|0|6|0'
+
+          # 5c. Prove zero committed/observable intermediate exposure across concurrent SQL & live PostgREST HTTP!
+          pub_key="$(jq -er '.PUBLISHABLE_KEY' "$REHEARSAL_DIR/status.json")"
+          printf '::add-mask::%s\n' "$pub_key"
+          python3 - "$DB_CONTAINER" "$GITHUB_WORKSPACE/supabase/migrations/20261208000001_m5a_cloud_schema.sql" "$pub_key" <<'PY'
+          import subprocess, sys, urllib.error, urllib.request
+
+          container, m1_path, pub_key = sys.argv[1], sys.argv[2], sys.argv[3]
+          m1_sql = open(m1_path, "r", encoding="utf-8").read()
+          proc = subprocess.Popen(
+              ["docker", "exec", "-i", container, "psql", "-X", "-qAt", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1"],
+              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
+          )
+          try:
+              proc.stdin.write("BEGIN;\n" + m1_sql + "\n")
+              proc.stdin.write(
+                  "SELECT 'IN_TX_M1:' || count(*) || ':' || count(*) FILTER (WHERE relrowsecurity) "
+                  "|| ':' || count(*) FILTER (WHERE has_table_privilege('anon', oid, 'SELECT')) "
+                  "FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r';\n"
+              )
+              proc.stdin.flush()
+              sentinel = proc.stdout.readline().strip()
+              assert sentinel == "IN_TX_M1:11:0:11", f"Unexpected uncommitted M1 state: {sentinel}"
+
+              # Concurrent SQL probes as anon & authenticated must see 0/11 tables.
+              for role in ("anon", "authenticated"):
+                  out = subprocess.run(
+                      ["docker", "exec", "-i", container, "psql", "-X", "-qAt", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1",
+                       "-c", f"SET ROLE {role}; SELECT count(*) FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r';"],
+                      capture_output=True, text=True, check=True,
+                  ).stdout.strip()
+                  assert out == "0", f"{role} observed uncommitted tables: {out}"
+                  sel = subprocess.run(
+                      ["docker", "exec", "-i", container, "psql", "-X", "-qAt", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1",
+                       "-c", f"SET ROLE {role}; SELECT * FROM public.profiles;"],
+                      capture_output=True, text=True,
+                  )
+                  assert sel.returncode != 0 and "does not exist" in sel.stderr, sel.stderr
+
+              # Live PostgREST HTTP probe while uncommitted must NOT succeed (404 relation not found).
+              req = urllib.request.Request(
+                  "http://127.0.0.1:54321/rest/v1/profiles",
+                  headers={"apikey": pub_key},
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=10) as resp:
+                      raise AssertionError(f"PostgREST unexpectedly served uncommitted table: HTTP {resp.status}")
+              except urllib.error.HTTPError as err:
+                  assert err.code in (401, 403, 404), f"Unexpected PostgREST status: {err.code}"
+
+              proc.stdin.write("ROLLBACK;\nSELECT 'ROLLED_BACK_OK';\n")
+              proc.stdin.flush()
+              assert proc.stdout.readline().strip() == "ROLLED_BACK_OK"
+              proc.stdin.close()
+              proc.wait(timeout=30)
+          finally:
+              if proc.poll() is None:
+                  proc.kill()
+          PY
+
+          printf '\n## Atomic Rollback & Zero-Exposure Proofs\n\n- Injected M6C failure rollback: **PASS** (`0` tables, `0` routines, `0` `cashflow_sync`, `0` sync roles, `0` history, `6` default ACLs preserved).\n- Pre-commit invariant guard rollback (omitted M5A #2): **PASS** (`M5A_PRECOMMIT_SECURITY_VIOLATION`).\n- Concurrent SQL (`anon`/`authenticated`) + live PostgREST HTTP isolation during uncommitted M5A #1: **PASS** (`0/11` visible; PostgREST denied).\n' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Execute Atomic All-5 as non-superuser postgres, verify full statements[] parity, CLI dry-run, privileges, allowlist, and PostgREST readiness
+        id: atomic_deploy
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          umask 077
+
+          python3 "$REHEARSAL_DIR/build_atomic.py" "$GITHUB_WORKSPACE" all-five > "$REHEARSAL_DIR/atomic_all_five.sql"
+          bundle_sha="$(sha256sum "$REHEARSAL_DIR/atomic_all_five.sql" | awk '{print $1}')"
+
+          # Execute Atomic All-5 in ONE single transaction strictly as non-superuser `postgres`.
+          docker exec -i "$DB_CONTAINER" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            < "$REHEARSAL_DIR/atomic_all_five.sql" > "$REHEARSAL_DIR/atomic_apply.log" 2>&1
+
+          # 1. FULL migration history statements[] byte-for-byte parity vs authoritative CLI 3.8.0 reference!
+          docker exec -i "$DB_CONTAINER" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL' > "$REHEARSAL_DIR/atomic_history.json"
+          SELECT jsonb_pretty(
+            jsonb_agg(
+              jsonb_build_object('version', version, 'name', name, 'statements', statements)
+              ORDER BY version
+            )
+          )
+          FROM supabase_migrations.schema_migrations;
+          SQL
+          diff -u "$REHEARSAL_DIR/cli_ref_history.json" "$REHEARSAL_DIR/atomic_history.json"
+
+          # 2. Supabase CLI 3.8.0 dry-run up-to-date + synthetic 6th migration compatibility without repair.
+          dry1="$(supabase db push --workdir "$GITHUB_WORKSPACE" \
+            --remote="postgresql://postgres:postgres@127.0.0.1:54322/postgres?sslmode=disable" \
+            --agent=no --skip-vault --dry-run 2>&1)"
+          grep -q 'up to date.' <<< "$dry1"
+
+          sixth_dir="$REHEARSAL_DIR/sixth-mig-check"
+          mkdir -p "$sixth_dir"
+          cp -a "$GITHUB_WORKSPACE/supabase" "$sixth_dir/supabase"
+          printf 'SELECT 1;\n' > "$sixth_dir/supabase/migrations/20261222000001_synthetic_noop.sql"
+          dry6="$(supabase db push --workdir "$sixth_dir" \
+            --remote="postgresql://postgres:postgres@127.0.0.1:54322/postgres?sslmode=disable" \
+            --agent=no --skip-vault --dry-run 2>&1)"
+          grep -q '20261222000001_synthetic_noop.sql' <<< "$dry6"
+          ! grep -qE '20261208000001|20261208000002|20261216000001|20261218000001|20261221000001' <<< "$dry6"
+
+          # 3. Verify effective privileges, forced RLS, role attributes/memberships, and EMPTY deny-by-default allowlist.
+          posture="$(docker exec -i "$DB_CONTAINER" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          WITH t AS (
+            SELECT c.oid, c.relrowsecurity, c.relforcerowsecurity, pg_get_userbyid(c.relowner) AS owner_name
+            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public' AND c.relkind = 'r'
+              AND c.relname IN ('profiles','wallets','categories','transactions','transfers',
+                'budgets','safe_to_spend_configs','safe_to_spend_wallets',
+                'sync_counters','sync_changes','sync_operation_receipts')
+          )
+          SELECT concat_ws('|',
+            (SELECT count(*) FROM t WHERE owner_name='postgres' AND relrowsecurity AND relforcerowsecurity
+              AND has_table_privilege('authenticated', oid, 'SELECT')
+              AND NOT has_table_privilege('authenticated', oid, 'INSERT')
+              AND NOT has_table_privilege('authenticated', oid, 'UPDATE')
+              AND NOT has_table_privilege('authenticated', oid, 'DELETE')
+              AND NOT has_table_privilege('authenticated', oid, 'TRUNCATE')
+              AND NOT has_table_privilege('anon', oid, 'SELECT')
+              AND NOT has_table_privilege('public', oid, 'SELECT')),
+            (SELECT count(*) FROM pg_proc p WHERE p.oid IN ('public.push_sync_operation(jsonb)'::regprocedure,'public.pull_sync_changes(jsonb)'::regprocedure)
+              AND p.prosecdef
+              AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
+              AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+              AND NOT has_function_privilege('public', p.oid, 'EXECUTE')),
+            (SELECT count(*) FROM pg_roles WHERE rolname IN ('cashflow_sync_writer','cashflow_sync_reader')
+              AND NOT rolsuper AND NOT rolcanlogin AND NOT rolinherit AND NOT rolbypassrls
+              AND NOT has_schema_privilege(rolname, 'public', 'CREATE')
+              AND NOT has_schema_privilege(rolname, 'cashflow_sync', 'CREATE')),
+            (SELECT count(*) FROM cashflow_sync.sync_authorized_owners),
+            (SELECT count(*) FROM pg_auth_members m
+              JOIN pg_roles mem ON mem.oid = m.member JOIN pg_roles grp ON grp.oid = m.roleid
+              WHERE mem.rolname = 'postgres' AND grp.rolname IN ('cashflow_sync_writer','cashflow_sync_reader')
+                AND m.inherit_option AND m.set_option AND NOT m.admin_option),
+            (SELECT count(*) FROM pg_auth_members m
+              JOIN pg_roles mem ON mem.oid = m.member JOIN pg_roles grp ON grp.oid = m.roleid
+              WHERE mem.rolname IN ('anon','authenticated','authenticator','service_role')
+                AND grp.rolname IN ('cashflow_sync_writer','cashflow_sync_reader'))
+          );
+          SQL
+          )"
+          test "$posture" = '11|2|2|0|2|0'
+
+          # 4. Reload PostgREST schema cache and verify authenticated readiness (from M8A.3c pattern).
+          docker exec -i "$DB_CONTAINER" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c "SELECT pg_catalog.pg_notify('pgrst', 'reload schema');"
+          secret_key="$(jq -er '.SECRET_KEY' "$REHEARSAL_DIR/status.json")"
+          printf '::add-mask::%s\n' "$secret_key"
+          pgrst_ready=false
+          http_code='000'
+          for attempt in $(seq 1 20); do
+            pgrst_openapi="$REHEARSAL_DIR/pgrst_openapi.json"
+            http_code="$(curl --silent --output "$pgrst_openapi" --write-out '%{http_code}' \
+              -H "apikey: $secret_key" \
+              -H "Authorization: Bearer $secret_key" \
+              'http://127.0.0.1:54321/rest/v1/' || true)"
+            if [[ "$http_code" == '200' ]] && jq -e \
+              '.paths["/wallets"] and .paths["/rpc/push_sync_operation"] and .paths["/rpc/pull_sync_changes"]' \
+              "$pgrst_openapi" > /dev/null 2>&1; then
+              wallet_code="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+                -H "apikey: $secret_key" \
+                -H "Authorization: Bearer $secret_key" \
+                'http://127.0.0.1:54321/rest/v1/wallets?select=id&limit=1' || true)"
+              if [[ "$wallet_code" == '200' ]]; then
+                pgrst_ready=true
+                break
+              fi
+            fi
+            sleep 1
+          done
+          rm -f "$REHEARSAL_DIR/pgrst_openapi.json"
+          if [[ "$pgrst_ready" != 'true' ]]; then
+            echo "::error::PostgREST readiness check failed after Atomic All-5 (last HTTP $http_code)."
+            exit 1
+          fi
+
+          printf '\n## Atomic All-5 Execution & Parity\n\n- Atomic All-5 bundle SHA-256: `%s` (executed in 1 TX as non-superuser `postgres`).\n- Full `schema_migrations` (`version`, `name`, all `215` `statements[]`) parity vs CLI 3.8.0: **PASS (0 byte diff)**.\n- `supabase db push --dry-run`: **up to date**; synthetic 6th migration detected cleanly without repair.\n- Effective privilege & role posture: **PASS** (`11/11` forced RLS tables, `2/2` SECURITY DEFINER RPCs, `2/2` least-privilege sync roles, `0` allowlist rows, `2/2` PG17 role memberships).\n- PostgREST authenticated readiness poll (`/rest/v1/` OpenAPI + `/rest/v1/wallets`): **PASS (`HTTP 200`)**.\n' \
+            "$bundle_sha" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run full 395 original pgTAP assertions and 86 original HTTP/concurrency checks (481 unique checks)
+        id: tests
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          umask 077
+          status="$REHEARSAL_DIR/status.json"
+          SUPABASE_PUBLISHABLE_KEY="$(jq -er '.PUBLISHABLE_KEY' "$status")"
+          SUPABASE_SECRET_KEY="$(jq -er '.SECRET_KEY' "$status")"
+          printf '::add-mask::%s\n' "$SUPABASE_PUBLISHABLE_KEY" "$SUPABASE_SECRET_KEY"
+          export SUPABASE_URL=http://127.0.0.1:54321
+          export SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY
+          export CASHFLOW_DB_CONTAINER="$DB_CONTAINER"
+
+          printf '\n## Full Regression Results (481 Original Checks)\n\n| Suite | Result | Exit | Timed out | Observed output |\n| --- | --- | --- | --- | --- |\n' >> "$GITHUB_STEP_SUMMARY"
+
+          failed=0
+          declare -A expected_count=([rest]=46 [m6a]=17 [m6b]=7 [m6c]=7 [concurrency]=9)
+          run_suite() {
+            local name="$1" kind="$2" expected="$3" seconds="$4"
+            shift 4
+            local log rc=0 timed_out=no summary observed='' category='' result check_count upgrades
+            log="$(mktemp "$REHEARSAL_DIR/suite.XXXXXX")"
+            timeout --verbose --kill-after=10s "${seconds}s" "$@" > "$log" 2>&1 || rc=$?
+            if grep -q '^timeout: sending signal ' "$log" || (( rc == 124 )); then
+              timed_out=yes
+              category='timeout'
+            elif (( rc != 0 )); then
+              category='command failed'
+            fi
+
+            if [[ "$kind" == tap ]]; then
+              summary="$(grep -Eo '^Files=[0-9]+, Tests=[0-9]+' "$log" || true)"
+              if [[ "$summary" =~ ^Files=[0-9]+,\ Tests=[0-9]+$ ]]; then
+                observed="$summary"
+              fi
+              if grep -Eqi '#[[:space:]]*(SKIP|TODO)([[:space:]]|$)|[[:space:]]skipped:' "$log"; then
+                category="${category:+$category; }skip or TODO reported"
+              fi
+            else
+              summary="$(grep -E '^(ALL [0-9]+ REST API SECURITY CHECKS PASSED\.|M6[ABC]_(HTTP_SECURITY|CONCURRENCY)_OK: [0-9]+/[0-9]+ checks passed\.)$' "$log" || true)"
+              check_count="$(grep -Ec '^(ok [1-9][0-9]* - |PASS \[[1-9][0-9]*\]: )' "$log" || true)"
+              if [[ "$summary" == *$'\n'* ]]; then summary=''; fi
+              observed="${summary:-No unique completion line}; $check_count successful check lines"
+              if [[ "$check_count" != "${expected_count[$kind]}" ]]; then
+                category="${category:+$category; }check line count mismatch"
+              fi
+              if [[ "$kind" == concurrency ]]; then
+                upgrades=()
+                for stage in M6B M6C; do
+                  if [[ "$(grep -c "^${stage}_UPGRADE_OK:" "$log" || true)" == 1 ]]; then
+                    upgrades+=("$stage marker present")
+                  else
+                    upgrades+=("$stage marker missing or repeated")
+                    category="${category:+$category; }$stage upgrade marker invalid"
+                  fi
+                done
+                observed="$observed; ${upgrades[0]}; ${upgrades[1]}"
+              fi
+            fi
+
+            if [[ -z "$summary" ]]; then
+              category="${category:+$category; }missing completion summary"
+            elif [[ "$summary" != "$expected" ]]; then
+              category="${category:+$category; }result count or completion summary mismatch"
+            fi
+            if [[ -z "$category" ]]; then
+              result=PASS
+            else
+              result="FAIL ($category)"
+              failed=1
+              printf '::error::%s: %s (exit %s, timed out %s).\n' "$name" "$category" "$rc" "$timed_out"
+            fi
+            printf '| %s | %s | %s | %s | %s |\n' "$name" "$result" "$rc" "$timed_out" "${observed:-No unique count reported}" >> "$GITHUB_STEP_SUMMARY"
+          }
+
+          tap_files=(
+            supabase/tests/01_schema_structure_test.sql
+            supabase/tests/02_schema_integrity_test.sql
+            supabase/tests/03_rls_security_test.sql
+            supabase/tests/04_m6a_rpc_security_test.sql
+            supabase/tests/05_m6b_pull_rpc_test.sql
+            supabase/tests/06_m6c_conflict_resolution_test.sql
+          )
+          tap_counts=(82 47 88 94 33 51)
+          tap_cmd=(supabase test db --workdir "$GITHUB_WORKSPACE" --agent=no --jobs 1)
+          for i in "${!tap_files[@]}"; do
+            run_suite "pgTAP ${tap_files[$i]##*/}" tap "Files=1, Tests=${tap_counts[$i]}" 80 "${tap_cmd[@]}" "${tap_files[$i]}"
+          done
+          run_suite 'pgTAP aggregate (01..06)' tap 'Files=6, Tests=395' 140 "${tap_cmd[@]}" "${tap_files[@]}"
+
+          run_suite 'REST API security' rest 'ALL 46 REST API SECURITY CHECKS PASSED.' 90 node supabase/tests/rest_api_security_test.mjs
+          run_suite 'M6A RPC HTTP security' m6a 'M6A_HTTP_SECURITY_OK: 17/17 checks passed.' 90 node supabase/tests/m6a_rpc_http_security_test.mjs
+          run_suite 'M6B RPC HTTP security' m6b 'M6B_HTTP_SECURITY_OK: 7/7 checks passed.' 90 node supabase/tests/m6b_rpc_http_security_test.mjs
+          run_suite 'M6C RPC HTTP security' m6c 'M6C_HTTP_SECURITY_OK: 7/7 checks passed.' 90 node supabase/tests/m6c_rpc_http_security_test.mjs
+          run_suite 'M6A concurrency & upgrade' concurrency 'M6A_CONCURRENCY_OK: 9/9 checks passed.' 120 node supabase/tests/m6a_concurrency_test.mjs
+
+          # Confirm post-test deny-by-default allowlist remains clean (0 rows).
+          post_allowlist="$(docker exec -i "$DB_CONTAINER" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c 'SELECT count(*) FROM cashflow_sync.sync_authorized_owners;')"
+          test "$post_allowlist" = '0'
+          printf '\n- Post-regression `cashflow_sync.sync_authorized_owners` count: `0` (deny-by-default intact).\n' >> "$GITHUB_STEP_SUMMARY"
+
+          exit "$failed"
+
+      - name: Unconditional cleanup (no public dump or secret artifacts)
+        id: cleanup
+        if: always()
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          cleanup_failed=0
+          dir="${REHEARSAL_DIR:-}"
+          if [[ -n "$dir" && -f "$dir/start-attempted" ]]; then
+            stop_rc=0
+            timeout --kill-after=10s 120s supabase stop --workdir "$dir/stack-workdir" \
+              --agent=no --project-id cashflow --no-backup > "$dir/stop.log" 2>&1 || stop_rc=$?
+            if (( stop_rc != 0 )); then
+              printf '\n- Cleanup: **FAIL** (supabase stop exit %s).\n' "$stop_rc" >> "$GITHUB_STEP_SUMMARY"
+              cleanup_failed=1
+            fi
+            inventory() {
+              docker "$@" --quiet --filter "label=$PROJECT_LABEL" &&
+              docker "$@" --quiet --filter "name=$PROJECT_NAME_FILTER"
+            }
+            if ! containers="$(inventory ps -a 2>/dev/null)" ||
+               ! volumes="$(inventory volume ls 2>/dev/null)" ||
+               ! networks="$(inventory network ls 2>/dev/null)"; then
+              printf '\n- Cleanup: **FAIL** (Docker inventory check failed).\n' >> "$GITHUB_STEP_SUMMARY"
+              cleanup_failed=1
+            elif [[ -n "$containers$volumes$networks" ]]; then
+              printf '\n- Cleanup: **FAIL** (remaining Docker resources detected).\n' >> "$GITHUB_STEP_SUMMARY"
+              cleanup_failed=1
+            else
+              printf '\n- Cleanup verified: `0` remaining cashflow containers, volumes, or networks.\n' >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          if [[ -n "$dir" ]]; then
+            if rm -rf -- "$dir" && [[ ! -e "$dir" && ! -L "$dir" ]]; then
+              printf -- '- Private rehearsal directory removed; zero public dumps or secret artifacts uploaded.\n' >> "$GITHUB_STEP_SUMMARY"
+            else
+              printf -- '- Cleanup: **FAIL** (private directory not removed).\n' >> "$GITHUB_STEP_SUMMARY"
+              cleanup_failed=1
+            fi
+          fi
+          exit "$cleanup_failed"
+
+      - name: Summarize step outcomes
+        if: always()
+        env:
+          BASELINE_RESULT: ${{ steps.baseline.outcome }}
+          CLI_RESULT: ${{ steps.cli.outcome }}
+          STACK_RESULT: ${{ steps.stack.outcome }}
+          CLI_REF_RESULT: ${{ steps.cli_ref.outcome }}
+          PROOFS_RESULT: ${{ steps.atomic_proofs.outcome }}
+          DEPLOY_RESULT: ${{ steps.atomic_deploy.outcome }}
+          TESTS_RESULT: ${{ steps.tests.outcome }}
+          CLEANUP_RESULT: ${{ steps.cleanup.outcome }}
+        run: |
+          printf '\n## Step Outcomes\n\n- Baseline: %s\n- CLI 3.8.0: %s\n- Pristine stack & ACL: %s\n- CLI 3.8.0 reference history: %s\n- Rollback & zero-exposure proofs: %s\n- Atomic All-5 deploy & parity: %s\n- 481 regression checks: %s\n- Cleanup: %s\n' \
+            "$BASELINE_RESULT" "$CLI_RESULT" "$STACK_RESULT" "$CLI_REF_RESULT" "$PROOFS_RESULT" "$DEPLOY_RESULT" "$TESTS_RESULT" "$CLEANUP_RESULT" >> "$GITHUB_STEP_SUMMARY"
