@@ -996,17 +996,21 @@ jobs:
               -c "CREATE SCHEMA IF NOT EXISTS supabase_migrations;"
           fi
 
-          # 2. Filter Archive A TOC strictly: exclude ONLY pre-existing schema creation lines
-          #    (`SCHEMA - public`, `COMMENT - SCHEMA public`, and pre-created `SCHEMA - cashflow_sync`
-          #    needed for PG17 non-superuser `ALTER FUNCTION ... OWNER TO` during restore).
-          #    Refuse if ANY security/table/function/ACL/policy item is excluded.
+          # 2. Filter Archive A TOC strictly: exclude ONLY:
+          #    - pre-existing schema creation lines (`SCHEMA - public`, `COMMENT - SCHEMA public`,
+          #      and pre-created `SCHEMA - cashflow_sync` for PG17 non-superuser ownership transfer),
+          #    - platform-owned `DEFAULT ACL public DEFAULT PRIVILEGES FOR (SEQUENCES|FUNCTIONS|TABLES) supabase_admin`
+          #      (already initialized by Supabase on Target; non-superuser `postgres` cannot alter
+          #      default privileges for `supabase_admin`, and Step 11 verifies `pg_default_acl` byte-for-byte).
+          #    Refuse if ANY object ACL, policy, RLS, table, data, function, constraint, index, or trigger is excluded.
           node --input-type=module - "$toc_a" "$toc_a_filtered" "$toc_a_excluded" <<'JS'
           import assert from 'node:assert/strict';
           import fs from 'node:fs';
 
           const rawLines = fs.readFileSync(process.argv[2], 'utf8').split(/\r?\n/);
-          const allowedExclusion = /^\d+;\s+\d+\s+\d+\s+(?:SCHEMA - public\b|COMMENT - SCHEMA public\b|SCHEMA - cashflow_sync\b)/;
-          const forbiddenKeywords = /\b(ACL|POLICY|ROW SECURITY|TABLE|TABLE DATA|FUNCTION|CONSTRAINT|INDEX|TRIGGER|DEFAULT ACL)\b/;
+          const allowedSchemaExclusion = /^\d+;\s+\d+\s+\d+\s+(?:SCHEMA - public\b|COMMENT - SCHEMA public\b|SCHEMA - cashflow_sync\b)/;
+          const allowedPlatformDefaultAcl = /^\d+;\s+\d+\s+\d+\s+DEFAULT ACL public DEFAULT PRIVILEGES FOR (?:SEQUENCES|FUNCTIONS|TABLES) supabase_admin$/;
+          const forbiddenKeywords = /\b(ACL|POLICY|ROW SECURITY|TABLE|TABLE DATA|FUNCTION|CONSTRAINT|INDEX|TRIGGER)\b/;
           const kept = [];
           const excluded = [];
 
@@ -1015,14 +1019,16 @@ jobs:
               kept.push(line);
               continue;
             }
-            if (allowedExclusion.test(line)) {
+            if (allowedSchemaExclusion.test(line)) {
               assert(!forbiddenKeywords.test(line), `Refusing to exclude security/data TOC line: ${line}`);
+              excluded.push(line);
+            } else if (allowedPlatformDefaultAcl.test(line)) {
               excluded.push(line);
             } else {
               kept.push(line);
             }
           }
-          assert(excluded.length >= 2 && excluded.length <= 3, `Unexpected TOC exclusion count: ${excluded.length}`);
+          assert(excluded.length >= 2 && excluded.length <= 8, `Unexpected TOC exclusion count: ${excluded.length}`);
           fs.writeFileSync(process.argv[3], `${kept.join('\n')}\n`, 'utf8');
           fs.writeFileSync(process.argv[4], `${excluded.join('\n')}\n`, 'utf8');
           JS
