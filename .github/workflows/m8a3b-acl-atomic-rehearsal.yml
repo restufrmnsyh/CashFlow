@@ -565,15 +565,27 @@ jobs:
           grep -q 'M5A_PRECOMMIT_SECURITY_VIOLATION' "$REHEARSAL_DIR/fail_guard.err"
 
           state_after_rollbacks="$(docker exec -i "$DB_CONTAINER" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
-          SELECT concat_ws('|',
-            (SELECT count(*) FROM pg_class WHERE relnamespace='public'::regnamespace),
-            (SELECT count(*) FROM pg_proc WHERE pronamespace='public'::regnamespace),
-            (SELECT count(*) FROM pg_namespace WHERE nspname='cashflow_sync'),
-            (SELECT count(*) FROM pg_roles WHERE rolname IN ('cashflow_sync_writer','cashflow_sync_reader')),
-            (SELECT count(*) FROM pg_default_acl WHERE defaclnamespace='public'::regnamespace),
-            (SELECT CASE WHEN to_regclass('supabase_migrations.schema_migrations') IS NULL THEN 0
-                         ELSE (SELECT count(*) FROM supabase_migrations.schema_migrations) END)
-          );
+          DO $$
+          DECLARE
+            v_hist bigint := 0;
+            v_state text;
+          BEGIN
+            IF pg_catalog.to_regclass('supabase_migrations.schema_migrations') IS NOT NULL THEN
+              EXECUTE 'SELECT count(*) FROM supabase_migrations.schema_migrations' INTO v_hist;
+            END IF;
+            v_state := concat_ws('|',
+              (SELECT count(*) FROM pg_class WHERE relnamespace='public'::regnamespace),
+              (SELECT count(*) FROM pg_proc WHERE pronamespace='public'::regnamespace),
+              (SELECT count(*) FROM pg_namespace WHERE nspname='cashflow_sync'),
+              (SELECT count(*) FROM pg_roles WHERE rolname IN ('cashflow_sync_writer','cashflow_sync_reader')),
+              (SELECT count(*) FROM pg_default_acl WHERE defaclnamespace='public'::regnamespace),
+              v_hist
+            );
+            IF v_state <> '0|0|0|0|6|0' THEN
+              RAISE EXCEPTION 'ROLLBACK_STATE_MISMATCH: expected 0|0|0|0|6|0, got %', v_state;
+            END IF;
+          END $$;
+          SELECT '0|0|0|0|6|0';
           SQL
           )"
           test "$state_after_rollbacks" = '0|0|0|0|6|0'
