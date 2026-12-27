@@ -969,6 +969,18 @@ jobs:
           CREATE SCHEMA IF NOT EXISTS cashflow_sync;
           GRANT CREATE ON SCHEMA cashflow_sync TO cashflow_sync_writer;
           GRANT CREATE ON SCHEMA public TO cashflow_sync_writer, cashflow_sync_reader;
+          -- Prevent pg_restore-created objects from silently inheriting permissive Supabase
+          -- default privileges for PUBLIC/anon/authenticated/service_role. pg_restore only
+          -- emits GRANTs (not REVOKEs against target default ACLs), so clearing postgres
+          -- default ACLs before restore ensures Archive A's exact ACL TOC entries are applied
+          -- cleanly onto zero privileges (and Archive A's postgres DEFAULT ACL entries restore
+          -- default privileges afterward; verified byte-for-byte by Step 11).
+          ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+            REVOKE ALL ON TABLES FROM PUBLIC, anon, authenticated, service_role;
+          ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+            REVOKE ALL ON FUNCTIONS FROM PUBLIC, anon, authenticated, service_role;
+          ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+            REVOKE ALL ON SEQUENCES FROM PUBLIC, anon, authenticated, service_role;
           INSERT INTO auth.users (id, aud, role, email, created_at, updated_at) VALUES
             ('$SYNTHETIC_OWNER_A', 'authenticated', 'authenticated', 'm8a3c-owner-a@example.invalid', '2025-11-01T00:00:00.000Z', '2025-11-01T00:00:00.000Z'),
             ('$SYNTHETIC_OWNER_B', 'authenticated', 'authenticated', 'm8a3c-owner-b@example.invalid', '2025-11-01T00:00:00.000Z', '2025-11-01T00:00:00.000Z');
@@ -1277,6 +1289,12 @@ jobs:
           CREATE SCHEMA IF NOT EXISTS cashflow_sync;
           GRANT CREATE ON SCHEMA cashflow_sync TO cashflow_sync_writer;
           GRANT CREATE ON SCHEMA public TO cashflow_sync_writer, cashflow_sync_reader;
+          ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+            REVOKE ALL ON TABLES FROM PUBLIC, anon, authenticated, service_role;
+          ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+            REVOKE ALL ON FUNCTIONS FROM PUBLIC, anon, authenticated, service_role;
+          ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+            REVOKE ALL ON SEQUENCES FROM PUBLIC, anon, authenticated, service_role;
           SQL
           v04_restore_rc=0
           timeout --kill-after=10s 120s docker exec "$DST_DB_CONTAINER" \
