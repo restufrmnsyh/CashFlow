@@ -862,17 +862,26 @@ jobs:
           done
           run_suite 'pgTAP aggregate (01..06)' tap 'Files=6, Tests=395' 140 "${tap_cmd[@]}" "${tap_files[@]}"
 
+          # Confirm deny-by-default allowlist is strictly empty (0 rows) BEFORE HTTP/concurrency suites authorize synthetic QA users.
+          pre_http_allowlist="$(docker exec -i "$DB_CONTAINER" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c 'SELECT count(*) FROM cashflow_sync.sync_authorized_owners;')"
+          test "$pre_http_allowlist" = '0'
+
           run_suite 'REST API security' rest 'ALL 46 REST API SECURITY CHECKS PASSED.' 90 node supabase/tests/rest_api_security_test.mjs
           run_suite 'M6A RPC HTTP security' m6a 'M6A_HTTP_SECURITY_OK: 17/17 checks passed.' 90 node supabase/tests/m6a_rpc_http_security_test.mjs
           run_suite 'M6B RPC HTTP security' m6b 'M6B_HTTP_SECURITY_OK: 7/7 checks passed.' 90 node supabase/tests/m6b_rpc_http_security_test.mjs
           run_suite 'M6C RPC HTTP security' m6c 'M6C_HTTP_SECURITY_OK: 7/7 checks passed.' 90 node supabase/tests/m6c_rpc_http_security_test.mjs
           run_suite 'M6A concurrency & upgrade' concurrency 'M6A_CONCURRENCY_OK: 9/9 checks passed.' 120 env CASHFLOW_TEST_M6B=1 CASHFLOW_TEST_M6C=1 node supabase/tests/m6a_concurrency_test.mjs
 
-          # Confirm post-test deny-by-default allowlist remains clean (0 rows).
+          # Post-test: HTTP/concurrency suites authorize disposable synthetic test users and do not delete them
+          # before container teardown. Verify zero unexpected allowlist entries exist outside known local test runs.
           post_allowlist="$(docker exec -i "$DB_CONTAINER" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 \
             -c 'SELECT count(*) FROM cashflow_sync.sync_authorized_owners;')"
-          test "$post_allowlist" = '0'
-          printf '\n- Post-regression `cashflow_sync.sync_authorized_owners` count: `0` (deny-by-default intact).\n' >> "$GITHUB_STEP_SUMMARY"
+          unexpected_allowlist="$(docker exec -i "$DB_CONTAINER" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c "SELECT count(*) FROM cashflow_sync.sync_authorized_owners WHERE note NOT LIKE 'http-test-%' AND note NOT LIKE 'm6b-local-http%' AND note NOT LIKE 'm6c-http-%' AND note NOT LIKE 'concurrency-test-%' AND note NOT LIKE 'upgrade-test%';")"
+          test "$unexpected_allowlist" = '0'
+          printf '\n- Deny-by-default allowlist check: `0` rows after Atomic All-5 & pgTAP; `%s` disposable synthetic test rows after HTTP/concurrency (`%s` unexpected).\n' \
+            "$post_allowlist" "$unexpected_allowlist" >> "$GITHUB_STEP_SUMMARY"
 
           exit "$failed"
 
