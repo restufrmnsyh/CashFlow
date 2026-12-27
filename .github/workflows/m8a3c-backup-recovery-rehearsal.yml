@@ -164,7 +164,7 @@ jobs:
             FROM information_schema.columns
            WHERE table_schema = 'supabase_migrations' AND table_name = 'schema_migrations'
            ORDER BY ordinal_position;
-          SELECT 'mig_con|' || con.conname || '|' || con.contype || '|' || pg_get_constraintdef(con.oid)
+          SELECT 'mig_con|' || con.conname::text || '|' || con.contype::text || '|' || pg_get_constraintdef(con.oid)
             FROM pg_constraint con
             JOIN pg_class c ON c.oid = con.conrelid
             JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -194,7 +194,7 @@ jobs:
           SELECT 'sync_authorized_owners|' || coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.user_id)::text FROM cashflow_sync.sync_authorized_owners t), '[]');
 
           SELECT '=== 4. CONSTRAINTS AND INDEXES ===';
-          SELECT n.nspname || '.' || c.relname || '|' || con.conname || '|' || con.contype || '|' || pg_get_constraintdef(con.oid)
+          SELECT n.nspname::text || '.' || c.relname::text || '|' || con.conname::text || '|' || con.contype::text || '|' || pg_get_constraintdef(con.oid)
             FROM pg_constraint con
             JOIN pg_class c ON c.oid = con.conrelid
             JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -227,8 +227,8 @@ jobs:
             FROM pg_namespace n
            WHERE n.nspname IN ('public', 'cashflow_sync')
            ORDER BY 1;
-          SELECT 'default_acl|' || coalesce(n.nspname, '<global>') || '|role=' || pg_get_userbyid(d.defaclrole) ||
-                 '|objtype=' || d.defaclobjtype || '|acl=' ||
+          SELECT 'default_acl|' || coalesce(n.nspname::text, '<global>') || '|role=' || pg_get_userbyid(d.defaclrole)::text ||
+                 '|objtype=' || d.defaclobjtype::text || '|acl=' ||
                  coalesce((SELECT string_agg(a::text, ',' ORDER BY a::text) FROM unnest(d.defaclacl) AS a), '<null>')
             FROM pg_default_acl d
             LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace
@@ -264,22 +264,22 @@ jobs:
            ORDER BY 1;
 
           SELECT '=== 8. FUNCTIONS, DEFINITIONS, SECURITY PROPERTIES AND EXECUTE ACL ===';
-          SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' ||
-                 '|owner=' || pg_get_userbyid(p.proowner) ||
+          SELECT n.nspname::text || '.' || p.proname::text || '(' || pg_get_function_identity_arguments(p.oid) || ')' ||
+                 '|owner=' || pg_get_userbyid(p.proowner)::text ||
                  '|secdef=' || p.prosecdef::text ||
-                 '|vol=' || p.provolatile ||
+                 '|vol=' || p.provolatile::text ||
                  '|cfg=' || coalesce(array_to_string(p.proconfig, ','), '<null>') ||
                  '|def_sha256=' || encode(sha256(convert_to(pg_get_functiondef(p.oid), 'UTF8')), 'hex')
             FROM pg_proc p
             JOIN pg_namespace n ON n.oid = p.pronamespace
-           WHERE n.nspname IN ('public', 'cashflow_sync')
+           WHERE n.nspname IN ('public', 'cashflow_sync') AND p.prokind = 'f'
            ORDER BY 1;
-          SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')|' ||
+          SELECT n.nspname::text || '.' || p.proname::text || '(' || pg_get_function_identity_arguments(p.oid) || ')|' ||
                  r.rolname || '|EXECUTE=' || has_function_privilege(r.rolname, p.oid, 'EXECUTE')::text
             FROM pg_proc p
             JOIN pg_namespace n ON n.oid = p.pronamespace
             CROSS JOIN (VALUES ('public'), ('anon'), ('authenticated'), ('cashflow_sync_writer'), ('cashflow_sync_reader')) AS r(rolname)
-           WHERE n.nspname IN ('public', 'cashflow_sync')
+           WHERE n.nspname IN ('public', 'cashflow_sync') AND p.prokind = 'f'
            ORDER BY 1;
 
           SELECT '=== 9. TRIGGERS, SEQUENCES AND PG17 CLUSTER ROLE ATTRIBUTES & MEMBERSHIPS ===';
@@ -1036,30 +1036,42 @@ jobs:
 
           docker exec "$DST_DB_CONTAINER" rm -f /tmp/archive_a.dump /tmp/archive_a_filtered.toc /tmp/archive_b.dump
 
-          # 4. Reload PostgREST schema cache and poll until restored public.wallets is loaded.
+          # 4. Reload PostgREST schema cache and verify PostgREST itself exposes restored tables & RPCs.
           docker exec -i "$DST_DB_CONTAINER" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 \
             -c "SELECT pg_catalog.pg_notify('pgrst', 'reload schema');"
-          dst_pub_key="$(jq -er '.PUBLISHABLE_KEY' "$REHEARSAL_DIR/target-status.json")"
-          printf '::add-mask::%s\n' "$dst_pub_key"
+          dst_secret_key="$(jq -er '.SECRET_KEY' "$REHEARSAL_DIR/target-status.json")"
+          printf '::add-mask::%s\n' "$dst_secret_key"
           pgrst_ready=false
+          http_code='000'
           for attempt in $(seq 1 20); do
-            http_code="$(curl --silent --output /dev/null --write-out '%{http_code}' \
-              -H "apikey: $dst_pub_key" \
-              'http://127.0.0.1:54321/rest/v1/wallets?select=id&limit=1' || true)"
-            if [[ "$http_code" == '401' || "$http_code" == '403' ]]; then
-              pgrst_ready=true
-              break
+            pgrst_openapi="$REHEARSAL_DIR/pgrst_openapi.json"
+            http_code="$(curl --silent --output "$pgrst_openapi" --write-out '%{http_code}' \
+              -H "apikey: $dst_secret_key" \
+              -H "Authorization: Bearer $dst_secret_key" \
+              'http://127.0.0.1:54321/rest/v1/' || true)"
+            if [[ "$http_code" == '200' ]] && jq -e \
+              '.paths["/wallets"] and .paths["/rpc/push_sync_operation"] and .paths["/rpc/pull_sync_changes"]' \
+              "$pgrst_openapi" > /dev/null 2>&1; then
+              wallet_code="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+                -H "apikey: $dst_secret_key" \
+                -H "Authorization: Bearer $dst_secret_key" \
+                'http://127.0.0.1:54321/rest/v1/wallets?select=id&limit=1' || true)"
+              if [[ "$wallet_code" == '200' ]]; then
+                pgrst_ready=true
+                break
+              fi
             fi
             sleep 1
           done
+          rm -f "$REHEARSAL_DIR/pgrst_openapi.json"
           if [[ "$pgrst_ready" != 'true' ]]; then
-            echo "::error::PostgREST schema cache did not become ready after restore (last HTTP $http_code)."
+            echo "::error::PostgREST schema cache did not expose restored endpoints after restore (last OpenAPI HTTP $http_code)."
             exit 1
           fi
 
           excluded_count="$(wc -l < "$toc_a_excluded" | tr -d ' ')"
-          printf '\n## Restore Result\n\n- Archive A & B SHA-256 re-verified immediately before restore.\n- Archive A restored cleanly without `--no-owner` or `--no-acl` (%s non-security pre-existing `public` schema TOC line(s) excluded; verified by full schema owner & ACL parity).\n- Archive B migration ledger restored cleanly (`target_table_preexisted=%s`).\n- PostgREST schema cache reloaded and readiness-polled (`HTTP %s` on unauthenticated `/rest/v1/wallets`).\n' \
-            "$excluded_count" "$dst_mig_exists" "$http_code" >> "$GITHUB_STEP_SUMMARY"
+          printf '\n## Restore Result\n\n- Archive A & B SHA-256 re-verified immediately before restore.\n- Archive A restored cleanly without `--no-owner` or `--no-acl` (%s non-security pre-existing `public` schema TOC line(s) excluded; verified by full schema owner & ACL parity).\n- Archive B migration ledger restored cleanly (`target_table_preexisted=%s`).\n- PostgREST schema cache reloaded and verified via authenticated OpenAPI (`/wallets`, `/rpc/push_sync_operation`, `/rpc/pull_sync_changes`) + `/rest/v1/wallets` (`HTTP 200`).\n' \
+            "$excluded_count" "$dst_mig_exists" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Compare Source vs Restored Target deterministically (all 9 criteria + full migrations + PG17 roles + canonical rows)
         id: compare
