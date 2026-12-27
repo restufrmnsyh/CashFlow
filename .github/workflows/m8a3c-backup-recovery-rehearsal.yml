@@ -952,8 +952,12 @@ jobs:
           # 0. Re-verify SHA-256 checksums of both archives immediately before restore.
           (cd "$REHEARSAL_DIR" && sha256sum --check --status archives.sha256)
 
-          # 1. Apply explicit cluster-role & synthetic auth.users prerequisites on Target.
+          # 1. Apply explicit cluster-role, schema-bootstrap & synthetic auth.users prerequisites on Target.
           #    Keep SECURITY DEFINER ownership intact (NEVER use --no-owner or --no-acl).
+          #    PostgreSQL 17 non-superuser `postgres` requires target owners to hold temporary CREATE
+          #    on `cashflow_sync` and `public` while `pg_restore` executes `ALTER FUNCTION ... OWNER TO`.
+          #    Those temporary CREATE grants are revoked immediately after `pg_restore` and verified
+          #    byte-for-byte by Step 11 (`has_schema_privilege(..., 'CREATE')` & `schema_acl`).
           docker exec -i "$DST_DB_CONTAINER" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <<SQL
           BEGIN;
           CREATE ROLE cashflow_sync_writer
@@ -962,6 +966,9 @@ jobs:
             NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
           GRANT cashflow_sync_writer TO postgres;
           GRANT cashflow_sync_reader TO postgres;
+          CREATE SCHEMA IF NOT EXISTS cashflow_sync;
+          GRANT CREATE ON SCHEMA cashflow_sync TO cashflow_sync_writer;
+          GRANT CREATE ON SCHEMA public TO cashflow_sync_writer, cashflow_sync_reader;
           INSERT INTO auth.users (id, aud, role, email, created_at, updated_at) VALUES
             ('$SYNTHETIC_OWNER_A', 'authenticated', 'authenticated', 'm8a3c-owner-a@example.invalid', '2025-11-01T00:00:00.000Z', '2025-11-01T00:00:00.000Z'),
             ('$SYNTHETIC_OWNER_B', 'authenticated', 'authenticated', 'm8a3c-owner-b@example.invalid', '2025-11-01T00:00:00.000Z', '2025-11-01T00:00:00.000Z');
@@ -989,14 +996,16 @@ jobs:
               -c "CREATE SCHEMA IF NOT EXISTS supabase_migrations;"
           fi
 
-          # 2. Filter Archive A TOC strictly: exclude ONLY pre-existing platform `SCHEMA - public`
-          #    and `COMMENT - SCHEMA public`. Refuse if ANY security/table/function/ACL/policy item is excluded.
+          # 2. Filter Archive A TOC strictly: exclude ONLY pre-existing schema creation lines
+          #    (`SCHEMA - public`, `COMMENT - SCHEMA public`, and pre-created `SCHEMA - cashflow_sync`
+          #    needed for PG17 non-superuser `ALTER FUNCTION ... OWNER TO` during restore).
+          #    Refuse if ANY security/table/function/ACL/policy item is excluded.
           node --input-type=module - "$toc_a" "$toc_a_filtered" "$toc_a_excluded" <<'JS'
           import assert from 'node:assert/strict';
           import fs from 'node:fs';
 
           const rawLines = fs.readFileSync(process.argv[2], 'utf8').split(/\r?\n/);
-          const allowedExclusion = /^\d+;\s+\d+\s+\d+\s+(?:SCHEMA - public\b|COMMENT - SCHEMA public\b)/;
+          const allowedExclusion = /^\d+;\s+\d+\s+\d+\s+(?:SCHEMA - public\b|COMMENT - SCHEMA public\b|SCHEMA - cashflow_sync\b)/;
           const forbiddenKeywords = /\b(ACL|POLICY|ROW SECURITY|TABLE|TABLE DATA|FUNCTION|CONSTRAINT|INDEX|TRIGGER|DEFAULT ACL)\b/;
           const kept = [];
           const excluded = [];
@@ -1013,7 +1022,7 @@ jobs:
               kept.push(line);
             }
           }
-          assert(excluded.length >= 1 && excluded.length <= 2, `Unexpected TOC exclusion count: ${excluded.length}`);
+          assert(excluded.length >= 2 && excluded.length <= 3, `Unexpected TOC exclusion count: ${excluded.length}`);
           fs.writeFileSync(process.argv[3], `${kept.join('\n')}\n`, 'utf8');
           fs.writeFileSync(process.argv[4], `${excluded.join('\n')}\n`, 'utf8');
           JS
@@ -1034,6 +1043,12 @@ jobs:
             tail -n 40 "$REHEARSAL_DIR/pg_restore_a.log" >&2 || true
             exit 1
           fi
+
+          # Immediately revoke temporary restore-time CREATE grants; Step 11 verifies exact schema ACL parity.
+          docker exec -i "$DST_DB_CONTAINER" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          REVOKE CREATE ON SCHEMA cashflow_sync FROM cashflow_sync_writer;
+          REVOKE CREATE ON SCHEMA public FROM cashflow_sync_writer, cashflow_sync_reader;
+          SQL
 
           restore_b_rc=0
           if [[ "$dst_mig_exists" == 'true' ]]; then
@@ -1253,6 +1268,9 @@ jobs:
           $$;
           GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role, cashflow_sync_writer, cashflow_sync_reader;
           GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated, service_role, cashflow_sync_writer, cashflow_sync_reader;
+          CREATE SCHEMA IF NOT EXISTS cashflow_sync;
+          GRANT CREATE ON SCHEMA cashflow_sync TO cashflow_sync_writer;
+          GRANT CREATE ON SCHEMA public TO cashflow_sync_writer, cashflow_sync_reader;
           SQL
           v04_restore_rc=0
           timeout --kill-after=10s 120s docker exec "$DST_DB_CONTAINER" \
@@ -1265,6 +1283,10 @@ jobs:
             tail -n 40 "$REHEARSAL_DIR/verify04_restore.log" >&2 || true
             exit 1
           fi
+          docker exec -i "$DST_DB_CONTAINER" psql -X -U postgres -d "$VERIFY_04_DB" -v ON_ERROR_STOP=1 <<'SQL'
+          REVOKE CREATE ON SCHEMA cashflow_sync FROM cashflow_sync_writer;
+          REVOKE CREATE ON SCHEMA public FROM cashflow_sync_writer, cashflow_sync_reader;
+          SQL
 
           tap04_log="$REHEARSAL_DIR/pgtap_04_isolated.log"
           tap04_rc=0
