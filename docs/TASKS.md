@@ -442,6 +442,21 @@ If the deadline is short, keep cloud features disabled rather than shipping part
 - [x] **M7.5 Known Issues Assessed:** Zero critical financial/isolation/data-loss/R8 release blockers remain; TalkBack live audio traversal noted as manual/skipped (structural semantics & `48dp` targets verified via `uiautomator` and widget tests).
 
 **Post-RC production rollout backlog (outside M0–M7 scope):**
-- Provision dedicated production Supabase project (isolated PostgreSQL 17, auth SMTP/OTP, migrations, backups) before enabling `CASHFLOW_ENV=production`.
-- Prepare Google Play Store listing, Play App Signing, and signed `.aab` upload.
-- Complete a dedicated full TalkBack audio traversal pass on physical Android before public Play Store launch.
+- ~~Provision dedicated production Supabase project (isolated PostgreSQL 17, auth SMTP/OTP, migrations, backups) before enabling `CASHFLOW_ENV=production`.~~ **Completed in M8A (28 December 2026).**
+- Complete M8B production client configuration (Option C rollout gating, version/upgrade review), signed production APK build & physical-device verification, and GitHub Releases publication with a `README.md` download link (superseding earlier historical Play Store `.aab` notes).
+- Complete a dedicated full TalkBack audio traversal pass on physical Android before public release promotion.
+
+## M8A: Production Infrastructure, Atomic Deployment & Security Verification
+
+**Status: COMPLETED (28 December 2026).** **Dependencies:** M7 Release Candidate (`69a5a3f`) and verified app/migration baseline (`5255fd1`). [M8A Production Deployment & Security Verification](M8A_PRODUCTION_DEPLOYMENT.md) · [M8A.1 Preflight Audit](M8A_PREFLIGHT_AUDIT.md)
+
+- [x] **M8A.1 Preflight Audit (`docs/M8A_PREFLIGHT_AUDIT.md`):** Verified baseline `5255fd1` (`1.0.0+1`), `17/17` protected-file Git blob checksums, frozen FigCraft design, Drift v1 schema, and all 5 SQL migrations unchanged.
+- [x] **M8A.2 Provisioning (`cashflow-production`):** Provisioned isolated production project (`nmxgucwxxyvhghxwdmou`, `ap-southeast-1`, PostgreSQL `17.12`, separate from `cashflow-staging` `ccbskebmstxblwzcgaua`), verified TLS `verify-full` with pinned Supabase root CA over Session Pooler `5432`.
+- [x] **M8A.3a Migration Rehearsal (`ci/m8a3a-migration-rehearsal`, PR #1):** Passed isolated GitHub Actions rehearsal ([Run 51909295706](https://github.com/restufrmnsyh/CashFlow/actions/runs/51909295706)) with `395/395` pgTAP + `86/86` HTTP/concurrency (`481` unique checks).
+- [x] **M8A.3c Backup & Recovery Rehearsal (`ci/m8a3c-backup-recovery-rehearsal`, `2828b94`):** Passed isolated dual-archive logical backup and non-superuser PG17 restore rehearsal ([Run 52042828081](https://github.com/restufrmnsyh/CashFlow/actions/runs/52042828081), `14/14` steps, `395/395` pgTAP, `86/86` HTTP/concurrency) with explicit logical-backup scope boundaries documented.
+- [x] **M8A.3b Atomic ACL Rehearsal & Production Deployment (`ci/m8a3b-acl-atomic-rehearsal`, `6cfe5a3`):** Passed isolated non-superuser PG17 Atomic All-5 rehearsal ([Run 52047163255](https://github.com/restufrmnsyh/CashFlow/actions/runs/52047163255), `13/13` steps, `0 ms` intermediate exposure, `215/215` `statements[]` parity vs CLI `3.8.0`, `395/395` pgTAP, `86/86` HTTP/concurrency), followed by accepted read-only production preflight/schema-only snapshot and production **Atomic All-5** deployment (`COMMITTED`, bundle SHA-256 `42c9252e...`, `5/5` migrations, `215/215` statements parity `902e6d24...`).
+- [x] **M8A.4 Final Production Verification & Cleanup:** Verified Data API (`public` only, `Automatically expose new tables = OFF`), `13/13` anonymous HTTP negative probes (`HTTP 401` + SQLSTATE `42501`), post-remediation tri-state HTTP audit (`14 PASS`, `0 FAIL`, `3 NOT_VERIFIABLE` corroborated in Dashboard), Security Advisors (`0 errors`, `2 warnings` documented as intentional architecture on `push_sync_operation`/`pull_sync_changes`), Auth policies + interim Gmail SMTP with 4 Indonesian HTML templates, **`22/22` unique production Auth & SMTP smoke checks across two separately preserved runs** (Run #1 `Full` `19/22 PASS` + Run #2 `TailRecovery` `8 PASS / 0 FAIL` closing the exact 3 remaining recovery/sign-out/revocation checks with zero retry on `P3` login, global logout, and refresh-token probe), exact-ID smoke user cleanup, and final post-cleanup `VerifyM8A4` SQL audit (**`14/14 PASS`**, `auth_users = 0`, `storage_objects = 0`, `allowlist_row_count = 0`, `zero_unexpected_data = true`).
+
+### M8B Handoff (Pending Review — Not Started)
+
+- [ ] Review and approve Option C production client gating, owner allowlist authorization/revocation procedure, version/upgrade policy, signed production R8 APK build & physical-device verification, and GitHub Releases distribution with `README.md` download link. Production sync allowlist remains empty (`0` rows) and `CASHFLOW_ENV=production` remains fail-closed until M8B is authorized.

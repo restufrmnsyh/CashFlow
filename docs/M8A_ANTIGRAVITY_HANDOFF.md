@@ -1,6 +1,10 @@
-# CashFlow M8A — Handoff ke Antigravity
+# CashFlow M8A — Handoff ke Antigravity (Arsip Historis — M8A COMPLETED)
 
-**Status M8A.3b: NO-GO untuk preflight production terpadu dan deployment.** Validasi PostgreSQL disposable selesai. Bukti hosted lengkap dan persetujuan koordinator masih diperlukan. Gunakan dokumen ini untuk status terkini dan [audit M8A.1](M8A_PREFLIGHT_AUDIT.md) sebagai riwayat.
+> **SUPERSEDED (28 Desember 2026):** Seluruh blocker M8A.3b/M8A.3c/M8A.4 pada dokumen handoff historis ini telah diselesaikan dan **M8A resmi berstatus COMPLETED**. Untuk bukti deployment production Atomic All-5, rehearsal M8A.3a/b/c, verifikasi keamanan M8A.4 (`14/14` SQL, `13/13` anon HTTP `42501`, `22/22` unique Auth/SMTP smoke checks dari dua run terpisah, `auth_users = 0`, `allowlist = 0`), dan handoff M8B, lihat [M8A_PRODUCTION_DEPLOYMENT.md](M8A_PRODUCTION_DEPLOYMENT.md).
+
+---
+
+**Status historis saat handoff (M8A.3b awal): NO-GO untuk preflight production terpadu dan deployment.** Validasi PostgreSQL disposable selesai. Bukti hosted lengkap dan persetujuan koordinator masih diperlukan. Gunakan [M8A_PRODUCTION_DEPLOYMENT.md](M8A_PRODUCTION_DEPLOYMENT.md) untuk status terkini dan [audit M8A.1](M8A_PREFLIGHT_AUDIT.md) sebagai riwayat.
 
 ## Checkpoint dan bukti
 
