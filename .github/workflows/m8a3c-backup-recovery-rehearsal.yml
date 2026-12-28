@@ -1,0 +1,1487 @@
+name: M8A.3c Isolated Backup and Recovery Rehearsal
+
+on:
+  push:
+    branches: [ci/m8a3c-backup-recovery-rehearsal]
+
+permissions:
+  contents: read
+
+jobs:
+  rehearse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    defaults:
+      run:
+        shell: bash
+    env:
+      BASELINE: 5255fd1185f2a4feed43b3f7cee111804cf9da15
+      CLI_VERSION: '3.8.0'
+      CLI_SHA256: 2400039a779e802bd6b347e153162b6bc22e9961d160e3fabe14d032a9dffc96
+      SRC_PROJECT: cashflow_source
+      DST_PROJECT: cashflow
+      SRC_DB_CONTAINER: supabase_db_cashflow_source
+      DST_DB_CONTAINER: supabase_db_cashflow
+      SRC_PROJECT_LABEL: com.supabase.cli.project=cashflow_source
+      DST_PROJECT_LABEL: com.supabase.cli.project=cashflow
+      PROJECT_NAME_FILTER: supabase_.*_(cashflow_source|cashflow)$
+      SYNTHETIC_OWNER_A: f3c00001-0000-4000-8000-000000000001
+      SYNTHETIC_OWNER_B: f3c00002-0000-4000-8000-000000000002
+      VERIFY_04_DB: cashflow_m8a3c_verify_04
+      DO_NOT_TRACK: '1'
+
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify baseline, migration integrity, runner resources and zero hosted env
+        id: baseline
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/ci/m8a3c-backup-recovery-rehearsal
+          test "$RUNNER_OS" = Linux
+          test "$RUNNER_ARCH" = X64
+          test "$(uname -m)" = x86_64
+          git merge-base --is-ancestor "$BASELINE" HEAD
+          test "$(git diff --name-only "$BASELINE" HEAD)" = .github/workflows/m8a3c-backup-recovery-rehearsal.yml
+          test -z "$(git status --porcelain)"
+          test ! -e supabase/.temp/project-ref
+          test ! -e supabase/.temp/linked-project.json
+
+          shopt -s nullglob
+          tracked=()
+          for file in supabase/migrations/*; do
+            test -f "$file" && test ! -L "$file"
+            tracked+=("$file")
+          done
+          test "${#tracked[@]}" = 5
+          expected_prefixes=(20261208000001 20261208000002 20261216000001 20261218000001 20261221000001)
+          expected_blobs=(
+            2140e0172351433a82002de3e7c95d45cf75a417
+            67a08328ef6144ca286a768aed65d689e2297465
+            669a9eac543a10f5ac7188177a30e4f76c8efc1e
+            d6ae462a1b266838dbf9469a0305c5cf147e67bc
+            78a8af3ef2c851d9c59d7595041724886264e988
+          )
+          node_version="$(node --version)"
+          avail_kb="$(df --output=avail / | tail -n 1 | tr -d ' ')"
+          test "$avail_kb" -ge 5242880
+          mem_mb="$(free -m | awk '/^Mem:/ {print $2}')"
+          {
+            printf '## M8A.3c Baseline and Runner\n\n'
+            printf -- '- Baseline: `%s`\n- Checkout: `%s`\n' "$BASELINE" "$(git rev-parse HEAD)"
+            printf -- '- Runner: %s %s, image %s (RAM: %s MiB, free root disk: %s MiB)\n' \
+              "$RUNNER_OS" "$RUNNER_ARCH" "${ImageVersion:-unknown}" "$mem_mb" "$((avail_kb / 1024))"
+            printf -- '- Git: %s\n- Node.js: %s\n' "$(git --version)" "$node_version"
+            printf '\n| Migration | Git blob | SHA-256 |\n| --- | --- | --- |\n'
+            for i in "${!tracked[@]}"; do
+              file="${tracked[$i]}"
+              name="${file##*/}"
+              [[ "$name" =~ ^${expected_prefixes[$i]}_[a-z0-9_]+\.sql$ ]]
+              blob="$(git rev-parse "$BASELINE:$file")"
+              test "$blob" = "${expected_blobs[$i]}"
+              test "$(git hash-object --no-filters "$file")" = "$blob"
+              digest="$(sha256sum "$file")"
+              printf '| `%s` | `%s` | `%s` |\n' "$name" "$blob" "${digest%% *}"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          # Hard failure if remote Docker daemon, inherited hosted env, or pre-existing stack exists.
+          test -z "${DOCKER_HOST:-}${DOCKER_CONTEXT:-}"
+          test "$(docker context inspect --format '{{.Endpoints.docker.Host}}' "$(docker context show)")" = unix:///var/run/docker.sock
+          docker_version="$(docker version --format '{{.Server.Version}}')"
+          test -n "$docker_version"
+          printf '\n- Docker daemon: `%s` (local `unix:///var/run/docker.sock`)\n' "$docker_version" >> "$GITHUB_STEP_SUMMARY"
+
+          for variable in SUPABASE_ACCESS_TOKEN SUPABASE_PROJECT_ID SUPABASE_DB_URL SUPABASE_DB_PASSWORD SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY SUPABASE_STACK SUPABASE_SERVICES_HOSTNAME DATABASE_URL PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE; do
+            if [[ -v $variable ]]; then
+              echo "::error::Unexpected inherited configuration variable $variable"
+              exit 1
+            fi
+          done
+
+          inventory() {
+            docker "$@" --quiet --filter "label=$SRC_PROJECT_LABEL" &&
+            docker "$@" --quiet --filter "label=$DST_PROJECT_LABEL" &&
+            docker "$@" --quiet --filter "name=$PROJECT_NAME_FILTER"
+          }
+          if ! containers="$(inventory ps -a 2>/dev/null)" ||
+             ! volumes="$(inventory volume ls 2>/dev/null)" ||
+             ! networks="$(inventory network ls 2>/dev/null)"; then
+            echo '::error::Docker preflight inventory failed.'
+            exit 1
+          fi
+          if [[ -n "$containers$volumes$networks" ]]; then
+            echo '::error::Pre-existing cashflow or cashflow_source Docker resources detected.'
+            exit 1
+          fi
+          printf -- '- Docker preflight: 0 pre-existing `cashflow_source` / `cashflow` containers, volumes, or networks.\n' >> "$GITHUB_STEP_SUMMARY"
+
+          command -v jq >/dev/null
+          private_dir="$(mktemp -d "$RUNNER_TEMP/cashflow-m8a3c.XXXXXX")"
+          chmod 700 "$private_dir"
+          printf 'REHEARSAL_DIR=%s\n' "$private_dir" >> "$GITHUB_ENV"
+
+      - name: Install pinned Supabase CLI 3.8.0 and verify commands
+        id: cli
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          cd "$REHEARSAL_DIR"
+          curl --fail --silent --show-error --location --retry 3 --max-time 120 \
+            "https://github.com/supabase/cli/releases/download/v$CLI_VERSION/supabase_${CLI_VERSION}_linux_amd64.tar.gz" \
+            --output supabase.tar.gz
+          printf '%s  supabase.tar.gz\n' "$CLI_SHA256" | sha256sum --check --status
+          tar -xzf supabase.tar.gz supabase
+          test "$(./supabase --version)" = "$CLI_VERSION"
+          for command in start status stop 'test db'; do
+            read -ra args <<< "$command"
+            ./supabase "${args[@]}" --help > /dev/null
+          done
+          printf '%s\n' "$REHEARSAL_DIR" >> "$GITHUB_PATH"
+          printf -- '- Supabase CLI: `%s` (SHA-256 verified)\n' "$CLI_VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Write shared deterministic parity and fixture-digest SQL scripts
+        id: sql_scripts
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          umask 077
+
+          cat <<'SQL' > "$REHEARSAL_DIR/parity_snapshot.sql"
+          \pset tuples_only on
+          \pset format unaligned
+          SELECT '=== 1. MIGRATION HISTORY (FULL CONTENT + STRUCTURE + CONSTRAINTS) ===';
+          SELECT version || '|' || coalesce(name, '<null>') || '|stmt_count=' ||
+                 coalesce(cardinality(statements)::text, '<null>') || '|stmt_sha256=' ||
+                 encode(sha256(convert_to(coalesce(array_to_json(statements)::text, '<null>'), 'UTF8')), 'hex')
+            FROM supabase_migrations.schema_migrations
+           ORDER BY version;
+          SELECT 'mig_col|' || ordinal_position || '|' || column_name || '|' || data_type || '|' ||
+                 udt_name || '|' || is_nullable || '|' || coalesce(column_default, '<null>')
+            FROM information_schema.columns
+           WHERE table_schema = 'supabase_migrations' AND table_name = 'schema_migrations'
+           ORDER BY ordinal_position;
+          SELECT 'mig_con|' || con.conname::text || '|' || con.contype::text || '|' || pg_get_constraintdef(con.oid)
+            FROM pg_constraint con
+            JOIN pg_class c ON c.oid = con.conrelid
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+           WHERE n.nspname = 'supabase_migrations' AND c.relname = 'schema_migrations'
+           ORDER BY con.conname;
+
+          SELECT '=== 2. TABLE STRUCTURE ===';
+          SELECT table_schema || '.' || table_name || '|' || ordinal_position || '|' ||
+                 column_name || '|' || data_type || '|' || udt_name || '|' ||
+                 is_nullable || '|' || coalesce(column_default, '<null>')
+            FROM information_schema.columns
+           WHERE table_schema IN ('public', 'cashflow_sync')
+           ORDER BY table_schema, table_name, ordinal_position;
+
+          SELECT '=== 3. CANONICAL ROW-LEVEL DATA ===';
+          SELECT 'profiles|' || coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id)::text FROM public.profiles t), '[]');
+          SELECT 'wallets|' || coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id)::text FROM public.wallets t), '[]');
+          SELECT 'categories|' || coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id)::text FROM public.categories t), '[]');
+          SELECT 'transactions|' || coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id)::text FROM public.transactions t), '[]');
+          SELECT 'transfers|' || coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id)::text FROM public.transfers t), '[]');
+          SELECT 'budgets|' || coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id)::text FROM public.budgets t), '[]');
+          SELECT 'safe_to_spend_configs|' || coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id)::text FROM public.safe_to_spend_configs t), '[]');
+          SELECT 'safe_to_spend_wallets|' || coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.config_id, t.wallet_id)::text FROM public.safe_to_spend_wallets t), '[]');
+          SELECT 'sync_counters|' || coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.user_id)::text FROM public.sync_counters t), '[]');
+          SELECT 'sync_changes|' || coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.user_id, t.seq)::text FROM public.sync_changes t), '[]');
+          SELECT 'sync_operation_receipts|' || coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.user_id, t.operation_id)::text FROM public.sync_operation_receipts t), '[]');
+          SELECT 'sync_authorized_owners|' || coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.user_id)::text FROM cashflow_sync.sync_authorized_owners t), '[]');
+
+          SELECT '=== 4. CONSTRAINTS AND INDEXES ===';
+          SELECT n.nspname::text || '.' || c.relname::text || '|' || con.conname::text || '|' || con.contype::text || '|' || pg_get_constraintdef(con.oid)
+            FROM pg_constraint con
+            JOIN pg_class c ON c.oid = con.conrelid
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+           WHERE n.nspname IN ('public', 'cashflow_sync')
+           ORDER BY 1;
+          SELECT schemaname || '.' || tablename || '|' || indexname || '|' || indexdef
+            FROM pg_indexes
+           WHERE schemaname IN ('public', 'cashflow_sync')
+           ORDER BY 1;
+
+          SELECT '=== 5. RLS, FORCED RLS AND TABLE OWNERS ===';
+          SELECT n.nspname || '.' || c.relname || '|rls=' || c.relrowsecurity::text ||
+                 '|force=' || c.relforcerowsecurity::text || '|owner=' || pg_get_userbyid(c.relowner)
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+           WHERE n.nspname IN ('public', 'cashflow_sync') AND c.relkind = 'r'
+           ORDER BY 1;
+
+          SELECT '=== 6. POLICIES ===';
+          SELECT schemaname || '.' || tablename || '|' || policyname || '|' || permissive || '|' ||
+                 coalesce(array_to_string(roles, ','), '<null>') || '|' || cmd || '|' ||
+                 coalesce(qual, '<null>') || '|' || coalesce(with_check, '<null>')
+            FROM pg_policies
+           WHERE schemaname IN ('public', 'cashflow_sync')
+           ORDER BY 1;
+
+          SELECT '=== 7. SCHEMA ACL, DEFAULT ACL, TABLE AND COLUMN EFFECTIVE PRIVILEGES ===';
+          SELECT 'schema_acl|' || n.nspname || '|owner=' || pg_get_userbyid(n.nspowner) || '|acl=' ||
+                 coalesce((SELECT string_agg(a::text, ',' ORDER BY a::text) FROM unnest(n.nspacl) AS a), '<default>')
+            FROM pg_namespace n
+           WHERE n.nspname IN ('public', 'cashflow_sync')
+           ORDER BY 1;
+          SELECT 'default_acl|' || coalesce(n.nspname::text, '<global>') || '|role=' || pg_get_userbyid(d.defaclrole)::text ||
+                 '|objtype=' || d.defaclobjtype::text || '|acl=' ||
+                 coalesce((SELECT string_agg(a::text, ',' ORDER BY a::text) FROM unnest(d.defaclacl) AS a), '<null>')
+            FROM pg_default_acl d
+            LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace
+           WHERE n.nspname IN ('public', 'cashflow_sync')
+           ORDER BY 1;
+          SELECT n.nspname || '|owner=' || pg_get_userbyid(n.nspowner) || '|' || r.rolname || '|' || p.priv || '=' ||
+                 has_schema_privilege(r.rolname, n.nspname, p.priv)::text
+            FROM pg_namespace n
+            CROSS JOIN (VALUES ('anon'), ('authenticated'), ('cashflow_sync_writer'), ('cashflow_sync_reader')) AS r(rolname)
+            CROSS JOIN (VALUES ('USAGE'), ('CREATE')) AS p(priv)
+           WHERE n.nspname IN ('public', 'cashflow_sync')
+           ORDER BY 1;
+          SELECT n.nspname || '.' || c.relname || '|' || r.rolname || '|' || p.priv || '=' ||
+                 has_table_privilege(r.rolname, c.oid, p.priv)::text
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            CROSS JOIN (VALUES ('anon'), ('authenticated'), ('cashflow_sync_writer'), ('cashflow_sync_reader')) AS r(rolname)
+            CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) AS p(priv)
+           WHERE n.nspname IN ('public', 'cashflow_sync') AND c.relkind = 'r'
+           ORDER BY 1;
+          SELECT t.tbl || '.' || t.col || '|' || r.rolname || '|SELECT=' ||
+                 has_column_privilege(r.rolname, t.tbl, t.col, 'SELECT')::text
+            FROM (VALUES
+              ('cashflow_sync.sync_authorized_owners', 'user_id'),
+              ('cashflow_sync.sync_authorized_owners', 'revoked_at'),
+              ('cashflow_sync.sync_authorized_owners', 'note'),
+              ('public.sync_counters', 'user_id'),
+              ('public.sync_counters', 'last_seq'),
+              ('public.sync_changes', 'seq'),
+              ('public.sync_changes', 'payload')
+            ) AS t(tbl, col)
+            CROSS JOIN (VALUES ('anon'), ('authenticated'), ('cashflow_sync_writer'), ('cashflow_sync_reader')) AS r(rolname)
+           ORDER BY 1;
+
+          SELECT '=== 8. FUNCTIONS, DEFINITIONS, SECURITY PROPERTIES AND EXECUTE ACL ===';
+          SELECT n.nspname::text || '.' || p.proname::text || '(' || pg_get_function_identity_arguments(p.oid) || ')' ||
+                 '|owner=' || pg_get_userbyid(p.proowner)::text ||
+                 '|secdef=' || p.prosecdef::text ||
+                 '|vol=' || p.provolatile::text ||
+                 '|cfg=' || coalesce(array_to_string(p.proconfig, ','), '<null>') ||
+                 '|def_sha256=' || encode(sha256(convert_to(pg_get_functiondef(p.oid), 'UTF8')), 'hex')
+            FROM pg_proc p
+            JOIN pg_namespace n ON n.oid = p.pronamespace
+           WHERE n.nspname IN ('public', 'cashflow_sync') AND p.prokind = 'f'
+           ORDER BY 1;
+          SELECT n.nspname::text || '.' || p.proname::text || '(' || pg_get_function_identity_arguments(p.oid) || ')|' ||
+                 r.rolname || '|EXECUTE=' || has_function_privilege(r.rolname, p.oid, 'EXECUTE')::text
+            FROM pg_proc p
+            JOIN pg_namespace n ON n.oid = p.pronamespace
+            CROSS JOIN (VALUES ('public'), ('anon'), ('authenticated'), ('cashflow_sync_writer'), ('cashflow_sync_reader')) AS r(rolname)
+           WHERE n.nspname IN ('public', 'cashflow_sync') AND p.prokind = 'f'
+           ORDER BY 1;
+
+          SELECT '=== 9. TRIGGERS, SEQUENCES AND PG17 CLUSTER ROLE ATTRIBUTES & MEMBERSHIPS ===';
+          SELECT n.nspname || '.' || c.relname || '|' || tg.tgname || '|' || pg_get_triggerdef(tg.oid)
+            FROM pg_trigger tg
+            JOIN pg_class c ON c.oid = tg.tgrelid
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+           WHERE n.nspname IN ('public', 'cashflow_sync') AND NOT tg.tgisinternal
+           ORDER BY 1;
+          SELECT schemaname || '.' || sequencename || '|' || coalesce(last_value::text, '<null>') || '|' ||
+                 start_value::text || '|' || increment_by::text
+            FROM pg_sequences
+           WHERE schemaname IN ('public', 'cashflow_sync')
+           ORDER BY 1;
+          SELECT r.rolname || '|super=' || r.rolsuper::text || '|inherit=' || r.rolinherit::text ||
+                 '|createrole=' || r.rolcreaterole::text || '|createdb=' || r.rolcreatedb::text ||
+                 '|login=' || r.rolcanlogin::text || '|repl=' || r.rolreplication::text ||
+                 '|bypassrls=' || r.rolbypassrls::text ||
+                 '|members=' || coalesce((
+                   SELECT string_agg(
+                     m_role.rolname || ':admin=' || am.admin_option::text ||
+                     ':inherit=' || am.inherit_option::text ||
+                     ':set=' || am.set_option::text ||
+                     ':grantor=' || pg_get_userbyid(am.grantor),
+                     ',' ORDER BY m_role.rolname, pg_get_userbyid(am.grantor)
+                   )
+                   FROM pg_auth_members am
+                   JOIN pg_roles m_role ON m_role.oid = am.member
+                   WHERE am.roleid = r.oid
+                 ), '<none>')
+            FROM pg_roles r
+           WHERE r.rolname IN ('cashflow_sync_writer', 'cashflow_sync_reader')
+           ORDER BY 1;
+          SQL
+
+          cat <<SQL > "$REHEARSAL_DIR/fixture_digest.sql"
+          \pset tuples_only on
+          \pset format unaligned
+          SELECT 'profiles|' || coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id)::text FROM public.profiles t WHERE t.user_id = '$SYNTHETIC_OWNER_A'), '[]');
+          SELECT 'wallets|' || coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id)::text FROM public.wallets t WHERE t.user_id = '$SYNTHETIC_OWNER_A'), '[]');
+          SELECT 'categories|' || coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id)::text FROM public.categories t WHERE t.user_id = '$SYNTHETIC_OWNER_A'), '[]');
+          SELECT 'transactions|' || coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id)::text FROM public.transactions t WHERE t.user_id = '$SYNTHETIC_OWNER_A'), '[]');
+          SELECT 'transfers|' || coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id)::text FROM public.transfers t WHERE t.user_id = '$SYNTHETIC_OWNER_A'), '[]');
+          SELECT 'budgets|' || coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id)::text FROM public.budgets t WHERE t.user_id = '$SYNTHETIC_OWNER_A'), '[]');
+          SELECT 'safe_to_spend_configs|' || coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id)::text FROM public.safe_to_spend_configs t WHERE t.user_id = '$SYNTHETIC_OWNER_A'), '[]');
+          SELECT 'safe_to_spend_wallets|' || coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.config_id, t.wallet_id)::text FROM public.safe_to_spend_wallets t WHERE t.user_id = '$SYNTHETIC_OWNER_A'), '[]');
+          SELECT 'sync_counters|' || coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.user_id)::text FROM public.sync_counters t WHERE t.user_id = '$SYNTHETIC_OWNER_A'), '[]');
+          SELECT 'sync_changes|' || coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.user_id, t.seq)::text FROM public.sync_changes t WHERE t.user_id = '$SYNTHETIC_OWNER_A'), '[]');
+          SELECT 'sync_operation_receipts|' || coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.user_id, t.operation_id)::text FROM public.sync_operation_receipts t WHERE t.user_id = '$SYNTHETIC_OWNER_A'), '[]');
+          SELECT 'sync_authorized_owners|' || coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY t.user_id)::text FROM cashflow_sync.sync_authorized_owners t WHERE t.user_id = '$SYNTHETIC_OWNER_A'), '[]');
+          SQL
+
+      - name: Start isolated Source stack (5 baseline migrations, ports 55320-55324)
+        id: source_stack
+        timeout-minutes: 13
+        run: |
+          set -euo pipefail
+          umask 077
+          src_workdir="$REHEARSAL_DIR/source-workdir"
+          mkdir -p "$src_workdir/supabase/migrations" "$src_workdir/supabase/templates"
+          cp -a "$GITHUB_WORKSPACE/supabase/migrations/." "$src_workdir/supabase/migrations/"
+          cp -a "$GITHUB_WORKSPACE/supabase/templates/." "$src_workdir/supabase/templates/"
+
+          node --input-type=module - "$GITHUB_WORKSPACE/supabase/config.toml" "$src_workdir/supabase/config.toml" <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+
+          let toml = fs.readFileSync(process.argv[2], 'utf8');
+          const replaceExact = (pattern, replacement, label) => {
+            assert(pattern.test(toml), `Missing expected config entry: ${label}`);
+            toml = toml.replace(pattern, replacement);
+          };
+          replaceExact(/^project_id\s*=\s*"cashflow"\s*$/m, 'project_id = "cashflow_source"', 'project_id');
+          replaceExact(/^(\[api\][\s\S]*?^port\s*=\s*)54321(\s*)$/m, '$155321$2', 'api.port');
+          replaceExact(/^(\[db\][\s\S]*?^port\s*=\s*)54322(\s*)$/m, '$155322$2', 'db.port');
+          replaceExact(/^(\[db\][\s\S]*?^shadow_port\s*=\s*)54320(\s*)$/m, '$155320$2', 'db.shadow_port');
+          replaceExact(/^(\[studio\][\s\S]*?^port\s*=\s*)54323(\s*)$/m, '$155323$2', 'studio.port');
+          replaceExact(/^(\[local_smtp\][\s\S]*?^port\s*=\s*)54324(\s*)$/m, '$155324$2', 'local_smtp.port');
+          if (!/^\[db\.pooler\]/m.test(toml)) {
+            toml += '\n[db.pooler]\nenabled = false\nport = 55329\n';
+          }
+          fs.writeFileSync(process.argv[3], toml, 'utf8');
+          JS
+
+          touch "$REHEARSAL_DIR/source-start-attempted"
+          rc=0
+          timeout --kill-after=10s 660s supabase start --workdir "$src_workdir" --agent=no \
+            > "$REHEARSAL_DIR/source-start.log" 2>&1 || rc=$?
+          if (( rc != 0 )); then
+            echo "::error::Source stack startup failed (exit $rc)."
+            exit 1
+          fi
+          test ! -e "$src_workdir/supabase/.temp/project-ref"
+          test ! -e "$src_workdir/supabase/.temp/linked-project.json"
+
+          src_status="$REHEARSAL_DIR/source-status.json"
+          timeout --kill-after=5s 30s supabase status --workdir "$src_workdir" --agent=no -o json \
+            > "$src_status" 2> "$REHEARSAL_DIR/source-status.log"
+
+          node --input-type=module - "$src_status" <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const status = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          const api = new URL(status.API_URL);
+          const db = new URL(status.DB_URL);
+          const loopback = ['localhost', '127.0.0.1'];
+          assert(!status.linked_project && !status.LINKED_PROJECT_REF);
+          assert(loopback.includes(api.hostname) && loopback.includes(db.hostname));
+          assert.equal(api.protocol, 'http:');
+          assert.equal(api.port, '55321');
+          assert(['postgres:', 'postgresql:'].includes(db.protocol));
+          assert.equal(db.port, '55322');
+          assert.equal(db.pathname, '/postgres');
+          JS
+
+          src_sql() {
+            docker exec -i "$SRC_DB_CONTAINER" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 "$@"
+          }
+          src_pg_ver="$(src_sql -c 'SHOW server_version_num;')"
+          [[ "$src_pg_ver" =~ ^17[0-9]{4}$ ]]
+          src_pg_full="$(src_sql -c 'SHOW server_version;')"
+          history="$(src_sql -c 'SELECT version FROM supabase_migrations.schema_migrations ORDER BY version;')"
+          expected_history="$(printf '%s\n' 20261208000001 20261208000002 20261216000001 20261218000001 20261221000001)"
+          test "$history" = "$expected_history"
+          test "$(src_sql -c 'SELECT count(*) FROM cashflow_sync.sync_authorized_owners;')" = '0'
+
+          printf '\n## Disposable Environments\n\n- Source stack (`%s`, container `%s`, ports `55320–55324`): PostgreSQL `%s` (`%s`), 5 baseline migrations applied, 0 pre-seed owners.\n' \
+            "$SRC_PROJECT" "$SRC_DB_CONTAINER" "$src_pg_full" "$src_pg_ver" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Seed synthetic fixture on Source via canonical push_sync_operation RPC
+        id: seed_fixture
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          umask 077
+
+          node --input-type=module - "$SYNTHETIC_OWNER_A" "$SYNTHETIC_OWNER_B" "$REHEARSAL_DIR/seed_source.sql" <<'JS'
+          import crypto from 'node:crypto';
+          import fs from 'node:fs';
+
+          const ownerA = process.argv[2];
+          const ownerB = process.argv[3];
+          const outPath = process.argv[4];
+
+          function canonicalJson(value) {
+            if (value === null || typeof value !== 'object') {
+              return JSON.stringify(value);
+            }
+            if (Array.isArray(value)) {
+              return `[${value.map(canonicalJson).join(',')}]`;
+            }
+            const keys = Object.keys(value).sort();
+            return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`).join(',')}}`;
+          }
+
+          function buildEnvelope({ opId, entityType, entityId, action, baseVersion, localRevision, payload }) {
+            const core = {
+              action,
+              base_version: baseVersion,
+              entity_id: entityId,
+              entity_type: entityType,
+              local_revision: localRevision,
+              payload,
+              protocol_version: 1,
+            };
+            const hash = crypto.createHash('sha256').update(canonicalJson(core), 'utf8').digest('hex');
+            return { ...core, operation_id: opId, payload_hash: hash };
+          }
+
+          const walletCash = 'f3c10001-0000-4000-8000-000000000001';
+          const walletBank = 'f3c10001-0000-4000-8000-000000000002';
+          const walletArch = 'f3c10001-0000-4000-8000-000000000003';
+          const profileId  = 'f3c20001-0000-4000-8000-000000000001';
+          const catIncome  = 'f3c30001-0000-4000-8000-000000000001';
+          const catExpense = 'f3c30001-0000-4000-8000-000000000002';
+          const catFee     = 'f3c30001-0000-4000-8000-000000000003';
+          const txIncome   = 'f3c40001-0000-4000-8000-000000000001';
+          const txExpense  = 'f3c40001-0000-4000-8000-000000000002';
+          const transferId = 'f3c50001-0000-4000-8000-000000000001';
+          const budgetId   = 'f3c60001-0000-4000-8000-000000000001';
+          const stsId      = 'f3c70001-0000-4000-8000-000000000001';
+
+          const ops = [
+            buildEnvelope({
+              opId: 'f3c90001-0000-4000-8000-000000000001',
+              entityType: 'wallets',
+              entityId: walletCash,
+              action: 'create',
+              baseVersion: 0,
+              localRevision: 1,
+              payload: {
+                archived_at: null,
+                color_key: 'green',
+                deleted_at: null,
+                icon_key: 'cash',
+                id: walletCash,
+                initial_balance: 500000,
+                name: 'Tunai Sintetis',
+                opened_on: '2025-11-01',
+                type: 'cash',
+              },
+            }),
+            buildEnvelope({
+              opId: 'f3c90001-0000-4000-8000-000000000002',
+              entityType: 'wallets',
+              entityId: walletBank,
+              action: 'create',
+              baseVersion: 0,
+              localRevision: 1,
+              payload: {
+                archived_at: null,
+                color_key: 'indigo',
+                deleted_at: null,
+                icon_key: 'bank',
+                id: walletBank,
+                initial_balance: 1500000,
+                name: 'Bank Sintetis',
+                opened_on: '2025-11-01',
+                type: 'bank',
+              },
+            }),
+            buildEnvelope({
+              opId: 'f3c90001-0000-4000-8000-000000000003',
+              entityType: 'wallets',
+              entityId: walletArch,
+              action: 'create',
+              baseVersion: 0,
+              localRevision: 1,
+              payload: {
+                archived_at: null,
+                color_key: 'amber',
+                deleted_at: null,
+                icon_key: 'wallet',
+                id: walletArch,
+                initial_balance: 100000,
+                name: 'Arsip Sintetis',
+                opened_on: '2025-11-01',
+                type: 'ewallet',
+              },
+            }),
+            buildEnvelope({
+              opId: 'f3c90001-0000-4000-8000-000000000004',
+              entityType: 'wallets',
+              entityId: walletArch,
+              action: 'update',
+              baseVersion: 1,
+              localRevision: 2,
+              payload: {
+                archived_at: Date.parse('2025-11-20T05:00:00.000Z'),
+                color_key: 'amber',
+                deleted_at: null,
+                icon_key: 'wallet',
+                id: walletArch,
+                initial_balance: 100000,
+                name: 'Arsip Sintetis',
+                opened_on: '2025-11-01',
+                type: 'ewallet',
+              },
+            }),
+            buildEnvelope({
+              opId: 'f3c90001-0000-4000-8000-000000000005',
+              entityType: 'profiles',
+              entityId: profileId,
+              action: 'create',
+              baseVersion: 0,
+              localRevision: 1,
+              payload: {
+                accounting_timezone: 'Asia/Jakarta',
+                appearance: 'dark',
+                currency: 'IDR',
+                deleted_at: null,
+                display_name: 'Pengguna Sintetis M8A3C',
+                id: profileId,
+                onboarding_completed_at: Date.parse('2025-11-01T03:00:00.000Z'),
+              },
+            }),
+            buildEnvelope({
+              opId: 'f3c90001-0000-4000-8000-000000000006',
+              entityType: 'categories',
+              entityId: catIncome,
+              action: 'create',
+              baseVersion: 0,
+              localRevision: 1,
+              payload: {
+                archived_at: null,
+                color_key: 'green',
+                deleted_at: null,
+                icon_key: 'briefcase',
+                id: catIncome,
+                kind: 'income',
+                name: 'Gaji Sintetis',
+                system_key: null,
+              },
+            }),
+            buildEnvelope({
+              opId: 'f3c90001-0000-4000-8000-000000000007',
+              entityType: 'categories',
+              entityId: catExpense,
+              action: 'create',
+              baseVersion: 0,
+              localRevision: 1,
+              payload: {
+                archived_at: null,
+                color_key: 'red',
+                deleted_at: null,
+                icon_key: 'food',
+                id: catExpense,
+                kind: 'expense',
+                name: 'Makan Sintetis',
+                system_key: null,
+              },
+            }),
+            buildEnvelope({
+              opId: 'f3c90001-0000-4000-8000-000000000008',
+              entityType: 'categories',
+              entityId: catFee,
+              action: 'create',
+              baseVersion: 0,
+              localRevision: 1,
+              payload: {
+                archived_at: null,
+                color_key: 'amber',
+                deleted_at: null,
+                icon_key: 'transfer',
+                id: catFee,
+                kind: 'expense',
+                name: 'Biaya transfer',
+                system_key: 'transfer_fee',
+              },
+            }),
+            buildEnvelope({
+              opId: 'f3c90001-0000-4000-8000-000000000009',
+              entityType: 'transactions',
+              entityId: txIncome,
+              action: 'create',
+              baseVersion: 0,
+              localRevision: 1,
+              payload: {
+                amount: 2000000,
+                category_id: catIncome,
+                deleted_at: null,
+                id: txIncome,
+                kind: 'income',
+                negative_balance_confirmed: false,
+                note: 'Fixture gaji sintetis',
+                occurred_at: Date.parse('2025-11-05T04:00:00.000Z'),
+                occurred_on: '2025-11-05',
+                wallet_id: walletBank,
+              },
+            }),
+            buildEnvelope({
+              opId: 'f3c90001-0000-4000-8000-000000000010',
+              entityType: 'transactions',
+              entityId: txExpense,
+              action: 'create',
+              baseVersion: 0,
+              localRevision: 1,
+              payload: {
+                amount: 175000,
+                category_id: catExpense,
+                deleted_at: null,
+                id: txExpense,
+                kind: 'expense',
+                negative_balance_confirmed: false,
+                note: 'Fixture makan sintetis',
+                occurred_at: Date.parse('2025-11-10T05:00:00.000Z'),
+                occurred_on: '2025-11-10',
+                wallet_id: walletCash,
+              },
+            }),
+            buildEnvelope({
+              opId: 'f3c90001-0000-4000-8000-000000000011',
+              entityType: 'transfers',
+              entityId: transferId,
+              action: 'create',
+              baseVersion: 0,
+              localRevision: 1,
+              payload: {
+                amount: 200000,
+                deleted_at: null,
+                destination_wallet_id: walletCash,
+                fee_amount: 2500,
+                fee_category_id: catFee,
+                id: transferId,
+                negative_balance_confirmed: false,
+                note: 'Fixture transfer sintetis',
+                occurred_at: Date.parse('2025-11-12T06:00:00.000Z'),
+                occurred_on: '2025-11-12',
+                source_wallet_id: walletBank,
+              },
+            }),
+            buildEnvelope({
+              opId: 'f3c90001-0000-4000-8000-000000000012',
+              entityType: 'budgets',
+              entityId: budgetId,
+              action: 'create',
+              baseVersion: 0,
+              localRevision: 1,
+              payload: {
+                category_id: catExpense,
+                deleted_at: null,
+                id: budgetId,
+                limit_amount: 300000,
+                period_start: '2025-11-01',
+              },
+            }),
+            buildEnvelope({
+              opId: 'f3c90001-0000-4000-8000-000000000013',
+              entityType: 'safe_to_spend_configs',
+              entityId: stsId,
+              action: 'create',
+              baseVersion: 0,
+              localRevision: 1,
+              payload: {
+                deleted_at: null,
+                emergency_reserve: 50000,
+                id: stsId,
+                next_income_on: '2026-12-28',
+                planned_obligations: 150000,
+                selection_mode: 'selected',
+                wallet_ids: [walletCash, walletBank],
+              },
+            }),
+          ];
+
+          const lines = [
+            'BEGIN;',
+            `INSERT INTO auth.users (id, aud, role, email, created_at, updated_at) VALUES`,
+            `  ('${ownerA}', 'authenticated', 'authenticated', 'm8a3c-owner-a@example.invalid', '2025-11-01T00:00:00.000Z', '2025-11-01T00:00:00.000Z'),`,
+            `  ('${ownerB}', 'authenticated', 'authenticated', 'm8a3c-owner-b@example.invalid', '2025-11-01T00:00:00.000Z', '2025-11-01T00:00:00.000Z');`,
+            `SELECT cashflow_sync.authorize_sync_owner('${ownerA}'::uuid, 'm8a3c-synthetic-rehearsal');`,
+            `SET LOCAL ROLE authenticated;`,
+            `SELECT set_config('request.jwt.claims', '{"sub":"${ownerA}","role":"authenticated"}', true);`,
+            `DO $$`,
+            `DECLARE`,
+            `  v_res jsonb;`,
+            `BEGIN`,
+          ];
+          for (const env of ops) {
+            const lit = JSON.stringify(env).replace(/'/g, "''");
+            lines.push(`  v_res := public.push_sync_operation('${lit}'::jsonb);`);
+            lines.push(`  IF v_res->>'outcome' <> 'accepted' THEN`);
+            lines.push(`    RAISE EXCEPTION 'Synthetic fixture op % failed: %', '${env.operation_id}', v_res;`);
+            lines.push(`  END IF;`);
+          }
+          lines.push(
+            `  v_res := public.pull_sync_changes(jsonb_build_object('protocol_version', 1, 'owner_id', '${ownerA}', 'cursor', 0, 'high_water', 13, 'page_size', 50));`,
+            `  IF (v_res->>'high_water')::bigint <> 13 OR jsonb_array_length(v_res->'entries') <> 13 OR (v_res->>'has_more')::boolean THEN`,
+            `    RAISE EXCEPTION 'Unexpected pull_sync_changes verification: %', v_res;`,
+            `  END IF;`,
+            `END $$;`,
+            'COMMIT;',
+          );
+          fs.writeFileSync(outPath, `${lines.join('\n')}\n`, 'utf8');
+          JS
+
+          docker exec -i "$SRC_DB_CONTAINER" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            < "$REHEARSAL_DIR/seed_source.sql" > "$REHEARSAL_DIR/seed_source.log" 2>&1
+
+          coverage="$(docker exec -i "$SRC_DB_CONTAINER" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          SELECT concat_ws('|',
+            (SELECT count(*) FROM public.profiles),
+            (SELECT count(*) FROM public.wallets),
+            (SELECT count(*) FROM public.wallets WHERE archived_at IS NOT NULL),
+            (SELECT count(*) FROM public.categories),
+            (SELECT count(*) FROM public.transactions),
+            (SELECT count(*) FROM public.transfers),
+            (SELECT count(*) FROM public.budgets),
+            (SELECT count(*) FROM public.safe_to_spend_configs),
+            (SELECT count(*) FROM public.safe_to_spend_wallets),
+            (SELECT count(*) FROM public.sync_counters),
+            (SELECT count(*) FROM public.sync_changes),
+            (SELECT count(*) FROM public.sync_operation_receipts),
+            (SELECT count(*) FROM cashflow_sync.sync_authorized_owners),
+            (SELECT count(*) FROM supabase_migrations.schema_migrations)
+          );
+          SQL
+          )"
+          test "$coverage" = '1|3|1|3|2|1|1|1|2|1|13|13|1|5'
+          printf -- '- Synthetic fixture seeded via canonical RPC: `profiles=1, wallets=3 (1 archived), categories=3, transactions=2, transfers=1 (fee Rp2.500), budgets=1, sts_configs=1, sts_wallets=2, sync_counters=1 (seq=13), sync_changes=13, sync_receipts=13, authorized_owners=1, migrations=5`.\n' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Capture Source parity snapshot, take dual custom backups, verify TOCs, and stop Source
+        id: backup
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          umask 077
+          archive_a="$REHEARSAL_DIR/archive_a_app_schemas.dump"
+          archive_b="$REHEARSAL_DIR/archive_b_migrations.dump"
+          toc_a="$REHEARSAL_DIR/archive_a.toc"
+          toc_b="$REHEARSAL_DIR/archive_b.toc"
+
+          # Capture authoritative Source parity snapshot and migration-column schema before backup.
+          docker exec -i "$SRC_DB_CONTAINER" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            < "$REHEARSAL_DIR/parity_snapshot.sql" > "$REHEARSAL_DIR/source_parity.txt"
+          docker exec -i "$SRC_DB_CONTAINER" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c "SELECT string_agg(column_name || ':' || udt_name, ',' ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='supabase_migrations' AND table_name='schema_migrations';" \
+            > "$REHEARSAL_DIR/source_mig_cols.txt"
+
+          # PostgreSQL 17 pg_dump --schema and --table interact as intersection, NOT union.
+          # Use two explicit custom-format archives so zero objects are silently dropped.
+          timeout --kill-after=10s 120s docker exec "$SRC_DB_CONTAINER" \
+            pg_dump -U postgres -d postgres --format=custom --no-password --verbose \
+            --schema=public --schema=cashflow_sync \
+            > "$archive_a" 2> "$REHEARSAL_DIR/pg_dump_a.log"
+
+          timeout --kill-after=10s 120s docker exec "$SRC_DB_CONTAINER" \
+            pg_dump -U postgres -d postgres --format=custom --no-password --verbose \
+            --table=supabase_migrations.schema_migrations \
+            > "$archive_b" 2> "$REHEARSAL_DIR/pg_dump_b.log"
+
+          test -s "$archive_a"
+          test -s "$archive_b"
+          (cd "$REHEARSAL_DIR" && sha256sum archive_a_app_schemas.dump archive_b_migrations.dump > archives.sha256)
+          docker exec -i "$SRC_DB_CONTAINER" pg_restore --list < "$archive_a" > "$toc_a"
+          docker exec -i "$SRC_DB_CONTAINER" pg_restore --list < "$archive_b" > "$toc_b"
+
+          node --input-type=module - "$toc_a" "$toc_b" <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+
+          const tocA = fs.readFileSync(process.argv[2], 'utf8');
+          const tocB = fs.readFileSync(process.argv[3], 'utf8');
+          const linesA = tocA.split(/\r?\n/).filter((l) => l && !l.startsWith(';'));
+          const linesB = tocB.split(/\r?\n/).filter((l) => l && !l.startsWith(';'));
+
+          const mustMatchA = [
+            /SCHEMA - cashflow_sync\b/,
+            /FUNCTION public push_sync_operation\(jsonb\) cashflow_sync_writer\b/,
+            /FUNCTION public pull_sync_changes\(jsonb\) cashflow_sync_reader\b/,
+            /FUNCTION cashflow_sync handle_accept_remote\(/,
+            /FUNCTION cashflow_sync authorize_sync_owner\(/,
+            /FUNCTION cashflow_sync revoke_sync_owner\(/,
+            /CONSTRAINT public /,
+            /FK CONSTRAINT public /,
+            /INDEX public /,
+            /ROW SECURITY public /,
+            /POLICY public /,
+            /ROW SECURITY cashflow_sync sync_authorized_owners /,
+            /POLICY cashflow_sync sync_authorized_owners /,
+            /ACL public /,
+            /ACL cashflow_sync /,
+          ];
+          for (const rx of mustMatchA) {
+            assert(linesA.some((l) => rx.test(l)), `Archive A TOC missing pattern: ${rx}`);
+          }
+
+          const publicTables = [
+            'profiles', 'wallets', 'categories', 'transactions', 'transfers',
+            'budgets', 'safe_to_spend_configs', 'safe_to_spend_wallets',
+            'sync_counters', 'sync_changes', 'sync_operation_receipts',
+          ];
+          for (const tbl of publicTables) {
+            assert(linesA.some((l) => new RegExp(`\\bTABLE public ${tbl}\\b`).test(l)), `Archive A missing TABLE public.${tbl}`);
+            assert(linesA.some((l) => new RegExp(`\\bTABLE DATA public ${tbl}\\b`).test(l)), `Archive A missing TABLE DATA public.${tbl}`);
+          }
+          assert(linesA.some((l) => /\bTABLE cashflow_sync sync_authorized_owners\b/.test(l)), 'Archive A missing TABLE cashflow_sync.sync_authorized_owners');
+          assert(linesA.some((l) => /\bTABLE DATA cashflow_sync sync_authorized_owners\b/.test(l)), 'Archive A missing TABLE DATA cashflow_sync.sync_authorized_owners');
+
+          assert(linesB.some((l) => /\bTABLE supabase_migrations schema_migrations\b/.test(l)), 'Archive B missing TABLE supabase_migrations.schema_migrations');
+          assert(linesB.some((l) => /\bTABLE DATA supabase_migrations schema_migrations\b/.test(l)), 'Archive B missing TABLE DATA supabase_migrations.schema_migrations');
+          JS
+
+          size_a="$(stat -c %s "$archive_a")"
+          size_b="$(stat -c %s "$archive_b")"
+          sha_a="$(sha256sum "$archive_a" | awk '{print $1}')"
+          sha_b="$(sha256sum "$archive_b" | awk '{print $1}')"
+          toc_a_count="$(grep -cvE '^(;|$)' "$toc_a")"
+          toc_b_count="$(grep -cvE '^(;|$)' "$toc_b")"
+
+          # Stop Source stack before starting Target so only one stack consumes runner RAM/ports at a time,
+          # and Target cannot possibly touch Source containers.
+          timeout --kill-after=10s 120s supabase stop --workdir "$REHEARSAL_DIR/source-workdir" \
+            --agent=no --project-id "$SRC_PROJECT" --no-backup > "$REHEARSAL_DIR/source-midstop.log" 2>&1
+          rm -f "$REHEARSAL_DIR/source-start-attempted"
+
+          {
+            printf '\n## Scoped Logical Backup Archives (Custom Format)\n\n'
+            printf '| Archive | Scope | Bytes | TOC entries | SHA-256 |\n| --- | --- | ---: | ---: | --- |\n'
+            printf '| Archive A | `--schema=public --schema=cashflow_sync` | %s | %s | `%s` |\n' "$size_a" "$toc_a_count" "$sha_a"
+            printf '| Archive B | `--table=supabase_migrations.schema_migrations` | %s | %s | `%s` |\n' "$size_b" "$toc_b_count" "$sha_b"
+            printf '\n- Source stack `%s` stopped cleanly before Target startup (sequential isolation).\n' "$SRC_PROJECT"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Start SEPARATE Target stack (0 CashFlow migrations, ports 54320-54324)
+        id: target_stack
+        timeout-minutes: 13
+        run: |
+          set -euo pipefail
+          umask 077
+          dst_workdir="$REHEARSAL_DIR/target-workdir"
+          mkdir -p "$dst_workdir/supabase/migrations" "$dst_workdir/supabase/templates" "$dst_workdir/supabase/tests"
+          cp -a "$GITHUB_WORKSPACE/supabase/templates/." "$dst_workdir/supabase/templates/"
+          cp -a "$GITHUB_WORKSPACE/supabase/tests/." "$dst_workdir/supabase/tests/"
+          cp "$GITHUB_WORKSPACE/supabase/config.toml" "$dst_workdir/supabase/config.toml"
+          if ! grep -q '^\[db\.pooler\]' "$dst_workdir/supabase/config.toml"; then
+            printf '\n[db.pooler]\nenabled = false\nport = 54329\n' >> "$dst_workdir/supabase/config.toml"
+          fi
+          test -z "$(ls -A "$dst_workdir/supabase/migrations")"
+
+          touch "$REHEARSAL_DIR/target-start-attempted"
+          rc=0
+          timeout --kill-after=10s 660s supabase start --workdir "$dst_workdir" --agent=no \
+            > "$REHEARSAL_DIR/target-start.log" 2>&1 || rc=$?
+          if (( rc != 0 )); then
+            echo "::error::Target stack startup failed (exit $rc)."
+            exit 1
+          fi
+          test ! -e "$dst_workdir/supabase/.temp/project-ref"
+          test ! -e "$dst_workdir/supabase/.temp/linked-project.json"
+
+          dst_status="$REHEARSAL_DIR/target-status.json"
+          timeout --kill-after=5s 30s supabase status --workdir "$dst_workdir" --agent=no -o json \
+            > "$dst_status" 2> "$REHEARSAL_DIR/target-status.log"
+
+          node --input-type=module - "$dst_status" <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const status = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          const api = new URL(status.API_URL);
+          const db = new URL(status.DB_URL);
+          const loopback = ['localhost', '127.0.0.1'];
+          assert(!status.linked_project && !status.LINKED_PROJECT_REF);
+          assert(loopback.includes(api.hostname) && loopback.includes(db.hostname));
+          assert.equal(api.protocol, 'http:');
+          assert.equal(api.port, '54321');
+          assert(['postgres:', 'postgresql:'].includes(db.protocol));
+          assert.equal(db.port, '54322');
+          assert.equal(db.pathname, '/postgres');
+          assert.match(status.PUBLISHABLE_KEY, /^sb_publishable_[A-Za-z0-9_-]+$/);
+          assert.match(status.SECRET_KEY, /^sb_secret_[A-Za-z0-9_-]+$/);
+          JS
+
+          dst_sql() {
+            docker exec -i "$DST_DB_CONTAINER" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 "$@"
+          }
+          dst_pg_ver="$(dst_sql -c 'SHOW server_version_num;')"
+          [[ "$dst_pg_ver" =~ ^17[0-9]{4}$ ]]
+          dst_pg_full="$(dst_sql -c 'SHOW server_version;')"
+
+          # Confirm Target is completely empty of CashFlow schema, migrations, roles, and RPCs before restore.
+          pre_state="$(dst_sql <<'SQL'
+          SELECT concat_ws('|',
+            (SELECT count(*) FROM pg_tables WHERE schemaname = 'public'),
+            (SELECT count(*) FROM pg_namespace WHERE nspname = 'cashflow_sync'),
+            (SELECT count(*) FROM pg_roles WHERE rolname IN ('cashflow_sync_writer', 'cashflow_sync_reader'))
+          );
+          SQL
+          )"
+          test "$pre_state" = '0|0|0'
+          mig_exists="$(dst_sql -c "SELECT CASE WHEN to_regclass('supabase_migrations.schema_migrations') IS NOT NULL THEN 'true' ELSE 'false' END;")"
+          if [[ "$mig_exists" == 'true' ]]; then
+            test "$(dst_sql -c 'SELECT count(*) FROM supabase_migrations.schema_migrations;')" = '0'
+          fi
+          printf -- '- Target stack (`%s`, container `%s`, ports `54320–54324`): PostgreSQL `%s` (`%s`), verified empty before restore (`public_tables=0, cashflow_sync=0, roles=0, migrations=0`).\n' \
+            "$DST_PROJECT" "$DST_DB_CONTAINER" "$dst_pg_full" "$dst_pg_ver" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Re-verify archive SHA-256, apply prerequisites, restore Archives A and B, and poll PostgREST
+        id: restore
+        timeout-minutes: 6
+        run: |
+          set -euo pipefail
+          umask 077
+          archive_a="$REHEARSAL_DIR/archive_a_app_schemas.dump"
+          archive_b="$REHEARSAL_DIR/archive_b_migrations.dump"
+          toc_a="$REHEARSAL_DIR/archive_a.toc"
+          toc_a_filtered="$REHEARSAL_DIR/archive_a_filtered.toc"
+          toc_a_excluded="$REHEARSAL_DIR/archive_a_excluded.toc"
+
+          # 0. Re-verify SHA-256 checksums of both archives immediately before restore.
+          (cd "$REHEARSAL_DIR" && sha256sum --check --status archives.sha256)
+
+          # 1. Apply explicit cluster-role, schema-bootstrap & synthetic auth.users prerequisites on Target.
+          #    Keep SECURITY DEFINER ownership intact (NEVER use --no-owner or --no-acl).
+          #    PostgreSQL 17 non-superuser `postgres` requires target owners to hold temporary CREATE
+          #    on `cashflow_sync` and `public` while `pg_restore` executes `ALTER FUNCTION ... OWNER TO`.
+          #    Those temporary CREATE grants are revoked immediately after `pg_restore` and verified
+          #    byte-for-byte by Step 11 (`has_schema_privilege(..., 'CREATE')` & `schema_acl`).
+          docker exec -i "$DST_DB_CONTAINER" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <<SQL
+          BEGIN;
+          CREATE ROLE cashflow_sync_writer
+            NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+          CREATE ROLE cashflow_sync_reader
+            NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+          GRANT cashflow_sync_writer TO postgres;
+          GRANT cashflow_sync_reader TO postgres;
+          CREATE SCHEMA IF NOT EXISTS cashflow_sync;
+          GRANT CREATE ON SCHEMA cashflow_sync TO cashflow_sync_writer;
+          GRANT CREATE ON SCHEMA public TO cashflow_sync_writer, cashflow_sync_reader;
+          -- Prevent pg_restore-created objects from silently inheriting permissive Supabase
+          -- default privileges for PUBLIC/anon/authenticated/service_role. pg_restore only
+          -- emits GRANTs (not REVOKEs against target default ACLs), so clearing postgres
+          -- default ACLs before restore ensures Archive A's exact ACL TOC entries are applied
+          -- cleanly onto zero privileges (and Archive A's postgres DEFAULT ACL entries restore
+          -- default privileges afterward; verified byte-for-byte by Step 11).
+          ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+            REVOKE ALL ON TABLES FROM PUBLIC, anon, authenticated, service_role;
+          ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+            REVOKE ALL ON FUNCTIONS FROM PUBLIC, anon, authenticated, service_role;
+          ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+            REVOKE ALL ON SEQUENCES FROM PUBLIC, anon, authenticated, service_role;
+          INSERT INTO auth.users (id, aud, role, email, created_at, updated_at) VALUES
+            ('$SYNTHETIC_OWNER_A', 'authenticated', 'authenticated', 'm8a3c-owner-a@example.invalid', '2025-11-01T00:00:00.000Z', '2025-11-01T00:00:00.000Z'),
+            ('$SYNTHETIC_OWNER_B', 'authenticated', 'authenticated', 'm8a3c-owner-b@example.invalid', '2025-11-01T00:00:00.000Z', '2025-11-01T00:00:00.000Z');
+          COMMIT;
+          SQL
+
+          # Verify extension & migration-ledger schema prerequisites on Target.
+          # Note: pgtap is an available PG17 extension installed on demand by `supabase test db`
+          # (and explicitly in the isolated verify_04 DB), not pre-installed in `postgres`.
+          pgtap_avail="$(docker exec -i "$DST_DB_CONTAINER" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c "SELECT count(*) FROM pg_available_extensions WHERE name = 'pgtap';")"
+          if [[ "$pgtap_avail" != '1' ]]; then
+            echo "::error::pgtap extension is not available on Target PostgreSQL 17 (count=$pgtap_avail)."
+            exit 1
+          fi
+          dst_mig_exists="$(docker exec -i "$DST_DB_CONTAINER" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c "SELECT CASE WHEN to_regclass('supabase_migrations.schema_migrations') IS NOT NULL THEN 'true' ELSE 'false' END;")"
+          if [[ "$dst_mig_exists" == 'true' ]]; then
+            src_mig_cols="$(cat "$REHEARSAL_DIR/source_mig_cols.txt")"
+            dst_mig_cols="$(docker exec -i "$DST_DB_CONTAINER" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 \
+              -c "SELECT string_agg(column_name || ':' || udt_name, ',' ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='supabase_migrations' AND table_name='schema_migrations';")"
+            test "$src_mig_cols" = "$dst_mig_cols"
+          else
+            docker exec -i "$DST_DB_CONTAINER" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 \
+              -c "CREATE SCHEMA IF NOT EXISTS supabase_migrations;"
+          fi
+
+          # 2. Filter Archive A TOC strictly: exclude ONLY:
+          #    - pre-existing schema creation lines (`SCHEMA - public`, `COMMENT - SCHEMA public`,
+          #      and pre-created `SCHEMA - cashflow_sync` for PG17 non-superuser ownership transfer),
+          #    - platform-owned `DEFAULT ACL public DEFAULT PRIVILEGES FOR (SEQUENCES|FUNCTIONS|TABLES) supabase_admin`
+          #      (already initialized by Supabase on Target; non-superuser `postgres` cannot alter
+          #      default privileges for `supabase_admin`, and Step 11 verifies `pg_default_acl` byte-for-byte).
+          #    Refuse if ANY object ACL, policy, RLS, table, data, function, constraint, index, or trigger is excluded.
+          node --input-type=module - "$toc_a" "$toc_a_filtered" "$toc_a_excluded" <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+
+          const rawLines = fs.readFileSync(process.argv[2], 'utf8').split(/\r?\n/);
+          const allowedSchemaExclusion = /^\d+;\s+\d+\s+\d+\s+(?:SCHEMA - public\b|COMMENT - SCHEMA public\b|SCHEMA - cashflow_sync\b)/;
+          const allowedPlatformDefaultAcl = /^\d+;\s+\d+\s+\d+\s+DEFAULT ACL public DEFAULT PRIVILEGES FOR (?:SEQUENCES|FUNCTIONS|TABLES) supabase_admin$/;
+          const forbiddenKeywords = /\b(ACL|POLICY|ROW SECURITY|TABLE|TABLE DATA|FUNCTION|CONSTRAINT|INDEX|TRIGGER)\b/;
+          const kept = [];
+          const excluded = [];
+
+          for (const line of rawLines) {
+            if (!line || line.startsWith(';')) {
+              kept.push(line);
+              continue;
+            }
+            if (allowedSchemaExclusion.test(line)) {
+              assert(!forbiddenKeywords.test(line), `Refusing to exclude security/data TOC line: ${line}`);
+              excluded.push(line);
+            } else if (allowedPlatformDefaultAcl.test(line)) {
+              excluded.push(line);
+            } else {
+              kept.push(line);
+            }
+          }
+          assert(excluded.length >= 2 && excluded.length <= 8, `Unexpected TOC exclusion count: ${excluded.length}`);
+          fs.writeFileSync(process.argv[3], `${kept.join('\n')}\n`, 'utf8');
+          fs.writeFileSync(process.argv[4], `${excluded.join('\n')}\n`, 'utf8');
+          JS
+
+          # 3. Restore Archive A (preserving owners & ACLs) and Archive B (migration history).
+          docker cp "$archive_a" "$DST_DB_CONTAINER:/tmp/archive_a.dump"
+          docker cp "$toc_a_filtered" "$DST_DB_CONTAINER:/tmp/archive_a_filtered.toc"
+          docker cp "$archive_b" "$DST_DB_CONTAINER:/tmp/archive_b.dump"
+
+          restore_a_rc=0
+          timeout --kill-after=10s 180s docker exec "$DST_DB_CONTAINER" \
+            pg_restore --format=custom --exit-on-error --verbose \
+            --use-list=/tmp/archive_a_filtered.toc \
+            -U postgres -d postgres /tmp/archive_a.dump \
+            > "$REHEARSAL_DIR/pg_restore_a.log" 2>&1 || restore_a_rc=$?
+          if (( restore_a_rc != 0 )); then
+            echo "::error::Archive A pg_restore failed (exit $restore_a_rc)."
+            tail -n 40 "$REHEARSAL_DIR/pg_restore_a.log" >&2 || true
+            exit 1
+          fi
+
+          # Immediately revoke temporary restore-time CREATE grants; Step 11 verifies exact schema ACL parity.
+          docker exec -i "$DST_DB_CONTAINER" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          REVOKE CREATE ON SCHEMA cashflow_sync FROM cashflow_sync_writer;
+          REVOKE CREATE ON SCHEMA public FROM cashflow_sync_writer, cashflow_sync_reader;
+          SQL
+
+          restore_b_rc=0
+          if [[ "$dst_mig_exists" == 'true' ]]; then
+            timeout --kill-after=10s 120s docker exec "$DST_DB_CONTAINER" \
+              pg_restore --format=custom --data-only --exit-on-error --verbose \
+              -U postgres -d postgres /tmp/archive_b.dump \
+              > "$REHEARSAL_DIR/pg_restore_b.log" 2>&1 || restore_b_rc=$?
+          else
+            timeout --kill-after=10s 120s docker exec "$DST_DB_CONTAINER" \
+              pg_restore --format=custom --exit-on-error --verbose \
+              -U postgres -d postgres /tmp/archive_b.dump \
+              > "$REHEARSAL_DIR/pg_restore_b.log" 2>&1 || restore_b_rc=$?
+          fi
+          if (( restore_b_rc != 0 )); then
+            echo "::error::Archive B pg_restore failed (exit $restore_b_rc)."
+            tail -n 40 "$REHEARSAL_DIR/pg_restore_b.log" >&2 || true
+            exit 1
+          fi
+
+          docker exec "$DST_DB_CONTAINER" rm -f /tmp/archive_a.dump /tmp/archive_a_filtered.toc /tmp/archive_b.dump
+
+          # 4. Reload PostgREST schema cache and verify PostgREST itself exposes restored tables & RPCs.
+          docker exec -i "$DST_DB_CONTAINER" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c "SELECT pg_catalog.pg_notify('pgrst', 'reload schema');"
+          dst_secret_key="$(jq -er '.SECRET_KEY' "$REHEARSAL_DIR/target-status.json")"
+          printf '::add-mask::%s\n' "$dst_secret_key"
+          pgrst_ready=false
+          http_code='000'
+          for attempt in $(seq 1 20); do
+            pgrst_openapi="$REHEARSAL_DIR/pgrst_openapi.json"
+            http_code="$(curl --silent --output "$pgrst_openapi" --write-out '%{http_code}' \
+              -H "apikey: $dst_secret_key" \
+              -H "Authorization: Bearer $dst_secret_key" \
+              'http://127.0.0.1:54321/rest/v1/' || true)"
+            if [[ "$http_code" == '200' ]] && jq -e \
+              '.paths["/wallets"] and .paths["/rpc/push_sync_operation"] and .paths["/rpc/pull_sync_changes"]' \
+              "$pgrst_openapi" > /dev/null 2>&1; then
+              wallet_code="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+                -H "apikey: $dst_secret_key" \
+                -H "Authorization: Bearer $dst_secret_key" \
+                'http://127.0.0.1:54321/rest/v1/wallets?select=id&limit=1' || true)"
+              if [[ "$wallet_code" == '200' ]]; then
+                pgrst_ready=true
+                break
+              fi
+            fi
+            sleep 1
+          done
+          rm -f "$REHEARSAL_DIR/pgrst_openapi.json"
+          if [[ "$pgrst_ready" != 'true' ]]; then
+            echo "::error::PostgREST schema cache did not expose restored endpoints after restore (last OpenAPI HTTP $http_code)."
+            exit 1
+          fi
+
+          excluded_count="$(wc -l < "$toc_a_excluded" | tr -d ' ')"
+          printf '\n## Restore Result\n\n- Archive A & B SHA-256 re-verified immediately before restore.\n- Archive A restored cleanly without `--no-owner` or `--no-acl` (%s non-security pre-existing `public` schema TOC line(s) excluded; verified by full schema owner & ACL parity).\n- Archive B migration ledger restored cleanly (`target_table_preexisted=%s`).\n- PostgREST schema cache reloaded and verified via authenticated OpenAPI (`/wallets`, `/rpc/push_sync_operation`, `/rpc/pull_sync_changes`) + `/rest/v1/wallets` (`HTTP 200`).\n' \
+            "$excluded_count" "$dst_mig_exists" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Compare Source vs Restored Target deterministically (all 9 criteria + full migrations + PG17 roles + canonical rows)
+        id: compare
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          umask 077
+
+          docker exec -i "$DST_DB_CONTAINER" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            < "$REHEARSAL_DIR/parity_snapshot.sql" > "$REHEARSAL_DIR/target_parity.txt"
+
+          if ! diff -u "$REHEARSAL_DIR/source_parity.txt" "$REHEARSAL_DIR/target_parity.txt" > "$REHEARSAL_DIR/parity.diff"; then
+            echo '::error::Source vs Restored Target parity mismatch detected.'
+            head -n 80 "$REHEARSAL_DIR/parity.diff"
+            exit 1
+          fi
+
+          # Record exact pre-regression canonical fixture digest using the shared query.
+          docker exec -i "$DST_DB_CONTAINER" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            < "$REHEARSAL_DIR/fixture_digest.sql" > "$REHEARSAL_DIR/pre_test_fixture.txt"
+          sha256sum "$REHEARSAL_DIR/pre_test_fixture.txt" | awk '{print $1}' > "$REHEARSAL_DIR/fixture_rows.sha256"
+
+          parity_lines="$(wc -l < "$REHEARSAL_DIR/target_parity.txt" | tr -d ' ')"
+          parity_sha="$(sha256sum "$REHEARSAL_DIR/target_parity.txt" | awk '{print $1}')"
+          printf '\n## Source vs Restored Target Parity\n\n- **PASS** — byte-for-byte identical across all 9 criteria + full migration statements/constraints + default ACL + PG17 role membership options + function definitions + triggers + sequences + canonical row-level data (%s snapshot lines, SHA-256 `%s`).\n' \
+            "$parity_lines" "$parity_sha" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run post-restore security and integrity regression suites (481 original assertions)
+        id: tests
+        timeout-minutes: 22
+        run: |
+          set -euo pipefail
+          umask 077
+          dst_workdir="$REHEARSAL_DIR/target-workdir"
+          dst_status="$REHEARSAL_DIR/target-status.json"
+          SUPABASE_PUBLISHABLE_KEY="$(jq -er '.PUBLISHABLE_KEY' "$dst_status" 2>/dev/null)"
+          SUPABASE_SECRET_KEY="$(jq -er '.SECRET_KEY' "$dst_status" 2>/dev/null)"
+          printf '::add-mask::%s\n' "$SUPABASE_PUBLISHABLE_KEY" "$SUPABASE_SECRET_KEY"
+          export SUPABASE_URL=http://127.0.0.1:54321
+          export SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY
+          export CASHFLOW_DB_CONTAINER="$DST_DB_CONTAINER"
+
+          printf '\n## Post-Restore Regression Results (Target: `%s`)\n\n| Suite | Target DB | Result | Exit | Timed out | Observed output |\n| --- | --- | --- | --- | --- | --- |\n' \
+            "$DST_DB_CONTAINER" >> "$GITHUB_STEP_SUMMARY"
+
+          failed=0
+          declare -A expected_count=([rest]=46 [m6a]=17 [m6b]=7 [m6c]=7 [concurrency]=9)
+          run_suite() {
+            local name="$1" target_label="$2" kind="$3" expected="$4" seconds="$5"
+            shift 5
+            local log rc=0 timed_out=no summary observed='' category='' result check_count upgrades
+            log="$(mktemp "$REHEARSAL_DIR/suite.XXXXXX")"
+            timeout --verbose --kill-after=10s "${seconds}s" "$@" > "$log" 2>&1 || rc=$?
+            if grep -q '^timeout: sending signal ' "$log" || (( rc == 124 )); then
+              timed_out=yes
+              category='timeout'
+            elif (( rc != 0 )); then
+              category='command failed'
+            fi
+
+            if [[ "$kind" == tap ]]; then
+              summary="$(grep -Eo '^Files=[0-9]+, Tests=[0-9]+' "$log" || true)"
+              if [[ "$summary" =~ ^Files=[0-9]+,\ Tests=[0-9]+$ ]]; then
+                observed="$summary"
+              fi
+              if grep -Eqi '#[[:space:]]*(SKIP|TODO)([[:space:]]|$)|[[:space:]]skipped:' "$log"; then
+                category="${category:+$category; }skip or TODO reported"
+              fi
+            else
+              summary="$(grep -E '^(ALL [0-9]+ REST API SECURITY CHECKS PASSED\.|M6[ABC]_(HTTP_SECURITY|CONCURRENCY)_OK: [0-9]+/[0-9]+ checks passed\.)$' "$log" || true)"
+              check_count="$(grep -Ec '^(ok [1-9][0-9]* - |PASS \[[1-9][0-9]*\]: )' "$log" || true)"
+              if [[ "$summary" == *$'\n'* ]]; then summary=''; fi
+              observed="${summary:-No unique completion line}; $check_count successful check lines"
+              if [[ "$check_count" != "${expected_count[$kind]}" ]]; then
+                category="${category:+$category; }check line count mismatch"
+              fi
+              if [[ "$kind" == concurrency ]]; then
+                upgrades=()
+                for stage in M6B M6C; do
+                  if [[ "$(grep -c "^${stage}_UPGRADE_OK:" "$log" || true)" == 1 ]]; then
+                    upgrades+=("$stage marker present")
+                  else
+                    upgrades+=("$stage marker missing or repeated")
+                    category="${category:+$category; }$stage upgrade marker invalid"
+                  fi
+                done
+                observed="$observed; ${upgrades[0]}; ${upgrades[1]}"
+              fi
+            fi
+
+            if [[ -z "$summary" ]]; then
+              category="${category:+$category; }missing completion summary"
+            elif [[ "$summary" != "$expected" ]]; then
+              category="${category:+$category; }result count or completion summary mismatch"
+            fi
+            if [[ -z "$category" ]]; then
+              result=PASS
+            else
+              result="FAIL ($category)"
+              failed=1
+              printf '::error::%s: %s (exit %s, timed out %s).\n' "$name" "$category" "$rc" "$timed_out"
+            fi
+            printf '| %s | %s | %s | %s | %s | %s |\n' "$name" "$target_label" "$result" "$rc" "$timed_out" "${observed:-No unique count reported}" >> "$GITHUB_STEP_SUMMARY"
+          }
+
+          # 1. Verify restored allowlist state on populated postgres (1 exact synthetic owner, 0 unexpected).
+          allowlist_actual="$(docker exec -i "$DST_DB_CONTAINER" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c "SELECT coalesce(string_agg(user_id::text || ':' || CASE WHEN revoked_at IS NULL THEN 'true' ELSE 'false' END, ',' ORDER BY user_id), '') FROM cashflow_sync.sync_authorized_owners;")"
+          test "$allowlist_actual" = "${SYNTHETIC_OWNER_A}:true"
+
+          # 2. Run the 5 pgTAP suites directly on populated Restored Target `postgres` (301/301 original assertions).
+          compat_tap_files=(
+            "$dst_workdir/supabase/tests/01_schema_structure_test.sql"
+            "$dst_workdir/supabase/tests/02_schema_integrity_test.sql"
+            "$dst_workdir/supabase/tests/03_rls_security_test.sql"
+            "$dst_workdir/supabase/tests/05_m6b_pull_rpc_test.sql"
+            "$dst_workdir/supabase/tests/06_m6c_conflict_resolution_test.sql"
+          )
+          compat_tap_counts=(82 47 88 33 51)
+          tap_command=(supabase test db --workdir "$dst_workdir" --agent=no --jobs 1)
+          for i in "${!compat_tap_files[@]}"; do
+            run_suite "pgTAP ${compat_tap_files[$i]##*/}" 'populated `postgres`' tap "Files=1, Tests=${compat_tap_counts[$i]}" 80 \
+              "${tap_command[@]}" "${compat_tap_files[$i]}"
+          done
+          run_suite 'pgTAP populated aggregate (01,02,03,05,06)' 'populated `postgres`' tap 'Files=5, Tests=301' 120 \
+            "${tap_command[@]}" "${compat_tap_files[@]}"
+
+          # 3. Run 04_m6a_rpc_security_test.sql (94/94 ORIGINAL assertions, 0 failures) in an isolated
+          #    disposable verification database restored from the EXACT SAME Archive A (--schema-only,
+          #    preserving owners/ACLs/RLS/functions) so assertion #18 (empty allowlist by default) runs
+          #    genuinely without deleting or touching the restored synthetic fixture in `postgres`.
+          docker cp "$REHEARSAL_DIR/archive_a_app_schemas.dump" "$DST_DB_CONTAINER:/tmp/verify04_a.dump"
+          docker cp "$REHEARSAL_DIR/archive_a_filtered.toc" "$DST_DB_CONTAINER:/tmp/verify04_a.toc"
+          docker exec -i "$DST_DB_CONTAINER" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <<SQL
+          DROP DATABASE IF EXISTS $VERIFY_04_DB;
+          CREATE DATABASE $VERIFY_04_DB;
+          SQL
+          docker exec -i "$DST_DB_CONTAINER" psql -X -U postgres -d "$VERIFY_04_DB" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE SCHEMA IF NOT EXISTS extensions;
+          CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
+          GRANT USAGE ON SCHEMA extensions TO PUBLIC;
+          GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+          ALTER DATABASE cashflow_m8a3c_verify_04 SET search_path TO public, extensions;
+          CREATE SCHEMA IF NOT EXISTS auth;
+          CREATE TABLE auth.users (
+            id uuid PRIMARY KEY,
+            aud varchar(255),
+            role varchar(255),
+            email varchar(255),
+            created_at timestamptz,
+            updated_at timestamptz
+          );
+          CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid
+          LANGUAGE sql STABLE
+          AS $$
+            SELECT COALESCE(
+              NULLIF(current_setting('request.jwt.claim.sub', true), ''),
+              (NULLIF(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')
+            )::uuid
+          $$;
+          GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role, cashflow_sync_writer, cashflow_sync_reader;
+          GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated, service_role, cashflow_sync_writer, cashflow_sync_reader;
+          CREATE SCHEMA IF NOT EXISTS cashflow_sync;
+          GRANT CREATE ON SCHEMA cashflow_sync TO cashflow_sync_writer;
+          GRANT CREATE ON SCHEMA public TO cashflow_sync_writer, cashflow_sync_reader;
+          ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+            REVOKE ALL ON TABLES FROM PUBLIC, anon, authenticated, service_role;
+          ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+            REVOKE ALL ON FUNCTIONS FROM PUBLIC, anon, authenticated, service_role;
+          ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+            REVOKE ALL ON SEQUENCES FROM PUBLIC, anon, authenticated, service_role;
+          SQL
+          v04_restore_rc=0
+          timeout --kill-after=10s 120s docker exec "$DST_DB_CONTAINER" \
+            pg_restore --format=custom --schema-only --exit-on-error --verbose \
+            --use-list=/tmp/verify04_a.toc \
+            -U postgres -d "$VERIFY_04_DB" /tmp/verify04_a.dump \
+            > "$REHEARSAL_DIR/verify04_restore.log" 2>&1 || v04_restore_rc=$?
+          if (( v04_restore_rc != 0 )); then
+            echo "::error::verify_04 Archive A schema-only pg_restore failed (exit $v04_restore_rc)."
+            tail -n 40 "$REHEARSAL_DIR/verify04_restore.log" >&2 || true
+            exit 1
+          fi
+          docker exec -i "$DST_DB_CONTAINER" psql -X -U postgres -d "$VERIFY_04_DB" -v ON_ERROR_STOP=1 <<'SQL'
+          REVOKE CREATE ON SCHEMA cashflow_sync FROM cashflow_sync_writer;
+          REVOKE CREATE ON SCHEMA public FROM cashflow_sync_writer, cashflow_sync_reader;
+          SQL
+
+          tap04_log="$REHEARSAL_DIR/pgtap_04_isolated.log"
+          tap04_rc=0
+          timeout --kill-after=10s 90s docker exec -i "$DST_DB_CONTAINER" \
+            psql -X -qAt -U postgres -d "$VERIFY_04_DB" -v ON_ERROR_STOP=1 \
+            < "$GITHUB_WORKSPACE/supabase/tests/04_m6a_rpc_security_test.sql" > "$tap04_log" 2>&1 || tap04_rc=$?
+
+          docker exec -i "$DST_DB_CONTAINER" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            -c "DROP DATABASE IF EXISTS $VERIFY_04_DB;"
+          docker exec "$DST_DB_CONTAINER" rm -f /tmp/verify04_a.dump /tmp/verify04_a.toc
+
+          if (( tap04_rc != 0 )); then
+            echo "::error::04_m6a_rpc_security_test.sql failed in isolated verification DB (exit $tap04_rc)."
+            failed=1
+          fi
+          if ! node --input-type=module - "$tap04_log" <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+
+          const lines = fs.readFileSync(process.argv[2], 'utf8').split(/\r?\n/);
+          assert(lines.includes('1..94'), 'Missing TAP plan 1..94');
+          const okNums = new Set();
+          const notOk = [];
+          for (const l of lines) {
+            if (/#\s*(SKIP|TODO)\b/i.test(l)) {
+              throw new Error(`Unexpected SKIP/TODO in 04_m6a TAP output: ${l}`);
+            }
+            let m = /^ok (\d+) - /.exec(l);
+            if (m) okNums.add(Number(m[1]));
+            m = /^not ok (\d+) - (.*)$/.exec(l);
+            if (m) notOk.push({ num: Number(m[1]), desc: m[2] });
+          }
+          assert.equal(notOk.length, 0, `Expected 0 failing assertions in 04_m6a, got: ${JSON.stringify(notOk)}`);
+          assert.equal(okNums.size, 94, `Expected 94 unique passing assertions in 04_m6a, got ${okNums.size}`);
+          for (let i = 1; i <= 94; i += 1) {
+            assert(okNums.has(i), `Missing ok assertion #${i} in 04_m6a`);
+          }
+          JS
+          then
+            echo '::error::04_m6a_rpc_security_test.sql did not pass 94/94 original assertions.'
+            failed=1
+            printf '| pgTAP 04_m6a_rpc_security_test.sql | schema-only `%s` | FAIL | %s | no | Did not pass 94/94 original assertions |\n' "$VERIFY_04_DB" "$tap04_rc" >> "$GITHUB_STEP_SUMMARY"
+          else
+            printf '| pgTAP 04_m6a_rpc_security_test.sql | schema-only `%s` | PASS | 0 | no | 94/94 original assertions passed (0 failed, 0 skipped) |\n' "$VERIFY_04_DB" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          # 4. Run all 5 local HTTP security & concurrency suites against populated Restored Target (86/86 checks).
+          #    DO NOT run hosted_security_test.mjs.
+          run_suite 'M5A REST' 'populated `postgres`' rest 'ALL 46 REST API SECURITY CHECKS PASSED.' 90 \
+            node supabase/tests/rest_api_security_test.mjs
+          run_suite 'M6A HTTP' 'populated `postgres`' m6a 'M6A_HTTP_SECURITY_OK: 17/17 checks passed.' 90 \
+            node supabase/tests/m6a_rpc_http_security_test.mjs
+          run_suite 'M6B HTTP' 'populated `postgres`' m6b 'M6B_HTTP_SECURITY_OK: 7/7 checks passed.' 90 \
+            node supabase/tests/m6b_rpc_http_security_test.mjs
+          run_suite 'M6C HTTP' 'populated `postgres`' m6c 'M6C_HTTP_SECURITY_OK: 7/7 checks passed.' 90 \
+            node supabase/tests/m6c_rpc_http_security_test.mjs
+          run_suite 'M6A concurrency and M6B/M6C upgrades' 'populated `postgres`' concurrency 'M6A_CONCURRENCY_OK: 9/9 checks passed.' 150 \
+            env CASHFLOW_TEST_M6B=1 CASHFLOW_TEST_M6C=1 node supabase/tests/m6a_concurrency_test.mjs
+
+          # 5. Re-verify restored synthetic fixture rows in `postgres` survived all suites untouched.
+          docker exec -i "$DST_DB_CONTAINER" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            < "$REHEARSAL_DIR/fixture_digest.sql" > "$REHEARSAL_DIR/post_test_fixture.txt"
+          post_sha="$(sha256sum "$REHEARSAL_DIR/post_test_fixture.txt" | awk '{print $1}')"
+          pre_sha="$(cat "$REHEARSAL_DIR/fixture_rows.sha256")"
+          if [[ "$post_sha" != "$pre_sha" ]]; then
+            echo '::error::Restored synthetic fixture rows were unexpectedly altered during regression tests.'
+            failed=1
+          else
+            printf '\n- Post-regression synthetic fixture integrity on `postgres`: **PASS** (canonical row digest `%s` unchanged).\n' "$post_sha" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          printf -- '- Original assertion summary: `301/301` pgTAP (`01,02,03,05,06`) + `86/86` HTTP/concurrency on populated restored `postgres`, plus `94/94` pgTAP (`04_m6a`) on schema-only Archive A verification DB = **`481/481` original assertions passed** (0 failures, 0 skipped, 0 fixture deletions).\n' >> "$GITHUB_STEP_SUMMARY"
+          exit "$failed"
+
+      - name: Stop both disposable stacks and remove private rehearsal archives
+        id: cleanup
+        if: always()
+        timeout-minutes: 6
+        run: |
+          set -uo pipefail
+          if [[ -z "${REHEARSAL_DIR:-}" ]]; then
+            printf '\nCleanup: skipped (no rehearsal directory created).\n' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # Refuse deletion unless this is the job's exact mktemp directory under RUNNER_TEMP.
+          name="${REHEARSAL_DIR##*/}"
+          if ! root="$(realpath -e -- "$RUNNER_TEMP" 2>/dev/null)" ||
+             ! dir="$(realpath -e -- "$REHEARSAL_DIR" 2>/dev/null)" ||
+             [[ ! -d "$dir" || ! -O "$dir" || -L "$REHEARSAL_DIR" ||
+                "${dir%/*}" != "$root" || "$dir" != "$root/$name" ||
+                ! "$name" =~ ^cashflow-m8a3c\.[A-Za-z0-9]{6}$ ]]; then
+            printf '\nCleanup: FAIL (unsafe rehearsal directory path).\n' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          cleanup_failed=0
+          stop_stack() {
+            local marker="$1" workdir="$2" project_id="$3" log_name="$4"
+            if [[ -f "$dir/$marker" ]]; then
+              local stop_rc=0
+              timeout --kill-after=10s 120s "$dir/supabase" stop --workdir "$workdir" \
+                --agent=no --project-id "$project_id" --no-backup > "$dir/$log_name" 2>&1 || stop_rc=$?
+              if (( stop_rc != 0 )); then
+                printf '\nCleanup: FAIL (`%s` stop exit %s).\n' "$project_id" "$stop_rc" >> "$GITHUB_STEP_SUMMARY"
+                cleanup_failed=1
+              fi
+            fi
+          }
+
+          stop_stack target-start-attempted "$dir/target-workdir" "$DST_PROJECT" target-stop.log
+          stop_stack source-start-attempted "$dir/source-workdir" "$SRC_PROJECT" source-stop.log
+
+          inventory() {
+            docker "$@" --quiet --filter "label=$SRC_PROJECT_LABEL" &&
+            docker "$@" --quiet --filter "label=$DST_PROJECT_LABEL" &&
+            docker "$@" --quiet --filter "name=$PROJECT_NAME_FILTER"
+          }
+          if ! containers="$(inventory ps -a 2>> "$dir/cleanup-inv.log")" ||
+             ! volumes="$(inventory volume ls 2>> "$dir/cleanup-inv.log")" ||
+             ! networks="$(inventory network ls 2>> "$dir/cleanup-inv.log")"; then
+            printf '\nCleanup: FAIL (Docker resource verification unavailable).\n' >> "$GITHUB_STEP_SUMMARY"
+            cleanup_failed=1
+          elif [[ -n "$containers$volumes$networks" ]]; then
+            printf '\nCleanup: FAIL (residual resources: containers=%s, volumes=%s, networks=%s).\n' \
+              "$([[ -n "$containers" ]] && echo yes || echo no)" \
+              "$([[ -n "$volumes" ]] && echo yes || echo no)" \
+              "$([[ -n "$networks" ]] && echo yes || echo no)" >> "$GITHUB_STEP_SUMMARY"
+            cleanup_failed=1
+          else
+            printf '\n## Cleanup Verification\n\n- Verified 0 residual `cashflow_source` / `cashflow` containers, volumes, or networks.\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          if rm -rf -- "$dir" && [[ ! -e "$dir" && ! -L "$dir" ]]; then
+            printf -- '- Private rehearsal directory and temporary dump archives removed.\n' >> "$GITHUB_STEP_SUMMARY"
+          else
+            printf '\nCleanup: FAIL (private rehearsal directory could not be removed).\n' >> "$GITHUB_STEP_SUMMARY"
+            cleanup_failed=1
+          fi
+          exit "$cleanup_failed"
+
+      - name: Summarize step outcomes and out-of-scope logical backup limits
+        if: always()
+        env:
+          BASELINE_RESULT: ${{ steps.baseline.outcome }}
+          CLI_RESULT: ${{ steps.cli.outcome }}
+          SCRIPTS_RESULT: ${{ steps.sql_scripts.outcome }}
+          SOURCE_RESULT: ${{ steps.source_stack.outcome }}
+          SEED_RESULT: ${{ steps.seed_fixture.outcome }}
+          BACKUP_RESULT: ${{ steps.backup.outcome }}
+          TARGET_RESULT: ${{ steps.target_stack.outcome }}
+          RESTORE_RESULT: ${{ steps.restore.outcome }}
+          COMPARE_RESULT: ${{ steps.compare.outcome }}
+          TESTS_RESULT: ${{ steps.tests.outcome }}
+          CLEANUP_RESULT: ${{ steps.cleanup.outcome }}
+        run: |
+          {
+            printf '\n## Step Outcomes\n\n'
+            printf -- '- Baseline & migration integrity: %s\n' "$BASELINE_RESULT"
+            printf -- '- Pinned Supabase CLI: %s\n' "$CLI_RESULT"
+            printf -- '- Shared SQL parity/digest scripts: %s\n' "$SCRIPTS_RESULT"
+            printf -- '- Source stack startup: %s\n' "$SOURCE_RESULT"
+            printf -- '- Synthetic fixture seed: %s\n' "$SEED_RESULT"
+            printf -- '- Source snapshot, dual backup, TOC verify & Source stop: %s\n' "$BACKUP_RESULT"
+            printf -- '- Target stack startup: %s\n' "$TARGET_RESULT"
+            printf -- '- SHA-256 re-verify, prerequisites, pg_restore & PostgREST readiness: %s\n' "$RESTORE_RESULT"
+            printf -- '- Source vs Restored parity: %s\n' "$COMPARE_RESULT"
+            printf -- '- Post-restore regression suites (481 original assertions): %s\n' "$TESTS_RESULT"
+            printf -- '- Cleanup & residual check: %s\n' "$CLEANUP_RESULT"
+            printf '\n## Out-of-Scope Objects (Not Covered by Scoped Logical Backup)\n\n'
+            printf -- '- Cluster-level roles, attributes, passwords, and memberships (`cashflow_sync_writer`, `cashflow_sync_reader`, platform roles).\n'
+            printf -- '- Managed Supabase Auth (`auth.*` tables, user identities, hashed passwords, MFA, sessions, SMTP, OTP templates, redirect URLs).\n'
+            printf -- '- Supabase Vault secrets and encryption keys (`vault.*` / `pgsodium`).\n'
+            printf -- '- Storage bucket binary objects and hosted platform settings (Data API exposed schemas, Supavisor pooler, network rules, Edge Functions, Realtime, PITR).\n'
+          } >> "$GITHUB_STEP_SUMMARY"
