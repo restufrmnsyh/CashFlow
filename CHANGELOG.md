@@ -2,6 +2,22 @@
 
 All notable milestone deliverables for **CashFlow** (`com.restufrmnsyh.cashflow`) are documented here.
 
+## [1.0.1+3] - 2026-12-29 (`v1.0.1` — Official Branding & Visual Identity Integration, M9A)
+
+### Highlights (M9A)
+- **Official "Flow Rupiah" (02C) Brand Assets (`branding/`):**
+  - Precision cubic-Bezier master SVGs (`flow-rupiah-full.svg`, `flow-rupiah-mark.svg`, `flow-rupiah-monochrome-white.svg`, `flow-rupiah-monochrome-indigo.svg`; `98.96%` white IoU & `99.48%` mint IoU vs original `1254×1254` artwork), artifact-free `1024×1024` master PNGs, and GitHub light/dark README badge (`branding/readme/cashflow-logo-readme.png`) stored outside `mobile/` so master assets do not bloat the APK.
+  - Aligned brand fills strictly to CashFlow design tokens (`#3734A8` Brand Indigo, `#25216F` Deep Indigo, `#65D6AF` Mint Green, `#FFFFFF` White) with official tagline *"Kendalikan arus, tentukan arah."*
+- **Android Adaptive, Monochrome & Legacy Launcher Icons:**
+  - Replaced all default Flutter launcher icons with Flow Rupiah adaptive icons (`mipmap-anydpi-v26/ic_launcher.xml` & `ic_launcher_round.xml`), separate `#3734A8` background (`values/colors.xml`), transparent vector foreground (`ic_launcher_foreground.xml`, `maxRadius = 31.4dp <= 33dp` safe circle), Android 13+ monochrome themed icon (`ic_launcher_monochrome.xml`), and supersampled legacy + round PNGs across `mdpi`..`xxxhdpi`.
+- **Unified Branded Splash Screen (Android 12+ API, Pre-Android 12 & Flutter Bootstrap):**
+  - Added Android 12+ native SplashScreen API themes (`values-v31/styles.xml`, `values-night-v31/styles.xml`) with `windowSplashScreenBackground = #3734A8` and `windowSplashScreenAnimatedIcon = @drawable/ic_splash_logo` (`288dp`, `maxRadius = 76dp <= 80dp` safe circle), matched by pre-Android 12 `launch_background.xml` (API 24–30), themed `NormalTheme` window backgrounds (`#F7F8FC` light / `#121420` dark), and updated `SplashBootScreen` displaying the Flow Rupiah mark, `CashFlow` wordmark, and tagline *"Kendalikan arus, tentukan arah."* with zero artificial delay and reduced-motion support.
+- **GitHub README Product Presentation:**
+  - Added centered Flow Rupiah header, tagline, Indonesian overview, verified platform/Flutter/release badges, direct APK download & SHA-256 verification links, and *Filosofi Logo* section.
+- **Signed Production R8 APK (`1.0.1+3`) & Verification:**
+  - `CashFlow-v1.0.1-android-release.apk` (`69,546,085` bytes / `66.32 MB`, `+0.41 MB` vs `v1.0.0`, SHA-256 `1123f75f15ce37ba6b922ef13c685eee6df37b33ef4b57675c267610028b801c`, identical upload signing cert `efec2a2e...329`, `0` embedded secrets, `0` changes to `pubspec.lock`, 5 baseline migrations, Drift schema v1, business logic, or hosted Supabase config).
+  - Verified locally (`dart format` `203` files `0` changed, `flutter analyze --no-pub` `0` issues, `flutter test --no-pub` **`408 passed, 0 failed, 15 skipped`** incl. `3/3` `splash_boot_screen_test.dart`, `9/9` binary auditor regressions) and on physical **Android 16 (API 36)** via in-place upgrade (`1.0.0+2 → 1.0.1+3`, `firstInstallTime` unchanged, in-app Dark Mode preserved, launcher/App Info/Recent Apps icons verified, cold start `486 ms`, warm start `148 ms`, `0` logcat errors). Active logged-in session persistence across upgrade was not re-tested because production `auth.users` remained clean (`0` accounts); production sync allowlist remains `0` rows (Option C deny-by-default).
+
 ## [1.0.0+2] - 2026-12-29 (`v1.0.0` — Production Release, M8 Complete)
 
 ### Highlights (M8A + M8B)

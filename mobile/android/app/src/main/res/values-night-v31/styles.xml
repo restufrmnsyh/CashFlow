@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ (API 31+) native SplashScreen API theme (Dark Mode) -->
+    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
+        <item name="android:windowSplashScreenBackground">@color/cashflow_splash_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
+        <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:colorPrimary">@color/cashflow_brand_indigo</item>
+        <item name="android:statusBarColor">@color/cashflow_splash_background</item>
+        <item name="android:navigationBarColor">@color/cashflow_splash_background</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+    <!-- Normal runtime window theme matching CashFlow Dark Canvas (#121420) -->
+    <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
+        <item name="android:windowBackground">@color/cashflow_window_background</item>
+        <item name="android:colorPrimary">@color/cashflow_brand_indigo</item>
+    </style>
+</resources>

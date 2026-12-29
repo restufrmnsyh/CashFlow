@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Dark mode launch splash matching CashFlowColors.dark.canvas (#121420) -->
+<!-- Branded CashFlow dark mode launch splash (#3734A8 indigo + centered Flow Rupiah mark) -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
-        <shape android:shape="rectangle">
-            <solid android:color="#121420" />
-        </shape>
-    </item>
+    <item android:drawable="@color/cashflow_splash_background" />
+    <item
+        android:width="288dp"
+        android:height="288dp"
+        android:gravity="center"
+        android:drawable="@drawable/ic_splash_logo" />
 </layer-list>
