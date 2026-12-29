@@ -34,6 +34,9 @@ final Uri cashFlowAuthCallbackUri = Uri(
 /// Known hosted staging project host, explicitly rejected in production builds.
 const String _stagingSupabaseHost = 'ccbskebmstxblwzcgaua.supabase.co';
 
+/// Pinned hosted production project host required for production builds.
+const String _productionSupabaseHost = 'nmxgucwxxyvhghxwdmou.supabase.co';
+
 /// Validated public Supabase client configuration.
 ///
 /// Contains only public project URL and public publishable key. Never stores
@@ -214,6 +217,12 @@ abstract final class SupabaseConfigResolver {
         parsedUrl.host == _stagingSupabaseHost) {
       return invalid(
         'Konfigurasi production tidak boleh menggunakan proyek staging.',
+      );
+    }
+    if (environment == CashFlowEnvironment.production &&
+        (parsedUrl.host != _productionSupabaseHost || parsedUrl.port != 443)) {
+      return invalid(
+        'Konfigurasi production harus menggunakan proyek CashFlow production.',
       );
     }
 

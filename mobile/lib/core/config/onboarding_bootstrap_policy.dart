@@ -26,6 +26,10 @@ enum BootstrapBlockReason {
 
   /// Remote read-only cloud footprint check failed (network/auth/server error).
   remoteCheckFailed,
+
+  /// Authenticated owner is not yet authorized in server-side
+  /// `cashflow_sync.sync_authorized_owners` under Option C production rollout.
+  syncOwnerNotAuthorized,
 }
 
 /// Outcome of evaluating [LocalOnboardingAuthorizationPolicy] for an owner.

@@ -4,9 +4,26 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/config/supabase_config.dart';
 import '../domain/auth_failure.dart';
 
 import '../domain/auth_models.dart';
+
+/// Resolves an environment/host storage namespace so production auth metadata,
+/// PKCE verifiers, and termination barriers can never read or collide with
+/// staging or local state (and never auto-delete or migrate staging state).
+String authStorageNamespaceForConfig(SupabaseConfigResolution resolution) {
+  if (resolution is SupabaseConfigReady) {
+    if (resolution.config.environment == CashFlowEnvironment.production) {
+      return SecureSupabaseLocalStorage.hostPrefixForUrl(resolution.config.url);
+    }
+    return '';
+  }
+  if (resolution.environment == CashFlowEnvironment.production) {
+    return 'production';
+  }
+  return '';
+}
 
 /// Platform-backed encrypted key-value storage abstraction for auth tokens,
 /// PKCE verifiers, fail-closed recovery guards, and returning-owner metadata.
@@ -94,9 +111,13 @@ final class SecureSupabaseLocalStorage extends LocalStorage {
   final SecureKeyValueStore store;
   final String persistSessionKey;
 
-  static String sessionKeyForUrl(Uri url) {
+  static String hostPrefixForUrl(Uri url) {
     final hostPrefix = url.host.split('.').first;
-    final sanitized = hostPrefix.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
+    return hostPrefix.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
+  }
+
+  static String sessionKeyForUrl(Uri url) {
+    final sanitized = hostPrefixForUrl(url);
     return 'cashflow_sb_${sanitized}_auth_session';
   }
 
@@ -122,11 +143,14 @@ final class SecureSupabaseLocalStorage extends LocalStorage {
 
 /// Supabase PKCE [GotrueAsyncStorage] adapter backed by [SecureKeyValueStore].
 final class SecureGotrueAsyncStorage extends GotrueAsyncStorage {
-  SecureGotrueAsyncStorage({required this.store});
+  SecureGotrueAsyncStorage({required this.store, this.keyNamespace = ''});
 
   final SecureKeyValueStore store;
+  final String keyNamespace;
 
-  static const String _prefix = 'cashflow_pkce_';
+  String get _prefix => keyNamespace.isEmpty
+      ? 'cashflow_pkce_'
+      : 'cashflow_pkce_${keyNamespace}_';
 
   // The verifier key used by the pinned GoTrue SDK's signOut and PKCE flow.
   static const _verifierKey = 'supabase.auth.token-code-verifier';
@@ -151,10 +175,15 @@ final class SecureGotrueAsyncStorage extends GotrueAsyncStorage {
 /// An independent, non-sensitive device flag. It outlives a failed
 /// Keystore read/write and is cleared only after verified session cleanup.
 class AuthTerminationBarrier {
-  const AuthTerminationBarrier(this._preferences);
+  AuthTerminationBarrier(this._preferences, {String keyNamespace = ''})
+    : _key = keyForNamespace(keyNamespace);
 
-  static const _key = 'cashflow.auth.termination_pending';
+  final String _key;
   final SharedPreferencesAsync _preferences;
+
+  static String keyForNamespace(String keyNamespace) => keyNamespace.isEmpty
+      ? 'cashflow.auth.termination_pending'
+      : 'cashflow.auth.$keyNamespace.termination_pending';
 
   Future<bool> isActive() async => await _preferences.getBool(_key) ?? false;
   Future<void> activate() => _preferences.setBool(_key, true);
@@ -188,13 +217,20 @@ final class StoredSessionTermination extends StoredAuthLifecycle {
 /// - Last verified [ReturningOwnerRecord] for offline returning-owner checks
 /// - Pending PKCE flow flag for callback validation
 final class AuthMetadataStore {
-  const AuthMetadataStore(this._store);
+  const AuthMetadataStore(this._store, {this.keyNamespace = ''});
 
   final SecureKeyValueStore _store;
+  final String keyNamespace;
 
-  static const String _recoveryContextKey = 'cashflow_auth_recovery_context_v1';
-  static const String _returningOwnerKey = 'cashflow_auth_returning_owner_v1';
-  static const String _pendingPkceKey = 'cashflow_auth_pending_pkce_v1';
+  String get _recoveryContextKey => keyNamespace.isEmpty
+      ? 'cashflow_auth_recovery_context_v1'
+      : 'cashflow_auth_${keyNamespace}_recovery_context_v1';
+  String get _returningOwnerKey => keyNamespace.isEmpty
+      ? 'cashflow_auth_returning_owner_v1'
+      : 'cashflow_auth_${keyNamespace}_returning_owner_v1';
+  String get _pendingPkceKey => keyNamespace.isEmpty
+      ? 'cashflow_auth_pending_pkce_v1'
+      : 'cashflow_auth_${keyNamespace}_pending_pkce_v1';
 
   Future<StoredAuthLifecycle> readLifecycle() async {
     try {

@@ -25,12 +25,22 @@ final secureKeyValueStoreProvider = Provider<SecureKeyValueStore>(
 
 /// Metadata store for fail-closed recovery guard, returning owner, and PKCE flag.
 final authMetadataStoreProvider = Provider<AuthMetadataStore>(
-  (ref) => AuthMetadataStore(ref.watch(secureKeyValueStoreProvider)),
+  (ref) => AuthMetadataStore(
+    ref.watch(secureKeyValueStoreProvider),
+    keyNamespace: authStorageNamespaceForConfig(
+      ref.watch(supabaseConfigProvider),
+    ),
+  ),
 );
 
-//// Durable device flag independent of the secure session store.
+/// Durable device flag independent of the secure session store.
 final authTerminationBarrierProvider = Provider<AuthTerminationBarrier>(
-  (ref) => AuthTerminationBarrier(SharedPreferencesAsync()),
+  (ref) => AuthTerminationBarrier(
+    SharedPreferencesAsync(),
+    keyNamespace: authStorageNamespaceForConfig(
+      ref.watch(supabaseConfigProvider),
+    ),
+  ),
 );
 
 // Optional override hook for injecting a fake or isolated [AuthAdapter] in

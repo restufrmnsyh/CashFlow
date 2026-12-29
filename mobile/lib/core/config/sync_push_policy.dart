@@ -66,9 +66,11 @@ final class CloudBootstrapReadiness {
 /// (M6A push, M6B pull, M6C conflict resolution, and M6D foreground auto-sync).
 ///
 /// Hard invariants:
-/// - **Production environment is unconditionally denied.** No `--dart-define`
-///   flag can enable cloud sync in `CashFlowEnvironment.production` until a
-///   dedicated production Supabase backend is provisioned and approved.
+/// - **Production environment is denied by default (Option C).** Production
+///   cloud synchronization requires explicit compile-time opt-in via
+///   `CASHFLOW_ENABLE_PRODUCTION_SYNC=true` (enabling the complete M6A–M6D
+///   suite atomically; never partial sync) AND server-side owner authorization
+///   enforced by PostgreSQL `cashflow_sync.sync_authorized_owners`.
 /// - **Local environment is disabled in release builds.** Local sync requires a
 ///   non-release build plus explicit `--dart-define` opt-in.
 /// - **Staging environment is denied by default.** Allowed in both non-release
@@ -81,6 +83,7 @@ final class SyncPushPolicy {
     this.enableLocalPush = false,
     this.enableStagingPush = false,
     this.authorizedStagingOwnerIds = const <String>{},
+    this.enableProductionSync = false,
   });
 
   static const bool _enableLocalPushDefine = bool.fromEnvironment(
@@ -92,10 +95,14 @@ final class SyncPushPolicy {
   static const String _authorizedStagingOwnersDefine = String.fromEnvironment(
     'CASHFLOW_M6A_AUTHORIZED_STAGING_OWNER_IDS',
   );
+  static const bool _enableProductionSyncDefine = bool.fromEnvironment(
+    'CASHFLOW_ENABLE_PRODUCTION_SYNC',
+  );
 
   final bool enableLocalPush;
   final bool enableStagingPush;
   final Set<String> authorizedStagingOwnerIds;
+  final bool enableProductionSync;
 
   factory SyncPushPolicy.fromEnvironment({required AppBuildMode buildMode}) {
     return SyncPushPolicy(
@@ -104,6 +111,7 @@ final class SyncPushPolicy {
           : _enableLocalPushDefine,
       enableStagingPush: _enableStagingPushDefine,
       authorizedStagingOwnerIds: _parseOwnerIds(_authorizedStagingOwnersDefine),
+      enableProductionSync: _enableProductionSyncDefine,
     );
   }
 
@@ -130,11 +138,6 @@ final class SyncPushPolicy {
     required bool isOnlineAuthenticated,
     required bool hasValidSupabaseConfig,
   }) {
-    if (environment == CashFlowEnvironment.production) {
-      return const SyncPushAuthorizationDecision.denied(
-        blockReason: SyncPushBlockReason.productionDisabled,
-      );
-    }
     if (isDebugPreview) {
       return const SyncPushAuthorizationDecision.denied(
         blockReason: SyncPushBlockReason.debugPreviewDisabled,
@@ -182,6 +185,11 @@ final class SyncPushPolicy {
           blockReason: SyncPushBlockReason.featureFlagDisabled,
         );
       case CashFlowEnvironment.production:
+        if (enableProductionSync) {
+          return const SyncPushAuthorizationDecision.authorized(
+            reasonLabel: 'Sinkronisasi cloud production aktif (otorisasi ditegakkan oleh server).',
+          );
+        }
         return const SyncPushAuthorizationDecision.denied(
           blockReason: SyncPushBlockReason.productionDisabled,
         );
@@ -211,13 +219,14 @@ final syncPullPolicyProvider = Provider<SyncPushPolicy>((ref) {
     authorizedStagingOwnerIds: SyncPushPolicy._parseOwnerIds(
       const String.fromEnvironment('CASHFLOW_M6B_AUTHORIZED_STAGING_OWNER_IDS'),
     ),
+    enableProductionSync: SyncPushPolicy._enableProductionSyncDefine,
   );
 });
 
 /// Separate fail-closed opt-in for M6C manual conflict resolution &
-/// `accept_remote`. Unconditionally disabled in `production` and
-/// `release + local`; allowed on `staging` (including closed release
-/// candidates) only with explicit flag and exact staging-owner allowlist.
+/// `accept_remote`. In `production` (Option C), governed atomically by
+/// `CASHFLOW_ENABLE_PRODUCTION_SYNC=true` (never partial sync); in `staging`,
+/// requires explicit flag and exact staging-owner allowlist.
 final syncConflictResolutionPolicyProvider = Provider<SyncPushPolicy>((ref) {
   final buildMode = ref.watch(appBuildModeProvider);
   return SyncPushPolicy(
@@ -232,6 +241,7 @@ final syncConflictResolutionPolicyProvider = Provider<SyncPushPolicy>((ref) {
     authorizedStagingOwnerIds: SyncPushPolicy._parseOwnerIds(
       const String.fromEnvironment('CASHFLOW_M6C_AUTHORIZED_STAGING_OWNER_IDS'),
     ),
+    enableProductionSync: SyncPushPolicy._enableProductionSyncDefine,
   );
 });
 
@@ -239,9 +249,9 @@ final syncConflictResolutionPolicyProvider = Provider<SyncPushPolicy>((ref) {
 /// orchestration (debounced post-mutation push, app-resume pull/push with
 /// cooldown, reconnect sync, and foreground persisted-backoff retry timer).
 ///
-/// Unconditionally disabled in `CashFlowEnvironment.production` and
-/// `release + local`. Allowed on `staging` (including closed release
-/// candidates) only with explicit flag, exact staging-owner allowlist, and
+/// In `production` (Option C), governed atomically by
+/// `CASHFLOW_ENABLE_PRODUCTION_SYNC=true` alongside M6A + M6B + M6C; in
+/// `staging`, requires explicit flag, exact staging-owner allowlist, and
 /// M6A + M6B + M6C all active via `syncAutoSyncEnabledProvider`.
 final syncAutoSyncPolicyProvider = Provider<SyncPushPolicy>((ref) {
   final buildMode = ref.watch(appBuildModeProvider);
@@ -255,5 +265,6 @@ final syncAutoSyncPolicyProvider = Provider<SyncPushPolicy>((ref) {
     authorizedStagingOwnerIds: SyncPushPolicy._parseOwnerIds(
       const String.fromEnvironment('CASHFLOW_M6D_AUTHORIZED_STAGING_OWNER_IDS'),
     ),
+    enableProductionSync: SyncPushPolicy._enableProductionSyncDefine,
   );
 });
