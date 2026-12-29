@@ -101,6 +101,8 @@ class _AuthHandoffScreenState extends ConsumerState<AuthHandoffScreen> {
             'Tidak dapat memeriksa status data cloud akun saat ini. Coba periksa ulang saat koneksi stabil.';
       case BootstrapBlockReason.offlineUninitialized:
         return 'Perangkat belum memiliki data lokal yang selesai disiapkan untuk akun ini. Hubungkan ke internet untuk memverifikasi akun.';
+      case BootstrapBlockReason.syncOwnerNotAuthorized:
+        return 'Akun Anda berhasil masuk, tetapi akses sinkronisasi cloud belum diotorisasi untuk akun ini. Hubungi pengelola aplikasi untuk aktivasi, lalu ketuk Periksa ulang.';
       case BootstrapBlockReason.productionNoBypass:
         return 'Pemulihan awal data cloud belum aktif pada build ini. CashFlow tidak menganggap database lokal yang kosong sebagai akun cloud baru.';
       case BootstrapBlockReason.stagingOwnerNotAuthorized:
@@ -139,6 +141,7 @@ class _AuthHandoffScreenState extends ConsumerState<AuthHandoffScreen> {
         _refreshing || auth.status == AuthStatus.sessionRefreshPending;
     final canRetryRemoteCheck =
         bootstrap.blockReason == BootstrapBlockReason.remoteCheckFailed ||
+        bootstrap.blockReason == BootstrapBlockReason.syncOwnerNotAuthorized ||
         bootstrap.status == OwnerBootstrapStatus.storageFailure;
 
     return Scaffold(

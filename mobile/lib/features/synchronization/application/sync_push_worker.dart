@@ -978,6 +978,16 @@ final pullConflictEvidenceDirectoryProvider =
       (ref) => getApplicationSupportDirectory,
     );
 
+/// In `CashFlowEnvironment.production` (Option C), all four sync policies
+/// (M6A push, M6B pull, M6C conflict resolution, M6D foreground auto-sync)
+/// MUST be enabled together atomically; any partial combination fails closed.
+final _productionAtomicSyncReadyProvider = Provider<bool>((ref) {
+  return ref.watch(syncPushPolicyProvider).enableProductionSync &&
+      ref.watch(syncPullPolicyProvider).enableProductionSync &&
+      ref.watch(syncConflictResolutionPolicyProvider).enableProductionSync &&
+      ref.watch(syncAutoSyncPolicyProvider).enableProductionSync;
+});
+
 /// Active owner's fail-closed M6A manual push authorization decision.
 final syncPushAuthorizationProvider = Provider<SyncPushAuthorizationDecision>((
   ref,
@@ -987,6 +997,13 @@ final syncPushAuthorizationProvider = Provider<SyncPushAuthorizationDecision>((
   final auth = ref.watch(authControllerProvider);
   final policy = ref.watch(syncPushPolicyProvider);
   final transportOverride = ref.watch(syncPushTransportOverrideProvider);
+
+  if (config.environment == CashFlowEnvironment.production &&
+      !ref.watch(_productionAtomicSyncReadyProvider)) {
+    return const SyncPushAuthorizationDecision.denied(
+      blockReason: SyncPushBlockReason.productionDisabled,
+    );
+  }
 
   return policy.evaluate(
     buildMode: buildMode,
@@ -1006,6 +1023,10 @@ final syncPullTransportOverrideProvider = Provider<SyncPullTransport?>(
 final syncPullEnabledProvider = Provider<bool>((ref) {
   final auth = ref.watch(authControllerProvider);
   final config = ref.watch(supabaseConfigProvider);
+  if (config.environment == CashFlowEnvironment.production &&
+      !ref.watch(_productionAtomicSyncReadyProvider)) {
+    return false;
+  }
   return ref
       .watch(syncPullPolicyProvider)
       .evaluate(
@@ -1026,6 +1047,10 @@ final syncPullEnabledProvider = Provider<bool>((ref) {
 final syncConflictResolutionEnabledProvider = Provider<bool>((ref) {
   final auth = ref.watch(authControllerProvider);
   final config = ref.watch(supabaseConfigProvider);
+  if (config.environment == CashFlowEnvironment.production &&
+      !ref.watch(_productionAtomicSyncReadyProvider)) {
+    return false;
+  }
   return ref
       .watch(syncConflictResolutionPolicyProvider)
       .evaluate(

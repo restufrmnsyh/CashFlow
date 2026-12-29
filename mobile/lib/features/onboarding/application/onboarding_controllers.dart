@@ -547,6 +547,10 @@ final class OwnerBootstrapController extends Notifier<OwnerBootstrapState> {
           .read(syncCenterControllerProvider.notifier)
           .bootstrapCloud();
       if (!current()) return;
+      if (result.status == SyncPushPassStatus.pausedServerUnauthorized) {
+        blocked(BootstrapBlockReason.syncOwnerNotAuthorized);
+        return;
+      }
       if (result.status != SyncPushPassStatus.completed) {
         blocked(
           BootstrapBlockReason.remoteCheckFailed,

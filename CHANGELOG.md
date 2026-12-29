@@ -2,6 +2,24 @@
 
 All notable milestone deliverables for **CashFlow** (`com.restufrmnsyh.cashflow`) are documented here.
 
+## [1.0.0+2] - 2026-12-29 (`v1.0.0` — Production Release, M8 Complete)
+
+### Highlights (M8A + M8B)
+- **M8A — Production Infrastructure, Atomic All-5 Deployment & Security Verification (28 December 2026):**
+  - Provisioned dedicated `cashflow-production` Supabase project (`nmxgucwxxyvhghxwdmou`, PostgreSQL `17.12`, isolated from staging) and deployed all `5` verified baseline migrations atomically (`215/215` statements parity, `0 ms` intermediate exposure).
+  - Passed isolated CI rehearsals M8A.3a/b/c (`395/395` pgTAP + `86/86` HTTP/concurrency), Data API hardening (`public` only, `Automatically expose new tables = OFF`), `13/13` anonymous HTTP probes denied (`401`/`42501`), `22/22` unique production Auth & SMTP smoke checks across two separate runs, and `14/14` post-cleanup SQL invariants.
+- **M8B — Production Client Rollout (Option C), Hardening & GitHub Releases (29 December 2026):**
+  - **Production host pinning & fail-closed config:** Hard-pinned `CASHFLOW_ENV=production` to `https://nmxgucwxxyvhghxwdmou.supabase.co` (HTTPS port `443`) with zero fallback to staging (`supabase_config.dart`).
+  - **Option C controlled sync rollout:** Added compile-time `CASHFLOW_ENABLE_PRODUCTION_SYNC=true` (default `false`, fail-closed) enabling M6A–M6D atomically, with server-side owner allowlist (`cashflow_sync.sync_authorized_owners`, `0` rows deny-by-default) enforced by PostgreSQL. Authenticated non-allowlisted users land cleanly on `AuthHandoffScreen` (`Akun terverifikasi`) with clear Indonesian guidance.
+  - **Environment storage isolation:** Host-namespaced production secure session, PKCE, lifecycle/recovery metadata, returning-owner record, and termination barrier (`secure_auth_storage.dart`) so staging RC state never leaks into production and is never auto-deleted.
+  - **Signed production R8 APK (`1.0.0+2`):** `CashFlow-v1.0.0-android-release.apk` (`69,113,285` bytes / `65.91 MB`, SHA-256 `fad2386cf3858ae4dce801250a2c467bca6d3e9947a430537f26c7dacfeaa40b`, v2 RSA 2048-bit upload cert `efec2a2e...329`, `0` embedded secrets, `0` missing icons).
+  - **Verification:** `dart format` (`202` files, `0` changed), `flutter analyze --no-pub` (`0` issues), `flutter test --no-pub` (**`405 passed, 0 failed, 15 skipped`**; `15` skipped require disposable local Supabase env vars), and physical **iQOO Z10R 5G (Android 16 / API 36)** production QA covering in-place upgrades (`1.0.0+1 → 1.0.0+2` and `1.0.0+2` over live data), staging isolation, Auth/SMTP OTP, Option C unauthorized/authorized flows, full integer-IDR financial regression, offline-first + reconnect recovery, genuine two-client M6C conflict resolution, server revocation with local data preserved, Dark theme + `200%` font scale (`0` overflow), `57/57` labeled clickable controls, and post-QA cleanup (`VerifyM8A4 14/14 PASS`, `allowlist_row_count = 0`).
+
+### Known Limitations & Skipped Checks
+- **Controlled rollout (Option C):** Cloud sync is not open to all public users; `cashflow_sync.sync_authorized_owners` remains empty (`0` rows, deny-by-default) until owners are explicitly authorized.
+- **TalkBack live audio traversal:** **Skipped** by user scope in M8B.2 (not tested; structural semantic labels and `>= 48dp` targets were verified).
+- **Interim SMTP & deferred features:** Uses temporary Gmail SMTP pending a custom domain; Google Sign-In, Realtime WebSockets, OS WorkManager, and journal/receipt pruning remain deferred post-MVP.
+
 ## [1.0.0+1] - 2026-12-25 (M7 Release Candidate — Staging Verified)
 
 ### Highlights (M0–M7)

@@ -186,7 +186,10 @@ final class SupabaseAuthAdapter implements AuthAdapter, SyncAccessTokenSource {
         config.url,
       ),
     );
-    final pkceStorage = SecureGotrueAsyncStorage(store: secureStore);
+    final pkceStorage = SecureGotrueAsyncStorage(
+      store: secureStore,
+      keyNamespace: authStorageNamespaceForConfig(SupabaseConfigReady(config)),
+    );
     final httpClient = _BoundedLogoutHttpClient(logoutTimeout: logoutTimeout);
 
     // The pinned SDK makes initialize idempotent. Supabase.instance asserts
@@ -233,7 +236,10 @@ final class SupabaseAuthAdapter implements AuthAdapter, SyncAccessTokenSource {
         config.url,
       ),
     );
-    final pkceStorage = SecureGotrueAsyncStorage(store: secureStore);
+    final pkceStorage = SecureGotrueAsyncStorage(
+      store: secureStore,
+      keyNamespace: authStorageNamespaceForConfig(SupabaseConfigReady(config)),
+    );
     final httpClient = _BoundedLogoutHttpClient(logoutTimeout: logoutTimeout);
     final client = SupabaseClient(
       config.url.toString(),
