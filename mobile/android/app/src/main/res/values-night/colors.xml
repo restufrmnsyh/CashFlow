@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="cashflow_splash_background">#3734A8</color>
+    <color name="cashflow_window_background">#121420</color>
+</resources>

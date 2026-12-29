@@ -1,6 +1,22 @@
+<div align="center">
+
+<img src="branding/readme/cashflow-logo-readme.png" alt="Logo Resmi CashFlow — Flow Rupiah" width="144" height="144" />
+
 # CashFlow
 
-An Android personal finance application planned for Indonesian users: multiple wallets, income/expenses, transfers, monthly budgets and a practical daily allowance, with local-first persistence.
+### *Kendalikan arus, tentukan arah.*
+
+Aplikasi keuangan pribadi Android untuk pengguna Indonesia: multi-dompet, pencatatan pemasukan & pengeluaran, transfer berbiaya kanonik, anggaran bulanan, dan *Safe-to-Spend* harian dengan arsitektur *offline-first* berbasis Rupiah integer.
+
+[![Platform Android 7.0+](https://img.shields.io/badge/Platform-Android%207.0%2B-168566?style=flat-square&logo=android&logoColor=white)](https://github.com/restufrmnsyh/CashFlow/releases/tag/v1.0.1)
+[![Flutter 3.50](https://img.shields.io/badge/Flutter-3.50-02569B?style=flat-square&logo=flutter&logoColor=white)](mobile/pubspec.yaml)
+[![Release v1.0.1](https://img.shields.io/badge/Release-v1.0.1-3734A8?style=flat-square&logo=github&logoColor=white)](https://github.com/restufrmnsyh/CashFlow/releases/tag/v1.0.1)
+
+[**Unduh CashFlow v1.0.1 (Android APK)**](https://github.com/restufrmnsyh/CashFlow/releases/download/v1.0.1/CashFlow-v1.0.1-android-release.apk) &nbsp;·&nbsp; [Halaman GitHub Releases](https://github.com/restufrmnsyh/CashFlow/releases/latest) &nbsp;·&nbsp; [Verifikasi SHA-256](#petunjuk-instalasi--verifikasi-sha-256)
+
+</div>
+
+---
 
 **M0, M1 (M1A + M1B), M2 (M2A + M2B), M3 (M3A + M3B + M3C + [M3 Stabilization](docs/M3_STABILIZATION.md)), and M4 (M4A + M4B + M4C + [M4 Stabilization](docs/M4_STABILIZATION.md)) are complete and verified on Android API 30. M5 (Authentication & Supabase Integration) development is complete: M5A (Supabase Database Foundation & Row-Level Security) is complete and verified on local PostgreSQL 17 and hosted `cashflow-staging`; M5B (Flutter Email Authentication, Session Lifecycle & Owner Isolation) passed its development gate on Android API 30 (`be4cb2a`); and M5C (Onboarding Ownership, Profile Management & Account Security) implementation is complete and verified on Linux/Docker (`320 passed / 11 skipped` offline, `9/9` M5B + `2/2` M5C real local GoTrue/PostgreSQL/PostgREST/Mailpit E2E, `101/101` live auth+onboarding, `0` analysis issues, `11` headless Flutter widget captures). Android staging onboarding, finance, profile, and offline persistence have passed. Hosted password change, recovery, and final session verification passed after the current-password setting correction. The documented hosted limitations and physical-device release checks remain open.** M1B implements the four main screens, integer debug fixtures, reusable financial widgets, search/filter flows, persistent appearance and guarded Quick Add form previews (`ccd362a`). M2A implements the owner-scoped Drift/SQLite schema v1 (`7f83bc6`), and M2B adds financial domain utilities, typed errors, the shared `AtomicMutationWriter`, reactive `FinancialQueryService`, all seven owner-scoped repositories, and Riverpod DI providers (`b961ff7`). M3A–M3C wire real offline-first Wallets, Categories, Income/Expense Transactions, and Canonical Transfers (`11c9d73`, `78ccc9c`, `c82c2e0`), stabilized and verified on Android API 30 (`d9cec45`). M4A replaces M1 preview fixtures on Beranda and Aktivitas (`d5c0b7e`), M4B implements live Monthly Budget Management (`8190aa2`), M4C implements live Safe-to-Spend (`27b8d1a`), and M4 Stabilization completes the Post-M4 Android Quality Gate (`a2c090e`). M5A deploys and verifies the cloud PostgreSQL 17 schema (8 domain tables + 3 cloud sync metadata tables), forced RLS policies, least-privilege grants, pgTAP/SQL integrity suites, and hosted PostgREST/GoTrue security verification (`9264bce`, `8f1b8c6`). M5B migrates the Android Application ID to `com.restufrmnsyh.cashflow`, replaces plaintext SharedPreferences session storage with Android Keystore-backed `flutter_secure_storage`, implements full email/OTP/recovery/logout flows (`lib/features/auth/`), enforces fail-closed password recovery, monotonic session-generation guards, 5s transport-cancelled remote logout, unified revocation barriers, and deterministic owner-DB teardown. M5C adds the fail-closed ownership/bootstrap guard (`lib/core/config/onboarding_bootstrap_policy.dart`, `lib/features/onboarding/`), RLS-enforced 11-table remote cloud footprint probe, single-transaction atomic onboarding (`profiles` + first active wallet + `outbox_dependencies`), live Profile Management (`/account/profile`), and provider-supported Account Security / Change Password (`/account/security`, `/account/security/password`), while keeping cloud financial sync disabled until M6. [M1B inventory](docs/M1B_IMPLEMENTATION.md) · [Reviewed screenshots](design/implementation/m1/README.md) · [M2A database](docs/M2A_DATABASE.md) · [M2B repositories](docs/M2B_REPOSITORIES.md) · [M3A wallets & categories](docs/M3A_WALLETS_CATEGORIES.md) · [M3B transactions](docs/M3B_TRANSACTIONS.md) · [M3C transfers](docs/M3C_TRANSFERS.md) · [M3 Stabilization](docs/M3_STABILIZATION.md) · [M4A dashboard & activity](docs/M4A_DASHBOARD_ACTIVITY.md) · [M4B budgets](docs/M4B_BUDGETS.md) · [M4C Safe-to-Spend](docs/M4C_SAFE_TO_SPEND.md) · [M4 Stabilization](docs/M4_STABILIZATION.md) · [M5A Supabase foundation](docs/M5A_SUPABASE_FOUNDATION.md) · [M5A hosted verification](docs/M5A_HOSTED_VERIFICATION.md) · [M5B authentication](docs/M5B_AUTHENTICATION.md) · [M5B Stabilization and hosted QA](docs/M5B_STABILIZATION.md) · [M5B Final Verification](docs/M5B_FINAL_VERIFICATION.md) · [M5B Final Hardening](docs/M5B_FINAL_HARDENING.md) · [M5C onboarding & account security](docs/M5C_ONBOARDING_ACCOUNT_SECURITY.md) · [M5C widget captures](design/implementation/m5c/README.md) · [Milestone record](docs/TASKS.md)
 
@@ -10,38 +26,51 @@ The M5 development milestone is complete (`a2ac562`). **M6 (M6A–M6D) developme
 
 Unduh rilis production resmi CashFlow untuk Android melalui **GitHub Releases**:
 
-- **Halaman rilis terbaru:** [GitHub Releases — Latest](https://github.com/restufrmnsyh/CashFlow/releases/latest) ([`v1.0.0`](https://github.com/restufrmnsyh/CashFlow/releases/tag/v1.0.0))
-- **Unduh langsung APK (`v1.0.0` / `1.0.0+2`, `65.91 MB`):** [CashFlow-v1.0.0-android-release.apk](https://github.com/restufrmnsyh/CashFlow/releases/download/v1.0.0/CashFlow-v1.0.0-android-release.apk)
-- **Berkas checksum SHA-256:** [CashFlow-v1.0.0-android-release.apk.sha256](https://github.com/restufrmnsyh/CashFlow/releases/download/v1.0.0/CashFlow-v1.0.0-android-release.apk.sha256)
+- **Halaman rilis terbaru:** [GitHub Releases — Latest](https://github.com/restufrmnsyh/CashFlow/releases/latest) ([`v1.0.1`](https://github.com/restufrmnsyh/CashFlow/releases/tag/v1.0.1) · rilis sebelumnya: [`v1.0.0`](https://github.com/restufrmnsyh/CashFlow/releases/tag/v1.0.0))
+- **Unduh langsung APK (`v1.0.1` / `1.0.1+3`, `66.32 MB`):** [CashFlow-v1.0.1-android-release.apk](https://github.com/restufrmnsyh/CashFlow/releases/download/v1.0.1/CashFlow-v1.0.1-android-release.apk)
+- **Berkas checksum SHA-256:** [CashFlow-v1.0.1-android-release.apk.sha256](https://github.com/restufrmnsyh/CashFlow/releases/download/v1.0.1/CashFlow-v1.0.1-android-release.apk.sha256)
 
 | Detail Rilis | Nilai |
 |---|---|
-| Versi | `v1.0.0` (`versionName: 1.0.0`, `versionCode: 2`) |
+| Versi | `v1.0.1` (`versionName: 1.0.1`, `versionCode: 3`) |
 | Application ID | `com.restufrmnsyh.cashflow` |
 | Minimum Android | Android 7.0 (API 24) atau lebih baru (teruji pada Android 16 / API 36) |
-| Ukuran APK | `69,113,285` bytes (`65.91 MB`, signed R8 APK v2) |
-| SHA-256 APK | `fad2386cf3858ae4dce801250a2c467bca6d3e9947a430537f26c7dacfeaa40b` |
+| Ukuran APK | `69,546,085` bytes (`66.32 MB`, signed R8 APK v2) |
+| SHA-256 APK | `1123f75f15ce37ba6b922ef13c685eee6df37b33ef4b57675c267610028b801c` |
+| Kompatibilitas Upgrade | Upgrade *in-place* langsung dari `v1.0.0+2` (Application ID & upload signing certificate identik; tidak perlu uninstall) |
 | Kebijakan Sinkronisasi | **Option C (Controlled Rollout)** — allowlist server default kosong (`0` baris, *deny-by-default*); sinkronisasi cloud bukan akses terbuka untuk semua akun publik dan memerlukan otorisasi administrator server |
 
 ### Petunjuk Instalasi & Verifikasi SHA-256
 
-1. Unduh `CashFlow-v1.0.0-android-release.apk` (dan opsional `.sha256`) dari tautan di atas.
-2. Verifikasi integritas berkas APK sebelum memasang (pastikan hash cocok 100% dengan `fad2386cf3858ae4dce801250a2c467bca6d3e9947a430537f26c7dacfeaa40b`):
+1. Unduh `CashFlow-v1.0.1-android-release.apk` (dan opsional `.sha256`) dari tautan di atas.
+2. Verifikasi integritas berkas APK sebelum memasang (pastikan hash cocok 100% dengan `1123f75f15ce37ba6b922ef13c685eee6df37b33ef4b57675c267610028b801c`):
    - **Windows (PowerShell):**
      ```powershell
-     (Get-FileHash .\CashFlow-v1.0.0-android-release.apk -Algorithm SHA256).Hash.ToLower()
+     (Get-FileHash .\CashFlow-v1.0.1-android-release.apk -Algorithm SHA256).Hash.ToLower()
      ```
    - **Linux:**
      ```bash
-     sha256sum -c CashFlow-v1.0.0-android-release.apk.sha256
+     sha256sum -c CashFlow-v1.0.1-android-release.apk.sha256
      ```
    - **macOS:**
      ```bash
-     shasum -a 256 CashFlow-v1.0.0-android-release.apk
+     shasum -a 256 CashFlow-v1.0.1-android-release.apk
      ```
-3. Pindahkan/buka berkas APK di perangkat Android, izinkan instalasi dari sumber tidak dikenal (*Install unknown apps*) untuk browser/file manager Anda bila diminta, lalu pasang.
+3. Pindahkan/buka berkas APK di perangkat Android, izinkan instalasi dari sumber tidak dikenal (*Install unknown apps*) untuk browser/file manager Anda bila diminta, lalu pasang (atau perbarui langsung di atas `v1.0.0` tanpa uninstall).
 
 > **Catatan rilis:** Email OTP/autentikasi saat ini menggunakan konfigurasi Gmail SMTP sementara. Pengujian traversal audio TalkBack dilewati atas ruang lingkup pengguna pada rilis ini (label semantik struktural & target sentuh `>= 48dp` telah diverifikasi).
+
+## Filosofi Logo
+
+Logo resmi **Flow Rupiah** (*"Kendalikan arus, tentukan arah."*) merangkum identitas produk CashFlow:
+
+- **Huruf F** melambangkan *Flow* atau arus keuangan harian.
+- **Simbol Rp** mempertegas identitas pengelolaan keuangan Rupiah bagi pengguna Indonesia.
+- **Dua aliran** merepresentasikan keseimbangan antara pemasukan dan pengeluaran.
+- **Hijau mint (`#65D6AF`)** melambangkan pertumbuhan finansial yang sehat.
+- **Indigo (`#3734A8`)** melambangkan stabilitas dan kepercayaan.
+
+Master aset vector SVG, PNG resolusi tinggi, varian monokrom, dan panduan *safe zone* tersedia di [branding/README.md](branding/README.md).
 
 ## Start here
 
@@ -67,11 +96,12 @@ Planned stack: Flutter/Dart, Riverpod, GoRouter, Drift/SQLite, Supabase Auth/Pos
 ## Repository
 
 ```text
+branding/                 Master brand assets Flow Rupiah (SVG, PNG resolusi tinggi, monokrom, badge README; tidak dibundel ke APK)
 design/CashFlow.figcraft   Editable source
 design/exports/           Light/dark references, SVG icons, manifest and audit
 design/previews/          Existing design/presenter evidence
 design/implementation/    Reviewed M1, M3, M4, M5B, M6A, M6B, M6C, M6D, M7 runtime & M5C widget implementation screenshots
-CHANGELOG.md              Release notes covering M0–M8 (`v1.0.0` / `1.0.0+2`)
+CHANGELOG.md              Release notes covering M0–M9A (`v1.0.1` / `1.0.1+3`)
 docs/                     Design and implementation contracts
 AGENTS.md                 Future-agent working rules
 .env.example              Public Supabase client placeholder template (no secrets)
