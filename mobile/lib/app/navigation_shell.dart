@@ -52,12 +52,12 @@ class _CashFlowNavigationShellState extends State<CashFlowNavigationShell>
           CashFlowMotion.resolve(context, CashFlowMotion.sheetClose),
         );
         if (!mounted) return;
-        context.push(
-          action == QuickAddAction.transfer
-              ? '/transfers/new'
-              : '/transactions/new?kind=${action == QuickAddAction.expense ? 'expense' : 'income'}',
-          extra: origin,
-        );
+        context.push(switch (action) {
+          QuickAddAction.transfer => '/transfers/new',
+          QuickAddAction.scanReceipt => '/receipt-scan',
+          QuickAddAction.expense => '/transactions/new?kind=expense',
+          QuickAddAction.income => '/transactions/new?kind=income',
+        }, extra: origin);
       }
     } finally {
       _sheetOpen = false;

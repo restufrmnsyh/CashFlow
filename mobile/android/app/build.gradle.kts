@@ -122,3 +122,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Bundled on-device Latin OCR (100% offline, zero API key, zero cloud upload).
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+}

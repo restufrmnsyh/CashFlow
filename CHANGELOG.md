@@ -2,6 +2,22 @@
 
 All notable milestone deliverables for **CashFlow** (`com.restufrmnsyh.cashflow`) are documented here.
 
+## [1.0.2+4] - 2026-12-30 (`v1.0.2` — On-Device Receipt Scanning & Auto-Categorization, M9B)
+
+### Highlights (M9B)
+- **Zero-Permission On-Device OCR & Share-to-CashFlow (`MainActivity.kt`, `ReceiptOcrCoordinator.kt`):**
+  - Integrated bundled **Google ML Kit Text Recognition (`16.0.1`)** directly in native Android Kotlin (100% offline, zero API key, zero cloud image upload, zero `pubspec.lock` changes).
+  - Supports three capture paths without adding any dangerous runtime permissions: system camera capture via scoped `FileProvider` cache (immediately deleted after OCR — no `CAMERA` permission), Android 13+ native Photo Picker / `ACTION_OPEN_DOCUMENT` fallback (no storage permission), and **`ACTION_SEND` `image/*`** (*Bagikan / Share ke CashFlow*) gated behind `BootstrapState.previewReady` and owner isolation.
+  - Uses Android `ImageDecoder` (`ALLOCATOR_SOFTWARE`) with `ContentResolver`/`BitmapFactory` fallback on a background executor, plus complete R8 full-mode keep rules for ML Kit & Firebase `ComponentRegistrar` in `proguard-rules.pro`.
+- **Indonesian Integer-IDR Receipt Parser & Local Auto-Categorizer (`lib/features/receipt_scan/`):**
+  - Pure Dart `IndonesianReceiptParser` extracts integer-only Rupiah amounts (prioritizing Grand Total / Total Pembayaran over Subtotal, Tunai, Kembalian, PPN, phone numbers, and ref IDs), detects `Pengeluaran` / `Pemasukan` / `Transfer`, separates transfer principal vs admin fee without double-counting, extracts WIB dates/times (rejecting future dates), and identifies merchant/payment brands.
+  - `ReceiptAutoCategorizer` prioritizes personalized matching against the owner's own recent SQLite transaction history first, then Indonesian merchant/keyword buckets matched strictly against active (non-archived) categories and active wallets.
+- **Quick Add Integration & Form Pre-Fill:**
+  - Added **`Pindai bukti bayar`** inside the existing *Tambah cepat* modal (`quick_add.dart`) and review screen (`/receipt-scan`, `ReceiptScanScreen`) with confidence/source badges, 1-tap kind override, expandable raw OCR text, and pre-fill handoff into `TransactionFormScreen` and `TransferFormScreen` so every financial save still commits through `AtomicMutationWriter`.
+- **Signed Production R8 APK (`1.0.2+4`) & Verification:**
+  - `CashFlow-v1.0.2-android-release.apk` (`101,264,919` bytes / `96.57 MB` incl. bundled multi-ABI offline ML Kit OCR, SHA-256 `087353effac7c85476e5b210efc46ca0534b06a4499d1336584bd643ae6f2b24`, identical upload signing cert `efec2a2e...329`, `0` embedded secrets, `0` dangerous permissions — only `INTERNET` + normal `ACCESS_NETWORK_STATE` from ML Kit AAR).
+  - Verified locally (`dart format` `212` files `0` changed, `flutter analyze --no-pub` `0` issues, `flutter test --no-pub` **`420 passed, 0 failed, 15 skipped`** incl. `12/12` `receipt_scan` tests, `0` changes to `pubspec.lock`, 5 baseline migrations, Drift schema v1, or hosted Supabase config) and on physical **Android 16 (API 36)** via in-place upgrade (`1.0.1+3 → 1.0.2+4`, `firstInstallTime` unchanged, live on-device OCR verified on QRIS screenshot & receipt photo, `0` crash logcat).
+
 ## [1.0.1+3] - 2026-12-29 (`v1.0.1` — Official Branding & Visual Identity Integration, M9A)
 
 ### Highlights (M9A)

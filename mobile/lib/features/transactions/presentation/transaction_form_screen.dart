@@ -23,6 +23,7 @@ import '../../../shared/widgets/quick_add.dart';
 import '../../../shared/widgets/screen_layout.dart';
 import '../../categories/application/category_controllers.dart';
 import '../../categories/domain/category_models.dart';
+import '../../receipt_scan/domain/receipt_scan_models.dart';
 import '../../wallets/application/wallet_controllers.dart';
 import '../../wallets/domain/wallet_models.dart';
 import '../application/transaction_controllers.dart';
@@ -35,11 +36,13 @@ class TransactionFormScreen extends ConsumerStatefulWidget {
     this.transactionId,
     this.initialKind,
     this.origin,
+    this.prefill,
   });
 
   final String? transactionId;
   final String? initialKind;
   final QuickAddOrigin? origin;
+  final TransactionPrefillDraft? prefill;
 
   bool get isEdit => transactionId != null;
 
@@ -95,6 +98,35 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     _initialMinute = time.minute;
 
     if (!widget.isEdit) {
+      final prefill = widget.prefill;
+      if (prefill != null) {
+        if (prefill.amount != null && prefill.amount! > 0) {
+          _amountController.text = _formatEditableDigits(prefill.amount!);
+        }
+        if (prefill.note != null && prefill.note!.trim().isNotEmpty) {
+          _noteController.text = prefill.note!.trim();
+        }
+        if (prefill.walletId != null) {
+          _walletId = prefill.walletId;
+        }
+        if (prefill.categoryId != null) {
+          _categoryId = prefill.categoryId;
+        }
+        if (prefill.occurredOn != null && !prefill.occurredOn!.isAfter(today)) {
+          _occurredOn = prefill.occurredOn!;
+          if (prefill.hour != null && prefill.minute != null) {
+            final isFutureClock =
+                _occurredOn == today &&
+                (prefill.hour! > time.hour ||
+                    (prefill.hour! == time.hour &&
+                        prefill.minute! > time.minute));
+            if (!isFutureClock) {
+              _hour = prefill.hour!;
+              _minute = prefill.minute!;
+            }
+          }
+        }
+      }
       _initialized = true;
     }
   }

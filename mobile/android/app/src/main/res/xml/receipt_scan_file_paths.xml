@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Strictly scoped temporary capture directory; files are deleted immediately after OCR. -->
+    <cache-path
+        name="receipt_scan_temp"
+        path="receipt_scan/" />
+</paths>

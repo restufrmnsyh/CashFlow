@@ -25,6 +25,8 @@ import '../../features/onboarding/presentation/onboarding_complete_screen.dart';
 import '../../features/onboarding/presentation/onboarding_profile_screen.dart';
 import '../../features/onboarding/presentation/onboarding_wallet_screen.dart';
 import '../../features/onboarding/presentation/onboarding_welcome_screen.dart';
+import '../../features/receipt_scan/domain/receipt_scan_models.dart';
+import '../../features/receipt_scan/presentation/receipt_scan_screen.dart';
 import '../../features/safe_to_spend/presentation/safe_to_spend_detail_screen.dart';
 import '../../features/safe_to_spend/presentation/safe_to_spend_form_screen.dart';
 import '../../features/settings/presentation/about_screen.dart';
@@ -68,6 +70,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     '/account/security',
     '/account/security/password',
     '/account/sync',
+    '/receipt-scan',
     '/transactions/new',
     '/transfers/new',
   };
@@ -166,22 +169,44 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const OnboardingCompleteScreen(),
       ),
       GoRoute(
-        path: '/transactions/new',
+        path: '/receipt-scan',
         pageBuilder: (context, state) => cashFlowPage(
           context,
           state,
-          const [
-                'expense',
-                'income',
-              ].contains(state.uri.queryParameters['kind'])
-              ? TransactionFormScreen(
-                  initialKind: state.uri.queryParameters['kind'],
-                  origin: state.extra is QuickAddOrigin
-                      ? state.extra as QuickAddOrigin
-                      : null,
-                )
-              : const UnavailableRouteScreen(),
+          ReceiptScanScreen(
+            origin: state.extra is QuickAddOrigin
+                ? state.extra as QuickAddOrigin
+                : null,
+            initialOcrResult: state.extra is ReceiptOcrResult
+                ? state.extra as ReceiptOcrResult
+                : null,
+          ),
         ),
+      ),
+      GoRoute(
+        path: '/transactions/new',
+        pageBuilder: (context, state) {
+          final prefill = state.extra is TransactionPrefillDraft
+              ? state.extra as TransactionPrefillDraft
+              : null;
+          final origin = state.extra is QuickAddOrigin
+              ? state.extra as QuickAddOrigin
+              : prefill?.origin;
+          return cashFlowPage(
+            context,
+            state,
+            const [
+                  'expense',
+                  'income',
+                ].contains(state.uri.queryParameters['kind'])
+                ? TransactionFormScreen(
+                    initialKind: state.uri.queryParameters['kind'],
+                    origin: origin,
+                    prefill: prefill,
+                  )
+                : const UnavailableRouteScreen(),
+          );
+        },
       ),
       GoRoute(
         path: '/transactions/:id/edit',
@@ -201,15 +226,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/transfers/new',
-        pageBuilder: (context, state) => cashFlowPage(
-          context,
-          state,
-          TransferFormScreen(
-            origin: state.extra is QuickAddOrigin
-                ? state.extra as QuickAddOrigin
-                : null,
-          ),
-        ),
+        pageBuilder: (context, state) {
+          final prefill = state.extra is TransferPrefillDraft
+              ? state.extra as TransferPrefillDraft
+              : null;
+          final origin = state.extra is QuickAddOrigin
+              ? state.extra as QuickAddOrigin
+              : prefill?.origin;
+          return cashFlowPage(
+            context,
+            state,
+            TransferFormScreen(origin: origin, prefill: prefill),
+          );
+        },
       ),
       GoRoute(
         path: '/transfers/review',
