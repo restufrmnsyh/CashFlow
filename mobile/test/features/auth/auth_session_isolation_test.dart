@@ -196,6 +196,8 @@ void main() {
             matching: find.byType(Scrollable),
           ),
         );
+        await tester.ensureVisible(find.text('Keluar dari akun'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Keluar dari akun'));
         await tester.pumpAndSettle();
 

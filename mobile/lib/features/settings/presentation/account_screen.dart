@@ -10,6 +10,7 @@ import '../../../shared/widgets/screen_layout.dart';
 import '../../auth/application/auth_controllers.dart';
 import '../../auth/domain/auth_models.dart';
 import '../../auth/presentation/auth_shared_widgets.dart';
+import '../../reports/presentation/excel_export_sheet.dart';
 import '../../synchronization/application/sync_push_worker.dart';
 import '../../wallets/application/wallet_controllers.dart';
 import '../application/appearance.dart';
@@ -78,8 +79,19 @@ class AccountScreen extends ConsumerWidget {
                 size: 20,
               ),
               icon: CashFlowGlyph.settings,
-              divider: false,
               onPressed: () => context.push('/categories'),
+            ),
+            SettingsListItem(
+              label: 'Ekspor rekap Excel',
+              leading: Icon(
+                Icons.table_chart_outlined,
+                color: CashFlowColors.of(context).brand,
+                size: 20,
+              ),
+              icon: CashFlowGlyph.activity,
+              detail: '.xlsx',
+              divider: false,
+              onPressed: () => showExcelExportSheet(context, ref),
             ),
           ],
         ),

@@ -4,4 +4,8 @@
     <cache-path
         name="receipt_scan_temp"
         path="receipt_scan/" />
+    <!-- Strictly scoped temporary export directory for sharing generated .xlsx recaps. -->
+    <cache-path
+        name="exports_temp"
+        path="exports/" />
 </paths>

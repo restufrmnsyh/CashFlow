@@ -312,8 +312,10 @@ void main() {
 
         // Logout Owner A via AccountScreen -> #2392 confirmation sheet
         container.read(appRouterProvider).go('/account');
+        await tester.pump(const Duration(seconds: 5));
         await tester.pumpAndSettle();
         await tester.ensureVisible(find.text('Keluar dari akun'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Keluar dari akun'));
         await tester.pumpAndSettle();
         expect(find.text('Keluar dari CashFlow?'), findsOneWidget);
