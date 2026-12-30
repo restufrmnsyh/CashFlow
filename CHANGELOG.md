@@ -2,6 +2,22 @@
 
 All notable milestone deliverables for **CashFlow** (`com.restufrmnsyh.cashflow`) are documented here.
 
+## [1.0.3+5] - 2026-12-30 (`v1.0.3` — Offline Excel `.xlsx` Financial Recap Export, M9C)
+
+### Highlights (M9C)
+- **Zero-Dependency Native OOXML Excel (`.xlsx`) Generator (`lib/features/reports/`):**
+  - Implemented a pure-Dart PKZIP/Deflate writer (`xlsx_zip_writer.dart`) and styled two-sheet OOXML `.xlsx` builder (`excel_recap_workbook_builder.dart`) with zero new Dart packages (`pubspec.lock` untouched) and 100% offline execution.
+  - **Sheet 1 (`Ringkasan`):** Period summary (total income, total expense including transfer admin fees, net cash flow, and total balance across all active + archived wallets), wallet balance breakdown, and expense/income breakdowns by category.
+  - **Sheet 2 (`Riwayat Transaksi`):** Chronological ledger with frozen Brand Indigo (`#3734A8`) header, native Excel integer IDR cells formatted `"Rp"#,##0;-"Rp"#,##0;"Rp"0` (directly summable without floating-point drift), canonical transfer accounting (principal neutral, fee counted once as expense), and XML-escaped `inlineStr` cells neutralizing spreadsheet formula injection.
+- **Zero-Permission Android Save & Share Bridge (`ExportFileCoordinator.kt`, `MainActivity.kt`):**
+  - Added Android Storage Access Framework (`ACTION_CREATE_DOCUMENT`) for saving `.xlsx` directly to user-chosen storage and `ACTION_SEND` sharing via `FileProvider` (`cacheDir/exports/`), requiring **zero** storage permissions.
+  - Fixed Riverpod 3 `autoDispose` stream deadlock in `excelExportDatasetProvider` by executing 5 owner-scoped repository & `FinancialQueryService` queries directly in parallel (verified by live Drift regression test).
+- **UI Entry Points & About Version Alignment:**
+  - Added a `48×48` download action in `ActivityScreen` (`Aktivitas`) and `Ekspor rekap Excel (.xlsx)` under *Keuangan* in `AccountScreen` (`Akun`), opening `showExcelExportSheet` with period chips (*Bulan ini*, *Bulan lalu*, active months, *Semua riwayat*), live integer-IDR preview, *Simpan file Excel (`.xlsx`)*, and *Bagikan (`.xlsx`)*. Aligned `CashFlowAppInfo.version` to `1.0.3`.
+- **Signed Production R8 APK (`1.0.3+5`) & Verification:**
+  - `CashFlow-v1.0.3-android-release.apk` (`101,396,167` bytes / `96.70 MB`, SHA-256 `1fb03f952c1dee387b6f6b4e9595d7f1eaeb6df7ec33523006284dbb775c6005`, identical upload signing cert `efec2a2e...329`, `0` embedded secrets, `0` dangerous permissions — only `INTERNET`, `ACCESS_NETWORK_STATE`, and `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`).
+  - Verified locally (`dart format` `219` files `0` changed, `flutter analyze --no-pub` `0` issues, `flutter test --no-pub` **`423 passed, 0 failed, 15 skipped`** incl. `3/3` `excel_recap_export_test.dart` covering canonical IDR math, real ZIP/XML inspection, formula-injection safety, dark mode `200%` text scale, and cold Drift DB loading; `0` changes to `pubspec.lock`, 5 baseline migrations, Drift schema v1, or hosted Supabase config) and on physical **Android 16 (API 36)** via in-place upgrade (`1.0.2+4 → 1.0.3+5`, live `.xlsx` export verified working, `0` crash logcat).
+
 ## [1.0.2+4] - 2026-12-30 (`v1.0.2` — On-Device Receipt Scanning & Auto-Categorization, M9B)
 
 ### Highlights (M9B)

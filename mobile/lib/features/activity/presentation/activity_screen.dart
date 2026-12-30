@@ -15,6 +15,7 @@ import '../../../shared/widgets/finance_widgets.dart';
 import '../../../shared/widgets/inputs.dart';
 import '../../../shared/widgets/overlays.dart';
 import '../../../shared/widgets/screen_layout.dart';
+import '../../reports/presentation/excel_export_sheet.dart';
 import '../application/activity_controllers.dart';
 
 /// Pure helper retained for M1 financial fixture unit tests.
@@ -279,7 +280,19 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
     return MainScreenBody(
       storageKey: '/activity',
       children: [
-        const ScreenHeading(eyebrow: 'CATATAN KEUANGAN', title: 'Aktivitas'),
+        ScreenHeading(
+          eyebrow: 'CATATAN KEUANGAN',
+          title: 'Aktivitas',
+          trailing: SizedBox(
+            width: 48,
+            height: 48,
+            child: IconButton(
+              tooltip: 'Ekspor rekap Excel',
+              onPressed: () => showExcelExportSheet(context, ref),
+              icon: Icon(Icons.download_outlined, color: c.brand, size: 22),
+            ),
+          ),
+        ),
         const SizedBox(height: 16),
         CashFlowSearchInput(
           controller: _search,

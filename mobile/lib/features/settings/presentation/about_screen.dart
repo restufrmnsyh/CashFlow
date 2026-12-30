@@ -12,7 +12,7 @@ import '../../../shared/widgets/screen_layout.dart';
 abstract final class CashFlowAppInfo {
   static const String name = 'CashFlow';
   static const String tagline = 'Catat keuangan pribadi lebih tenang';
-  static const String version = '1.0.0';
+  static const String version = '1.0.3';
   static const String developer = 'Muhammad Restu Firmansyah';
   static const String repositoryDisplay = 'github.com/restufrmnsyh/CashFlow';
   static const String repositoryUrl =
