@@ -1,13 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'bootstrap.dart';
 import '../core/database/database_providers.dart';
 import '../core/routing/app_router.dart';
 import '../core/theme/cashflow_colors.dart';
 import '../core/theme/cashflow_theme.dart';
 import '../features/auth/application/auth_controllers.dart';
 import '../features/auth/domain/auth_models.dart';
+import '../features/receipt_scan/application/receipt_scan_controller.dart';
+import '../features/receipt_scan/data/receipt_ocr_channel.dart';
+import '../features/receipt_scan/domain/receipt_scan_models.dart';
 import '../features/safe_to_spend/application/safe_to_spend_controllers.dart';
 import '../features/settings/application/appearance.dart';
 import '../features/synchronization/application/sync_auto_coordinator.dart';
@@ -22,6 +28,8 @@ class CashFlowApp extends ConsumerStatefulWidget {
 
 class _CashFlowAppState extends ConsumerState<CashFlowApp> {
   late final AppLifecycleListener _lifecycleListener;
+  StreamSubscription<ReceiptOcrResult>? _sharedReceiptSub;
+  StreamSubscription<String>? _sharedReceiptErrSub;
 
   @override
   void initState() {
@@ -31,6 +39,55 @@ class _CashFlowAppState extends ConsumerState<CashFlowApp> {
       onPause: _handleAppPaused,
       onHide: _handleAppPaused,
     );
+    _attachSharedReceiptListener();
+  }
+
+  void _attachSharedReceiptListener() {
+    final gateway = ref.read(receiptOcrGatewayProvider);
+    _sharedReceiptSub = gateway.sharedResults.listen(_onSharedReceiptReceived);
+    _sharedReceiptErrSub = gateway.sharedErrors.listen((message) {
+      if (!mounted) return;
+      final gate = ref.read(appGateStateProvider).asData?.value;
+      if (gate == BootstrapState.previewReady) {
+        final navContext = ref
+            .read(appRouterProvider)
+            .routerDelegate
+            .navigatorKey
+            .currentContext;
+        if (navContext != null && navContext.mounted) {
+          showCashFlowFeedback(navContext, message);
+        }
+      }
+    });
+    unawaited(_consumeColdStartSharedReceipt(gateway));
+  }
+
+  Future<void> _consumeColdStartSharedReceipt(ReceiptOcrGateway gateway) async {
+    try {
+      final result = await gateway.consumePendingSharedImage();
+      if (result != null && mounted) {
+        _onSharedReceiptReceived(result);
+      }
+    } catch (_) {
+      // Non-Android / widget-test hosts safely ignore missing channel plugin.
+    }
+  }
+
+  void _onSharedReceiptReceived(ReceiptOcrResult result) {
+    if (!mounted) return;
+    ref.read(pendingSharedReceiptProvider.notifier).setPending(result);
+    _tryOpenPendingSharedReceipt();
+  }
+
+  void _tryOpenPendingSharedReceipt() {
+    if (!mounted) return;
+    final gate = ref.read(appGateStateProvider).asData?.value;
+    if (gate != BootstrapState.previewReady) return;
+    final pending = ref
+        .read(pendingSharedReceiptProvider.notifier)
+        .takePending();
+    if (pending == null) return;
+    ref.read(appRouterProvider).push('/receipt-scan', extra: pending);
   }
 
   void _handleAppResumed() {
@@ -51,6 +108,8 @@ class _CashFlowAppState extends ConsumerState<CashFlowApp> {
 
   @override
   void dispose() {
+    _sharedReceiptSub?.cancel();
+    _sharedReceiptErrSub?.cancel();
     _lifecycleListener.dispose();
     super.dispose();
   }
@@ -58,6 +117,13 @@ class _CashFlowAppState extends ConsumerState<CashFlowApp> {
   @override
   Widget build(BuildContext context) {
     final owner = ref.watch(activeOwnerIdentityProvider);
+    ref.listen<AsyncValue<BootstrapState>>(appGateStateProvider, (_, next) {
+      if (next.asData?.value == BootstrapState.previewReady) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _tryOpenPendingSharedReceipt();
+        });
+      }
+    });
     // Keep foreground M6D auto-sync coordinator mounted with zero rebuild
     // churn on timer/progress ticks.
     ref.watch(syncAutoCoordinatorProvider.select((s) => s.enabled));

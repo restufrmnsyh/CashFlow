@@ -8,6 +8,7 @@ import '../../../core/theme/cashflow_colors.dart';
 import '../../../core/utils/jakarta_date.dart';
 import '../../../core/utils/jakarta_date_format.dart';
 import '../../../core/utils/money_math.dart';
+import '../../../core/utils/rupiah.dart';
 import '../../../shared/providers/repository_providers.dart';
 import '../../../shared/widgets/app_bar.dart';
 import '../../../shared/widgets/buttons.dart';
@@ -18,6 +19,7 @@ import '../../../shared/widgets/inputs.dart';
 import '../../../shared/widgets/overlays.dart';
 import '../../../shared/widgets/quick_add.dart';
 import '../../../shared/widgets/screen_layout.dart';
+import '../../receipt_scan/domain/receipt_scan_models.dart';
 import '../../transactions/presentation/transaction_pickers.dart';
 import '../../wallets/application/wallet_controllers.dart';
 import '../../wallets/domain/wallet_models.dart';
@@ -25,9 +27,10 @@ import '../application/transfer_controllers.dart';
 import '../domain/transfer_models.dart';
 
 class TransferFormScreen extends ConsumerStatefulWidget {
-  const TransferFormScreen({super.key, this.origin});
+  const TransferFormScreen({super.key, this.origin, this.prefill});
 
   final QuickAddOrigin? origin;
+  final TransferPrefillDraft? prefill;
 
   @override
   ConsumerState<TransferFormScreen> createState() => _TransferFormScreenState();
@@ -67,6 +70,40 @@ class _TransferFormScreenState extends ConsumerState<TransferFormScreen> {
     _minute = time.minute;
     _initialHour = time.hour;
     _initialMinute = time.minute;
+
+    final prefill = widget.prefill;
+    if (prefill != null) {
+      if (prefill.amount != null && prefill.amount! > 0) {
+        _amountController.text = rupiah(prefill.amount!).replaceFirst('Rp', '');
+      }
+      if (prefill.fee != null && prefill.fee! > 0) {
+        _feeController.text = rupiah(prefill.fee!).replaceFirst('Rp', '');
+      }
+      if (prefill.note != null && prefill.note!.trim().isNotEmpty) {
+        _noteController.text = prefill.note!.trim();
+      }
+      if (prefill.sourceWalletId != null) {
+        _sourceWalletId = prefill.sourceWalletId;
+      }
+      if (prefill.destinationWalletId != null &&
+          prefill.destinationWalletId != prefill.sourceWalletId) {
+        _destinationWalletId = prefill.destinationWalletId;
+      }
+      if (prefill.occurredOn != null && !prefill.occurredOn!.isAfter(today)) {
+        _occurredOn = prefill.occurredOn!;
+        if (prefill.hour != null && prefill.minute != null) {
+          final isFutureClock =
+              _occurredOn == today &&
+              (prefill.hour! > time.hour ||
+                  (prefill.hour! == time.hour &&
+                      prefill.minute! > time.minute));
+          if (!isFutureClock) {
+            _hour = prefill.hour!;
+            _minute = prefill.minute!;
+          }
+        }
+      }
+    }
   }
 
   @override

@@ -8,11 +8,11 @@
 
 Aplikasi keuangan pribadi Android untuk pengguna Indonesia: multi-dompet, pencatatan pemasukan & pengeluaran, transfer berbiaya kanonik, anggaran bulanan, dan *Safe-to-Spend* harian dengan arsitektur *offline-first* berbasis Rupiah integer.
 
-[![Platform Android 7.0+](https://img.shields.io/badge/Platform-Android%207.0%2B-168566?style=flat-square&logo=android&logoColor=white)](https://github.com/restufrmnsyh/CashFlow/releases/tag/v1.0.1)
+[![Platform Android 7.0+](https://img.shields.io/badge/Platform-Android%207.0%2B-168566?style=flat-square&logo=android&logoColor=white)](https://github.com/restufrmnsyh/CashFlow/releases/tag/v1.0.2)
 [![Flutter 3.50](https://img.shields.io/badge/Flutter-3.50-02569B?style=flat-square&logo=flutter&logoColor=white)](mobile/pubspec.yaml)
-[![Release v1.0.1](https://img.shields.io/badge/Release-v1.0.1-3734A8?style=flat-square&logo=github&logoColor=white)](https://github.com/restufrmnsyh/CashFlow/releases/tag/v1.0.1)
+[![Release v1.0.2](https://img.shields.io/badge/Release-v1.0.2-3734A8?style=flat-square&logo=github&logoColor=white)](https://github.com/restufrmnsyh/CashFlow/releases/tag/v1.0.2)
 
-[**Unduh CashFlow v1.0.1 (Android APK)**](https://github.com/restufrmnsyh/CashFlow/releases/download/v1.0.1/CashFlow-v1.0.1-android-release.apk) &nbsp;·&nbsp; [Halaman GitHub Releases](https://github.com/restufrmnsyh/CashFlow/releases/latest) &nbsp;·&nbsp; [Verifikasi SHA-256](#petunjuk-instalasi--verifikasi-sha-256)
+[**Unduh CashFlow v1.0.2 (Android APK)**](https://github.com/restufrmnsyh/CashFlow/releases/download/v1.0.2/CashFlow-v1.0.2-android-release.apk) &nbsp;·&nbsp; [Halaman GitHub Releases](https://github.com/restufrmnsyh/CashFlow/releases/latest) &nbsp;·&nbsp; [Verifikasi SHA-256](#petunjuk-instalasi--verifikasi-sha-256)
 
 </div>
 
@@ -26,37 +26,37 @@ The M5 development milestone is complete (`a2ac562`). **M6 (M6A–M6D) developme
 
 Unduh rilis production resmi CashFlow untuk Android melalui **GitHub Releases**:
 
-- **Halaman rilis terbaru:** [GitHub Releases — Latest](https://github.com/restufrmnsyh/CashFlow/releases/latest) ([`v1.0.1`](https://github.com/restufrmnsyh/CashFlow/releases/tag/v1.0.1) · rilis sebelumnya: [`v1.0.0`](https://github.com/restufrmnsyh/CashFlow/releases/tag/v1.0.0))
-- **Unduh langsung APK (`v1.0.1` / `1.0.1+3`, `66.32 MB`):** [CashFlow-v1.0.1-android-release.apk](https://github.com/restufrmnsyh/CashFlow/releases/download/v1.0.1/CashFlow-v1.0.1-android-release.apk)
-- **Berkas checksum SHA-256:** [CashFlow-v1.0.1-android-release.apk.sha256](https://github.com/restufrmnsyh/CashFlow/releases/download/v1.0.1/CashFlow-v1.0.1-android-release.apk.sha256)
+- **Halaman rilis terbaru:** [GitHub Releases — Latest](https://github.com/restufrmnsyh/CashFlow/releases/latest) ([`v1.0.2`](https://github.com/restufrmnsyh/CashFlow/releases/tag/v1.0.2) · rilis sebelumnya: [`v1.0.1`](https://github.com/restufrmnsyh/CashFlow/releases/tag/v1.0.1), [`v1.0.0`](https://github.com/restufrmnsyh/CashFlow/releases/tag/v1.0.0))
+- **Unduh langsung APK (`v1.0.2` / `1.0.2+4`, `96.57 MB`):** [CashFlow-v1.0.2-android-release.apk](https://github.com/restufrmnsyh/CashFlow/releases/download/v1.0.2/CashFlow-v1.0.2-android-release.apk)
+- **Berkas checksum SHA-256:** [CashFlow-v1.0.2-android-release.apk.sha256](https://github.com/restufrmnsyh/CashFlow/releases/download/v1.0.2/CashFlow-v1.0.2-android-release.apk.sha256)
 
 | Detail Rilis | Nilai |
 |---|---|
-| Versi | `v1.0.1` (`versionName: 1.0.1`, `versionCode: 3`) |
+| Versi | `v1.0.2` (`versionName: 1.0.2`, `versionCode: 4`) |
 | Application ID | `com.restufrmnsyh.cashflow` |
 | Minimum Android | Android 7.0 (API 24) atau lebih baru (teruji pada Android 16 / API 36) |
-| Ukuran APK | `69,546,085` bytes (`66.32 MB`, signed R8 APK v2) |
-| SHA-256 APK | `1123f75f15ce37ba6b922ef13c685eee6df37b33ef4b57675c267610028b801c` |
-| Kompatibilitas Upgrade | Upgrade *in-place* langsung dari `v1.0.0+2` (Application ID & upload signing certificate identik; tidak perlu uninstall) |
+| Ukuran APK | `101,264,919` bytes (`96.57 MB`, signed R8 APK v2 termasuk model OCR ML Kit offline) |
+| SHA-256 APK | `087353effac7c85476e5b210efc46ca0534b06a4499d1336584bd643ae6f2b24` |
+| Kompatibilitas Upgrade | Upgrade *in-place* langsung dari `v1.0.0+2` / `v1.0.1+3` (Application ID & upload signing certificate identik; tidak perlu uninstall) |
 | Kebijakan Sinkronisasi | **Option C (Controlled Rollout)** — allowlist server default kosong (`0` baris, *deny-by-default*); sinkronisasi cloud bukan akses terbuka untuk semua akun publik dan memerlukan otorisasi administrator server |
 
 ### Petunjuk Instalasi & Verifikasi SHA-256
 
-1. Unduh `CashFlow-v1.0.1-android-release.apk` (dan opsional `.sha256`) dari tautan di atas.
-2. Verifikasi integritas berkas APK sebelum memasang (pastikan hash cocok 100% dengan `1123f75f15ce37ba6b922ef13c685eee6df37b33ef4b57675c267610028b801c`):
+1. Unduh `CashFlow-v1.0.2-android-release.apk` (dan opsional `.sha256`) dari tautan di atas.
+2. Verifikasi integritas berkas APK sebelum memasang (pastikan hash cocok 100% dengan `087353effac7c85476e5b210efc46ca0534b06a4499d1336584bd643ae6f2b24`):
    - **Windows (PowerShell):**
      ```powershell
-     (Get-FileHash .\CashFlow-v1.0.1-android-release.apk -Algorithm SHA256).Hash.ToLower()
+     (Get-FileHash .\CashFlow-v1.0.2-android-release.apk -Algorithm SHA256).Hash.ToLower()
      ```
    - **Linux:**
      ```bash
-     sha256sum -c CashFlow-v1.0.1-android-release.apk.sha256
+     sha256sum -c CashFlow-v1.0.2-android-release.apk.sha256
      ```
    - **macOS:**
      ```bash
-     shasum -a 256 CashFlow-v1.0.1-android-release.apk
+     shasum -a 256 CashFlow-v1.0.2-android-release.apk
      ```
-3. Pindahkan/buka berkas APK di perangkat Android, izinkan instalasi dari sumber tidak dikenal (*Install unknown apps*) untuk browser/file manager Anda bila diminta, lalu pasang (atau perbarui langsung di atas `v1.0.0` tanpa uninstall).
+3. Pindahkan/buka berkas APK di perangkat Android, izinkan instalasi dari sumber tidak dikenal (*Install unknown apps*) untuk browser/file manager Anda bila diminta, lalu pasang (atau perbarui langsung di atas versi sebelumnya tanpa uninstall).
 
 > **Catatan rilis:** Email OTP/autentikasi saat ini menggunakan konfigurasi Gmail SMTP sementara. Pengujian traversal audio TalkBack dilewati atas ruang lingkup pengguna pada rilis ini (label semantik struktural & target sentuh `>= 48dp` telah diverifikasi).
 
@@ -101,7 +101,7 @@ design/CashFlow.figcraft   Editable source
 design/exports/           Light/dark references, SVG icons, manifest and audit
 design/previews/          Existing design/presenter evidence
 design/implementation/    Reviewed M1, M3, M4, M5B, M6A, M6B, M6C, M6D, M7 runtime & M5C widget implementation screenshots
-CHANGELOG.md              Release notes covering M0–M9A (`v1.0.1` / `1.0.1+3`)
+CHANGELOG.md              Release notes covering M0–M9B (`v1.0.2` / `1.0.2+4`)
 docs/                     Design and implementation contracts
 AGENTS.md                 Future-agent working rules
 .env.example              Public Supabase client placeholder template (no secrets)

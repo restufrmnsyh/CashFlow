@@ -15,3 +15,16 @@
 
 # app_links handles Android PKCE auth-callback deep links via plugin registration.
 -keep class com.llfbandit.app_links.** { *; }
+
+# Keep Google ML Kit on-device OCR and Firebase ComponentRegistrar DI graph
+# intact under AGP 9 / R8 full mode (prevents null SharedPrefManager in zzmj
+# and unsatisfied ComponentRegistrar dependencies in MlKitInitProvider).
+-keep class * implements com.google.firebase.components.ComponentRegistrar { *; }
+-keep class com.google.firebase.components.** { *; }
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.internal.mlkit_common.** { *; }
+-keep class com.google.android.gms.internal.mlkit_vision_common.** { *; }
+-keep class com.google.android.gms.internal.mlkit_vision_text_common.** { *; }
+-keep class com.google.android.libraries.vision.visionkit.** { *; }
+-dontwarn com.google.mlkit.**
+-dontwarn com.google.android.libraries.vision.visionkit.**

@@ -17,7 +17,12 @@ enum QuickAddOrigin {
 enum QuickAddAction {
   expense('Pengeluaran', 'Catat uang keluar', Icons.north_east),
   income('Pemasukan', 'Catat uang masuk', Icons.south_west),
-  transfer('Transfer', 'Pindahkan saldo antardompet', Icons.swap_horiz);
+  transfer('Transfer', 'Pindahkan saldo antardompet', Icons.swap_horiz),
+  scanReceipt(
+    'Pindai bukti bayar',
+    'Scan struk atau screenshot QRIS',
+    Icons.document_scanner_outlined,
+  );
 
   const QuickAddAction(this.label, this.description, this.icon);
   final String label;
@@ -50,18 +55,26 @@ Future<QuickAddAction?> showQuickAdd(BuildContext context) =>
                       _ => c.brandTint,
                     },
                   ),
-                  child: CashFlowIcon(
-                    switch (action) {
-                      QuickAddAction.expense => CashFlowGlyph.expense,
-                      QuickAddAction.income => CashFlowGlyph.income,
-                      QuickAddAction.transfer => CashFlowGlyph.transfer,
-                    },
-                    color: switch (action) {
-                      QuickAddAction.expense => c.negativeInk,
-                      QuickAddAction.income => c.positiveInk,
-                      _ => c.brand,
-                    },
-                  ),
+                  child: action == QuickAddAction.scanReceipt
+                      ? Icon(
+                          Icons.document_scanner_outlined,
+                          color: c.brand,
+                          size: 20,
+                        )
+                      : CashFlowIcon(
+                          switch (action) {
+                            QuickAddAction.expense => CashFlowGlyph.expense,
+                            QuickAddAction.income => CashFlowGlyph.income,
+                            QuickAddAction.transfer => CashFlowGlyph.transfer,
+                            QuickAddAction.scanReceipt =>
+                              CashFlowGlyph.activity,
+                          },
+                          color: switch (action) {
+                            QuickAddAction.expense => c.negativeInk,
+                            QuickAddAction.income => c.positiveInk,
+                            _ => c.brand,
+                          },
+                        ),
                 ),
                 title: Text(
                   action.label,
@@ -79,7 +92,7 @@ Future<QuickAddAction?> showQuickAdd(BuildContext context) =>
                 ),
                 onTap: () => Navigator.of(context).pop(action),
               ),
-              if (action != QuickAddAction.transfer)
+              if (action != QuickAddAction.scanReceipt)
                 Padding(
                   padding: const EdgeInsets.only(left: 52, right: 12),
                   child: Divider(color: c.border),
