@@ -20,30 +20,63 @@ import '../domain/receipt_scan_models.dart';
 /// transaction or transfer form so every financial commit stays atomic and
 /// user-confirmed.
 class ReceiptScanScreen extends ConsumerStatefulWidget {
-  const ReceiptScanScreen({super.key, this.origin, this.initialOcrResult});
+  const ReceiptScanScreen({
+    super.key,
+    this.origin,
+    this.initialOcrResult,
+    this.autoLaunchCamera = false,
+  });
 
   final QuickAddOrigin? origin;
   final ReceiptOcrResult? initialOcrResult;
+  final bool autoLaunchCamera;
 
   @override
   ConsumerState<ReceiptScanScreen> createState() => _ReceiptScanScreenState();
 }
 
 class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
+  bool _awaitingAutoLaunch = false;
+
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    _awaitingAutoLaunch =
+        widget.autoLaunchCamera && widget.initialOcrResult == null;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final incoming =
           widget.initialOcrResult ??
           ref.read(pendingSharedReceiptProvider.notifier).takePending();
       if (incoming != null) {
-        ref
+        if (_awaitingAutoLaunch) {
+          setState(() => _awaitingAutoLaunch = false);
+        }
+        await ref
             .read(receiptScanControllerProvider.notifier)
             .processOcrResult(incoming);
+        return;
+      }
+      if (widget.autoLaunchCamera) {
+        final cancelled = await ref
+            .read(receiptScanControllerProvider.notifier)
+            .scanFromCamera();
+        if (!mounted) return;
+        if (cancelled) {
+          _exitScreen();
+        } else if (_awaitingAutoLaunch) {
+          setState(() => _awaitingAutoLaunch = false);
+        }
       }
     });
+  }
+
+  void _exitScreen() {
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go(widget.origin?.path ?? '/home');
+    }
   }
 
   void _openPrefilledForm() {
@@ -71,18 +104,11 @@ class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
 
     return Scaffold(
       backgroundColor: c.canvas,
-      appBar: CashFlowAppBar(
-        title: 'Pindai bukti bayar',
-        onBack: () {
-          if (context.canPop()) {
-            context.pop();
-          } else {
-            context.go(widget.origin?.path ?? '/home');
-          }
-        },
-      ),
+      appBar: CashFlowAppBar(title: 'Pindai bukti bayar', onBack: _exitScreen),
       body: SafeArea(
         child: switch (state.status) {
+          ReceiptScanStatus.idle when _awaitingAutoLaunch =>
+            const _ScanningBody(),
           ReceiptScanStatus.idle => _CapturePickerBody(
             onCamera: ref
                 .read(receiptScanControllerProvider.notifier)
@@ -115,7 +141,9 @@ class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
                 .read(receiptScanControllerProvider.notifier)
                 .toggleRawText,
             onContinue: _openPrefilledForm,
-            onRescan: ref.read(receiptScanControllerProvider.notifier).reset,
+            onRescan: () => ref
+                .read(receiptScanControllerProvider.notifier)
+                .scanFromCamera(),
           ),
         },
       ),

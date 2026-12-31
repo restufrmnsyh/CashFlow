@@ -12,13 +12,16 @@ import android.provider.MediaStore
 import android.util.Log
 import androidx.core.content.FileProvider
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.util.concurrent.Executors
+import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 
 /**
  * Coordinates zero-permission system camera capture, Android Photo Picker,
@@ -115,7 +118,9 @@ class ReceiptOcrCoordinator(
         }
 
         if (requestCode == REQ_CAMERA_CAPTURE) {
-            val tempFile = pendingCameraFile
+            val filePath = data?.getStringExtra(ReceiptCameraActivity.EXTRA_FILE_PATH)
+            val scanSource = data?.getStringExtra(ReceiptCameraActivity.EXTRA_SOURCE) ?: "camera"
+            val tempFile = if (!filePath.isNullOrBlank()) File(filePath) else pendingCameraFile
             pendingCameraFile = null
             if (tempFile == null || !tempFile.exists() || tempFile.length() == 0L) {
                 tempFile?.delete()
@@ -125,7 +130,7 @@ class ReceiptOcrCoordinator(
             val fileUri = Uri.fromFile(tempFile)
             runOcrOnUri(
                 uri = fileUri,
-                source = "camera",
+                source = scanSource,
                 onCompleteCleanup = { tempFile.delete() },
                 onSuccess = { payload -> activity.runOnUiThread { result.success(payload) } },
                 onError = { code, message -> activity.runOnUiThread { result.error(code, message, null) } },
@@ -164,32 +169,16 @@ class ReceiptOcrCoordinator(
             result.error("BUSY", "Pemindaian sebelumnya masih berlangsung.", null)
             return
         }
-        val captureIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
-        if (captureIntent.resolveActivity(activity.packageManager) == null) {
-            result.error("NO_CAMERA", "Aplikasi kamera tidak ditemukan di perangkat ini.", null)
-            return
-        }
-        val tempDir = File(activity.cacheDir, "receipt_scan").apply { mkdirs() }
-        val tempFile = File(tempDir, "capture_${System.currentTimeMillis()}.jpg")
-        val authority = "${activity.packageName}.receiptfileprovider"
-        val contentUri = FileProvider.getUriForFile(activity, authority, tempFile)
-
-        captureIntent.putExtra(MediaStore.EXTRA_OUTPUT, contentUri)
-        captureIntent.addFlags(
-            Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION,
-        )
-        captureIntent.clipData = ClipData.newRawUri("receipt_capture", contentUri)
-
+        val scannerIntent = Intent(activity, ReceiptCameraActivity::class.java)
         pendingMethodResult = result
-        pendingCameraFile = tempFile
+        pendingCameraFile = null
         try {
             @Suppress("DEPRECATION")
-            activity.startActivityForResult(captureIntent, REQ_CAMERA_CAPTURE)
+            activity.startActivityForResult(scannerIntent, REQ_CAMERA_CAPTURE)
         } catch (e: Exception) {
-            Log.w(TAG, "Camera launch failed: ${e.javaClass.simpleName}")
+            Log.w(TAG, "In-app camera scanner launch failed: ${e.javaClass.simpleName}")
             pendingMethodResult = null
-            deletePendingCameraFile()
-            result.error("CAMERA_LAUNCH_FAILED", "Tidak dapat membuka kamera perangkat.", null)
+            result.error("CAMERA_LAUNCH_FAILED", "Tidak dapat membuka kamera pemindai.", null)
         }
     }
 
@@ -262,19 +251,16 @@ class ReceiptOcrCoordinator(
                 val image = InputImage.fromBitmap(bitmap, 0)
                 recognizer.process(image)
                     .addOnSuccessListener { visionText ->
-                        val orderedLines = mutableListOf<String>()
-                        for (block in visionText.textBlocks) {
-                            for (line in block.lines) {
-                                val trimmed = line.text.trim()
-                                if (trimmed.isNotEmpty()) {
-                                    orderedLines.add(trimmed)
-                                }
-                            }
+                        val orderedLines = reconstructVisualRows(visionText)
+                        val reconstructedRaw = if (orderedLines.isNotEmpty()) {
+                            orderedLines.joinToString("\n")
+                        } else {
+                            visionText.text
                         }
                         val payload = mapOf<String, Any>(
                             "status" to "ok",
                             "source" to source,
-                            "rawText" to visionText.text,
+                            "rawText" to reconstructedRaw,
                             "lines" to orderedLines,
                         )
                         onSuccess(payload)
@@ -304,6 +290,110 @@ class ReceiptOcrCoordinator(
                 )
             }
         }
+    }
+
+    /**
+     * Reconstructs visual top-to-bottom rows from ML Kit [Text] blocks so
+     * two-column thermal receipts (left label block + right amount block, e.g.
+     * "Grand Total :" | "28.500") are merged onto the same line left-to-right.
+     */
+    private fun reconstructVisualRows(visionText: Text): List<String> {
+        data class PositionedLine(
+            val text: String,
+            val left: Int,
+            val top: Int,
+            val bottom: Int,
+        ) {
+            val height: Int get() = max(1, bottom - top)
+            val centerY: Float get() = (top + bottom) / 2f
+        }
+
+        val positioned = mutableListOf<PositionedLine>()
+        val unboxed = mutableListOf<String>()
+
+        for (block in visionText.textBlocks) {
+            for (line in block.lines) {
+                val trimmed = line.text.trim()
+                if (trimmed.isEmpty()) continue
+                val box = line.boundingBox
+                if (box != null && box.height() > 0) {
+                    positioned.add(
+                        PositionedLine(
+                            text = trimmed,
+                            left = box.left,
+                            top = box.top,
+                            bottom = box.bottom,
+                        ),
+                    )
+                } else {
+                    unboxed.add(trimmed)
+                }
+            }
+        }
+
+        if (positioned.isEmpty()) return unboxed
+
+        positioned.sortWith(compareBy<PositionedLine>({ it.centerY }, { it.left }))
+
+        data class VisualRow(
+            val items: MutableList<PositionedLine>,
+            var avgCenterY: Float,
+            var avgHeight: Float,
+        )
+
+        val rows = mutableListOf<VisualRow>()
+        for (item in positioned) {
+            var matchedRow: VisualRow? = null
+            var bestDist = Float.MAX_VALUE
+            val startIdx = max(0, rows.size - 4)
+            for (idx in startIdx until rows.size) {
+                val row = rows[idx]
+                val refHeight = min(row.avgHeight, item.height.toFloat())
+                val dy = abs(item.centerY - row.avgCenterY)
+                val hasOverlap = row.items.any { existing ->
+                    val overlap = min(existing.bottom, item.bottom) - max(existing.top, item.top)
+                    val minH = min(existing.height, item.height).toFloat()
+                    overlap >= minH * 0.35f
+                }
+                if ((dy <= refHeight * 0.65f || hasOverlap) && dy < bestDist) {
+                    val sameColumnStacked = row.items.any { existing ->
+                        val sameXBand = abs(existing.left - item.left) < refHeight * 1.5f
+                        val overlap = min(existing.bottom, item.bottom) - max(existing.top, item.top)
+                        sameXBand && overlap < min(existing.height, item.height) * 0.25f
+                    }
+                    if (!sameColumnStacked) {
+                        bestDist = dy
+                        matchedRow = row
+                    }
+                }
+            }
+
+            if (matchedRow != null) {
+                matchedRow.items.add(item)
+                val count = matchedRow.items.size.toFloat()
+                matchedRow.avgCenterY =
+                    matchedRow.items.sumOf { it.centerY.toDouble() }.toFloat() / count
+                matchedRow.avgHeight =
+                    matchedRow.items.sumOf { it.height.toDouble() }.toFloat() / count
+            } else {
+                rows.add(
+                    VisualRow(
+                        items = mutableListOf(item),
+                        avgCenterY = item.centerY,
+                        avgHeight = item.height.toFloat(),
+                    ),
+                )
+            }
+        }
+
+        rows.sortBy { it.avgCenterY }
+        val result = ArrayList<String>(rows.size + unboxed.size)
+        for (row in rows) {
+            row.items.sortBy { it.left }
+            result.add(row.items.joinToString(" ") { it.text })
+        }
+        result.addAll(unboxed)
+        return result
     }
 
     private fun decodeSoftwareBitmap(uri: Uri): Bitmap? {

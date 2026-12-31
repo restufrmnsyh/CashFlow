@@ -9,15 +9,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 final class _FakeReceiptOcrGateway implements ReceiptOcrGateway {
-  _FakeReceiptOcrGateway({this.galleryResult, this.cameraError});
+  _FakeReceiptOcrGateway({
+    this.cameraResult,
+    this.galleryResult,
+    this.cameraError,
+  });
 
+  final ReceiptOcrResult? cameraResult;
   final ReceiptOcrResult? galleryResult;
   final ReceiptOcrException? cameraError;
+  int cameraLaunchCount = 0;
 
   @override
   Future<ReceiptOcrResult?> captureCamera() async {
+    cameraLaunchCount += 1;
     if (cameraError != null) throw cameraError!;
-    return null;
+    return cameraResult;
   }
 
   @override
@@ -42,6 +49,7 @@ void main() {
     Brightness brightness = Brightness.light,
     double textScale = 1.0,
     ReceiptOcrResult? initialOcrResult,
+    bool autoLaunchCamera = false,
   }) {
     return ProviderScope(
       overrides: [receiptOcrGatewayProvider.overrideWithValue(gateway)],
@@ -56,7 +64,10 @@ void main() {
           themeMode: brightness == Brightness.dark
               ? ThemeMode.dark
               : ThemeMode.light,
-          home: ReceiptScanScreen(initialOcrResult: initialOcrResult),
+          home: ReceiptScanScreen(
+            initialOcrResult: initialOcrResult,
+            autoLaunchCamera: autoLaunchCamera,
+          ),
         ),
       ),
     );
@@ -143,4 +154,32 @@ void main() {
     );
     expect(find.text('Isi transaksi manual'), findsOneWidget);
   });
+
+  testWidgets(
+    'autoLaunchCamera immediately launches live camera scanner and renders parsed result directly',
+    (tester) async {
+      final gateway = _FakeReceiptOcrGateway(
+        cameraResult: const ReceiptOcrResult(
+          rawText:
+              'GACOAN\nTotal : 28.501\nRounding : -1\nGrand Total : 28.500',
+          lines: [
+            'GACOAN',
+            'Total : 28.501',
+            'Rounding : -1',
+            'Grand Total : 28.500',
+          ],
+          source: ReceiptScanSource.camera,
+        ),
+      );
+
+      await tester.pumpWidget(
+        buildHarness(gateway: gateway, autoLaunchCamera: true),
+      );
+      await tester.pumpAndSettle();
+
+      expect(gateway.cameraLaunchCount, 1);
+      expect(find.text('Rp28.500'), findsOneWidget);
+      expect(find.text('GACOAN'), findsOneWidget);
+    },
+  );
 }

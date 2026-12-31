@@ -180,6 +180,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             initialOcrResult: state.extra is ReceiptOcrResult
                 ? state.extra as ReceiptOcrResult
                 : null,
+            autoLaunchCamera: state.extra is! ReceiptOcrResult,
           ),
         ),
       ),

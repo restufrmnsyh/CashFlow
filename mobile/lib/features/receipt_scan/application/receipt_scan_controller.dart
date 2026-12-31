@@ -4,10 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/database/database_providers.dart';
 import '../../../shared/providers/repository_providers.dart';
 import '../../../shared/widgets/quick_add.dart';
-import '../../categories/application/category_controllers.dart';
 import '../../categories/domain/category_models.dart';
 import '../../transactions/domain/transaction_models.dart';
-import '../../wallets/application/wallet_controllers.dart';
 import '../../wallets/domain/wallet_models.dart';
 import '../data/receipt_ocr_channel.dart';
 import '../domain/indonesian_receipt_parser.dart';
@@ -90,10 +88,10 @@ class ReceiptScanController extends Notifier<ReceiptScanState> {
   @override
   ReceiptScanState build() => const ReceiptScanState();
 
-  Future<void> scanFromCamera() =>
+  Future<bool> scanFromCamera() =>
       _runCapture(() => ref.read(receiptOcrGatewayProvider).captureCamera());
 
-  Future<void> scanFromGallery() =>
+  Future<bool> scanFromGallery() =>
       _runCapture(() => ref.read(receiptOcrGatewayProvider).pickGallery());
 
   Future<void> processOcrResult(ReceiptOcrResult ocr) async {
@@ -207,44 +205,51 @@ class ReceiptScanController extends Notifier<ReceiptScanState> {
     );
   }
 
-  Future<void> _runCapture(Future<ReceiptOcrResult?> Function() capture) async {
-    if (state.status == ReceiptScanStatus.scanning) return;
+  /// Runs a capture gateway call and returns `true` when the user cancelled
+  /// cleanly without producing an OCR result or error.
+  Future<bool> _runCapture(Future<ReceiptOcrResult?> Function() capture) async {
+    if (state.status == ReceiptScanStatus.scanning) return false;
     state = state.copyWith(
       status: ReceiptScanStatus.scanning,
       clearError: true,
     );
     try {
       final ocr = await capture();
-      if (!ref.mounted) return;
+      if (!ref.mounted) return false;
       if (ocr == null) {
         // User cancelled camera/gallery cleanly.
         state = state.draft != null
             ? state.copyWith(status: ReceiptScanStatus.ready)
             : const ReceiptScanState();
-        return;
+        return true;
       }
       await processOcrResult(ocr);
+      return false;
     } on ReceiptOcrException catch (e) {
-      if (!ref.mounted) return;
+      if (!ref.mounted) return false;
       state = ReceiptScanState(
         status: ReceiptScanStatus.error,
         errorMessage: e.message,
       );
+      return false;
     } catch (_) {
-      if (!ref.mounted) return;
+      if (!ref.mounted) return false;
       state = const ReceiptScanState(
         status: ReceiptScanStatus.error,
         errorMessage: 'Gagal memindai bukti bayar. Coba ambil ulang gambar.',
       );
+      return false;
     }
   }
 
   Future<List<CategoryRecord>> _loadActiveCategories() async {
     try {
-      final current = ref.read(allCategoriesProvider).asData?.value;
-      final List<CategoryRecord> all =
-          current ?? await ref.read(allCategoriesProvider.future);
-      return all.where((c) => !c.isArchived && c.deletedAt == null).toList();
+      final db = ref.read(ownerDatabaseProvider);
+      if (db == null) return const [];
+      return await ref
+          .read(categoryRepositoryProvider)
+          .watchCategories(includeArchived: false)
+          .first;
     } catch (_) {
       return const [];
     }
@@ -252,10 +257,12 @@ class ReceiptScanController extends Notifier<ReceiptScanState> {
 
   Future<List<WalletRecord>> _loadActiveWallets() async {
     try {
-      final current = ref.read(walletListProvider).asData?.value;
-      final WalletListState list =
-          current ?? await ref.read(walletListProvider.future);
-      return list.activeWallets.map((w) => w.wallet).toList();
+      final db = ref.read(ownerDatabaseProvider);
+      if (db == null) return const [];
+      return await ref
+          .read(walletRepositoryProvider)
+          .watchWallets(includeArchived: false)
+          .first;
     } catch (_) {
       return const [];
     }
