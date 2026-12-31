@@ -2,6 +2,21 @@
 
 All notable milestone deliverables for **CashFlow** (`com.restufrmnsyh.cashflow`) are documented here.
 
+## [1.0.4+6] - 2026-12-31 (`v1.0.4` — E-Wallet Live Camera Scanner & Two-Column Thermal OCR Hardening, M9D)
+
+### Highlights (M9D)
+- **E-Wallet Style Native Camera2 Scanner (`ReceiptCameraActivity.kt`, `ReceiptOcrCoordinator.kt`, `ReceiptScanScreen`):**
+  - Tapping *Pindai bukti bayar* now opens a fullscreen live Camera2 viewfinder directly (with Mint Green `#65D6AF` corner framing brackets, continuous auto-focus + tap-to-focus, flashlight/torch toggle, in-camera *Galeri* button using Android Photo Picker / `ACTION_OPEN_DOCUMENT` with zero storage permission, and instant back/close dismissal without an intermediate menu).
+  - Requests only the standard `CAMERA` runtime permission when needed (with a calm permission-denied fallback offering direct *Pilih dari Galeri* access and zero cloud image upload; temporary captures in `cacheDir/receipt_scan/` are deleted immediately after ML Kit OCR).
+  - Fixed Riverpod 3 `autoDispose` lookup in `ReceiptScanController` by querying `categoryRepositoryProvider` and `walletRepositoryProvider` directly.
+- **Two-Column Thermal Receipt OCR & `Grand Total` / `Rounding` Accuracy (`ReceiptOcrCoordinator.kt`, `indonesian_receipt_parser.dart`, `receipt_auto_categorizer.dart`):**
+  - Added spatial visual-row reconstruction (`reconstructVisualRows`) in `ReceiptOcrCoordinator.kt` using ML Kit `boundingBox` coordinates so wide two-column thermal slips (e.g. `Grand Total :` left + `28.500` right) merge onto the same line left-to-right.
+  - Added defense-in-depth Dart parser upgrades: split-column summary label/value block pairing, parking/footer notice exclusion (`Tarif Parkir`, `Mobil : Rp ... Motor : Rp ...` without breaking dedicated parking receipts), `Grand Total > Total > Subtotal` scoring fix, condensed thermal-font OCR digit normalization (`28.50O` / `28. 500`), and deterministic integer `Total + Rounding` reconciliation (`28.501 + (-1) = 28.500`).
+  - Filtered footer parking noise out of `ReceiptAutoCategorizer` and weighted merchant-name keyword matches higher than body text. Aligned `CashFlowAppInfo.version` to `1.0.4`.
+- **Signed Production R8 APK (`1.0.4+6`) & Verification:**
+  - `CashFlow-v1.0.4-android-release.apk` (`101,494,623` bytes / `96.79 MB`, SHA-256 `546800cc080c29bdae52611a2e309255046454cc1477bd6dc24c67ba270ee602`, identical upload signing cert `efec2a2e...329`, `0` embedded secrets, permissions: `INTERNET`, `CAMERA`, `ACCESS_NETWORK_STATE`, `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` — `0` storage permissions).
+  - Verified locally (`dart format` `219` files `0` changed, `flutter analyze --no-pub` `0` issues, `flutter test --no-pub` **`428 passed, 0 failed, 15 skipped`** incl. `17/17` `receipt_scan` unit/widget tests; `0` changes to `pubspec.lock`, 5 baseline migrations, Drift schema v1, or hosted Supabase config) and on physical **Android 16 (API 36)** via in-place upgrade (`1.0.3+5 → 1.0.4+6`, live camera preview, flashlight, in-camera gallery UI, and `Grand Total` parsing verified, `0` crash logcat).
+
 ## [1.0.3+5] - 2026-12-30 (`v1.0.3` — Offline Excel `.xlsx` Financial Recap Export, M9C)
 
 ### Highlights (M9C)

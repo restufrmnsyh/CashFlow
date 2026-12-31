@@ -8,11 +8,11 @@
 
 Aplikasi pencatatan keuangan pribadi Android yang *offline-first* untuk pengguna Indonesia — cepat, ringan, dan berbasis Rupiah bulat (tanpa pecahan desimal).
 
-[![Platform Android 7.0+](https://img.shields.io/badge/Platform-Android%207.0%2B-168566?style=flat-square&logo=android&logoColor=white)](https://github.com/restufrmnsyh/CashFlow/releases/tag/v1.0.3)
+[![Platform Android 7.0+](https://img.shields.io/badge/Platform-Android%207.0%2B-168566?style=flat-square&logo=android&logoColor=white)](https://github.com/restufrmnsyh/CashFlow/releases/tag/v1.0.4)
 [![Flutter 3.50](https://img.shields.io/badge/Flutter-3.50-02569B?style=flat-square&logo=flutter&logoColor=white)](mobile/pubspec.yaml)
-[![Release v1.0.3](https://img.shields.io/badge/Release-v1.0.3-3734A8?style=flat-square&logo=github&logoColor=white)](https://github.com/restufrmnsyh/CashFlow/releases/tag/v1.0.3)
+[![Release v1.0.4](https://img.shields.io/badge/Release-v1.0.4-3734A8?style=flat-square&logo=github&logoColor=white)](https://github.com/restufrmnsyh/CashFlow/releases/tag/v1.0.4)
 
-[**Unduh CashFlow v1.0.3 (Android APK)**](https://github.com/restufrmnsyh/CashFlow/releases/download/v1.0.3/CashFlow-v1.0.3-android-release.apk) &nbsp;·&nbsp; [Semua Rilis](https://github.com/restufrmnsyh/CashFlow/releases/latest) &nbsp;·&nbsp; [Changelog](CHANGELOG.md)
+[**Unduh CashFlow v1.0.4 (Android APK)**](https://github.com/restufrmnsyh/CashFlow/releases/download/v1.0.4/CashFlow-v1.0.4-android-release.apk) &nbsp;·&nbsp; [Semua Rilis](https://github.com/restufrmnsyh/CashFlow/releases/latest) &nbsp;·&nbsp; [Changelog](CHANGELOG.md)
 
 </div>
 
@@ -22,7 +22,7 @@ Aplikasi pencatatan keuangan pribadi Android yang *offline-first* untuk pengguna
 
 - **Multi-Dompet & Arsip Aman:** Kelola saldo tunai, rekening bank, maupun e-wallet; arsipkan dompet atau kategori lama tanpa menghapus riwayat.
 - **Pencatatan Cepat & Transfer Kanonik:** Catat pemasukan, pengeluaran, serta transfer antar-dompet dengan biaya admin terpisah agar total pengeluaran tetap akurat.
-- **Pindai Bukti Bayar (OCR Offline):** Ambil foto struk, pilih tangkapan layar QRIS/m-banking, atau langsung *Bagikan ke CashFlow* untuk mengisi nominal, tanggal, dan rekomendasi kategori otomatis di perangkat tanpa unggah gambar ke cloud.
+- **Pindai Bukti Bayar (Kamera Live & OCR Offline):** Langsung buka kamera pemindai ala e-wallet lengkap dengan senter (*flashlight*), *tap-to-focus*, dan tombol galeri, atau *Bagikan ke CashFlow* dari tangkapan layar QRIS/m-banking untuk membaca nominal, tanggal, dan kategori otomatis di perangkat tanpa unggah gambar ke cloud.
 - **Ekspor Rekap Excel (`.xlsx`) Offline:** Simpan atau bagikan laporan keuangan dalam 2 lembar kerja (`Ringkasan` & `Riwayat Transaksi`) dengan format angka Rupiah asli yang siap dihitung di Excel maupun Google Sheets.
 - **Anggaran Bulanan & *Safe-to-Spend*:** Pantau batas pengeluaran per kategori serta batas belanja harian berdasarkan sisa anggaran dan saldo dompet aktif.
 - **Offline-First & Tema Adaptif:** Data tersimpan lokal di perangkat (SQLite), mendukung tema Terang, Gelap, dan Ikuti Sistem, serta siap sinkronisasi cloud aman dengan isolasi akun.
@@ -31,39 +31,39 @@ Aplikasi pencatatan keuangan pribadi Android yang *offline-first* untuk pengguna
 
 ## Unduh (Android APK)
 
-- **Unduh langsung (`v1.0.3` / `1.0.3+5`):** [CashFlow-v1.0.3-android-release.apk](https://github.com/restufrmnsyh/CashFlow/releases/download/v1.0.3/CashFlow-v1.0.3-android-release.apk) (`96.70 MB`)
-- **Checksum SHA-256:** [CashFlow-v1.0.3-android-release.apk.sha256](https://github.com/restufrmnsyh/CashFlow/releases/download/v1.0.3/CashFlow-v1.0.3-android-release.apk.sha256)
-- **Halaman Rilis:** [GitHub Releases — Latest](https://github.com/restufrmnsyh/CashFlow/releases/latest) ([`v1.0.3`](https://github.com/restufrmnsyh/CashFlow/releases/tag/v1.0.3), [`v1.0.2`](https://github.com/restufrmnsyh/CashFlow/releases/tag/v1.0.2), [`v1.0.1`](https://github.com/restufrmnsyh/CashFlow/releases/tag/v1.0.1), [`v1.0.0`](https://github.com/restufrmnsyh/CashFlow/releases/tag/v1.0.0))
+- **Unduh langsung (`v1.0.4` / `1.0.4+6`):** [CashFlow-v1.0.4-android-release.apk](https://github.com/restufrmnsyh/CashFlow/releases/download/v1.0.4/CashFlow-v1.0.4-android-release.apk) (`96.79 MB`)
+- **Checksum SHA-256:** [CashFlow-v1.0.4-android-release.apk.sha256](https://github.com/restufrmnsyh/CashFlow/releases/download/v1.0.4/CashFlow-v1.0.4-android-release.apk.sha256)
+- **Halaman Rilis:** [GitHub Releases — Latest](https://github.com/restufrmnsyh/CashFlow/releases/latest) ([`v1.0.4`](https://github.com/restufrmnsyh/CashFlow/releases/tag/v1.0.4), [`v1.0.3`](https://github.com/restufrmnsyh/CashFlow/releases/tag/v1.0.3), [`v1.0.2`](https://github.com/restufrmnsyh/CashFlow/releases/tag/v1.0.2), [`v1.0.1`](https://github.com/restufrmnsyh/CashFlow/releases/tag/v1.0.1), [`v1.0.0`](https://github.com/restufrmnsyh/CashFlow/releases/tag/v1.0.0))
 
 | Detail | Nilai |
 |---|---|
-| Versi | `v1.0.3` (`1.0.3+5`) · Application ID `com.restufrmnsyh.cashflow` |
+| Versi | `v1.0.4` (`1.0.4+6`) · Application ID `com.restufrmnsyh.cashflow` |
 | Minimum Android | Android 7.0 (API 24)+ (teruji di Android 16 / API 36) |
-| Ukuran & Keamanan | `96.70 MB` (`101,396,167` bytes), signed R8 APK, `0` izin berbahaya |
-| Upgrade | *In-place* langsung di atas `v1.0.0`–`v1.0.2` tanpa uninstall & tanpa hapus data |
-| SHA-256 | `1fb03f952c1dee387b6f6b4e9595d7f1eaeb6df7ec33523006284dbb775c6005` |
+| Ukuran & Keamanan | `96.79 MB` (`101,494,623` bytes), signed R8 APK, hanya izin `CAMERA` opsional (`0` izin galeri/storage) |
+| Upgrade | *In-place* langsung di atas `v1.0.0`–`v1.0.3` tanpa uninstall & tanpa hapus data |
+| SHA-256 | `546800cc080c29bdae52611a2e309255046454cc1477bd6dc24c67ba270ee602` |
 
 ### Cara Instalasi
 
-1. Unduh file `CashFlow-v1.0.3-android-release.apk` di atas.
+1. Unduh file `CashFlow-v1.0.4-android-release.apk` di atas.
 2. Buka file APK di HP Android, aktifkan izin *Install unknown apps* bila diminta, lalu pasang (atau timpa versi lama tanpa uninstall).
 
 <details>
 <summary>Verifikasi checksum SHA-256 (opsional)</summary>
 
-Pastikan hasil hash cocok 100% dengan `1fb03f952c1dee387b6f6b4e9595d7f1eaeb6df7ec33523006284dbb775c6005`:
+Pastikan hasil hash cocok 100% dengan `546800cc080c29bdae52611a2e309255046454cc1477bd6dc24c67ba270ee602`:
 
 - **Windows (PowerShell):**
   ```powershell
-  (Get-FileHash .\CashFlow-v1.0.3-android-release.apk -Algorithm SHA256).Hash.ToLower()
+  (Get-FileHash .\CashFlow-v1.0.4-android-release.apk -Algorithm SHA256).Hash.ToLower()
   ```
 - **Linux:**
   ```bash
-  sha256sum -c CashFlow-v1.0.3-android-release.apk.sha256
+  sha256sum -c CashFlow-v1.0.4-android-release.apk.sha256
   ```
 - **macOS:**
   ```bash
-  shasum -a 256 CashFlow-v1.0.3-android-release.apk
+  shasum -a 256 CashFlow-v1.0.4-android-release.apk
   ```
 
 </details>
@@ -96,7 +96,7 @@ supabase/     Migrasi PostgreSQL 17, RLS, sync RPCs, pgTAP, & uji HTTP/konkurens
 ### Dokumen Utama
 - [Konteks Proyek](docs/PROJECT_CONTEXT.md) · [Arsitektur](docs/ARCHITECTURE.md) · [Aturan Bisnis](docs/BUSINESS_RULES.md) · [Skema Database](docs/DATABASE_SCHEMA.md)
 - [Spesifikasi Sinkronisasi](docs/SYNC_SPECIFICATION.md) · [Navigasi](docs/NAVIGATION.md) · [Design Tokens](docs/DESIGN_TOKENS.md) · [Pengujian](docs/TESTING.md)
-- [Riwayat Milestone (M0–M9C)](docs/TASKS.md) · [Production Deployment (M8A)](docs/M8A_PRODUCTION_DEPLOYMENT.md) · [Production Release (M8B)](docs/M8B_PRODUCTION_RELEASE.md) · [Changelog](CHANGELOG.md) · [Agent Rules](AGENTS.md)
+- [Riwayat Milestone (M0–M9D)](docs/TASKS.md) · [Production Deployment (M8A)](docs/M8A_PRODUCTION_DEPLOYMENT.md) · [Production Release (M8B)](docs/M8B_PRODUCTION_RELEASE.md) · [Changelog](CHANGELOG.md) · [Agent Rules](AGENTS.md)
 
 ### Menjalankan Secara Lokal
 ```bash

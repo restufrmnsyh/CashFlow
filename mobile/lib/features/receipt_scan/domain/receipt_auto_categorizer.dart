@@ -513,8 +513,11 @@ final class ReceiptAutoCategorizer {
     }
 
     // Tier 2: Indonesian semantic merchant/keyword dictionary matched to active
-    // user categories.
-    final haystack = '${merchantOrTitle ?? ''}\n$rawText'.toLowerCase();
+    // user categories. Strip non-transaction footer notices (e.g. "Tarif Parkir"
+    // on restaurant slips) and weigh merchant-title matches higher than body.
+    final merchantLower = (merchantOrTitle ?? '').toLowerCase();
+    final filteredBody = _stripFooterNoise(rawText).toLowerCase();
+    final haystack = '$merchantLower\n$filteredBody';
     final buckets = kind == 'income' ? _incomeBuckets : _expenseBuckets;
 
     _SemanticBucket? bestBucket;
@@ -522,7 +525,9 @@ final class ReceiptAutoCategorizer {
     for (final bucket in buckets) {
       var score = 0;
       for (final kw in bucket.keywords) {
-        if (haystack.contains(kw)) {
+        if (merchantLower.contains(kw)) {
+          score += kw.contains(' ') ? 5 : 4;
+        } else if (filteredBody.contains(kw)) {
           // Longer specific keywords (e.g. "kopi kenangan") weigh more.
           score += kw.contains(' ') ? 3 : 2;
         }
@@ -627,6 +632,27 @@ final class ReceiptAutoCategorizer {
       }
     }
     return (source: source, destination: destination);
+  }
+
+  String _stripFooterNoise(String rawText) {
+    final kept = <String>[];
+    var skipNext = false;
+    for (final line in rawText.split(RegExp(r'\r?\n'))) {
+      final lower = line.toLowerCase();
+      if (lower.contains('tarif parkir') ||
+          lower.contains('free parking') ||
+          lower.contains('ojol')) {
+        skipNext = lower.contains('tarif parkir');
+        continue;
+      }
+      if (skipNext) {
+        skipNext = false;
+        continue;
+      }
+      if (lower.contains('mobil') && lower.contains('motor')) continue;
+      kept.add(line);
+    }
+    return kept.join('\n');
   }
 
   String _normalize(String s) => s

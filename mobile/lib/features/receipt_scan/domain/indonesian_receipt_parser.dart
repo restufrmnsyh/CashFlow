@@ -237,7 +237,38 @@ final class IndonesianReceiptParser {
       caseSensitive: false,
     ).hasMatch(trimmed);
 
-    final matches = _currencyTokenPattern.allMatches(trimmed).toList();
+    // Normalize common tall/condensed thermal-printer OCR confusions inside
+    // numeric amounts: stray spaces around thousand separators ("28. 500"),
+    // colon read for dot before 3 digits ("28:500"), and letter O/o misread
+    // for zero inside digit clusters ("28.50O" / "28.5OO").
+    var normalized = trimmed
+        .replaceAllMapped(
+          RegExp(r'(\d)\s*([.,])\s*(\d{3})(?!\d)'),
+          (m) => '${m.group(1)}${m.group(2)}${m.group(3)}',
+        )
+        .replaceAllMapped(
+          RegExp(r'(\d{1,3}):(\d{3})(?!\d)'),
+          (m) => '${m.group(1)}.${m.group(2)}',
+        );
+    if (allowPlainDigits ||
+        hasCurrencyPrefix ||
+        RegExp(r'\d[.,][0-9Oo]{3}(?!\d)').hasMatch(normalized)) {
+      normalized = normalized.replaceAllMapped(
+        RegExp(r'(?<=\d)[.,][0-9Oo]{3}(?:[.,][0-9Oo]{3})*(?!\w)'),
+        (m) => m.group(0)!.replaceAll(RegExp(r'[Oo]'), '0'),
+      );
+      normalized = normalized.replaceAllMapped(
+        RegExp(r'\b[0-9Oo]{1,3}(?:[.,][0-9Oo]{3})+\b'),
+        (m) {
+          final tok = m.group(0)!;
+          return RegExp(r'\d').hasMatch(tok)
+              ? tok.replaceAll(RegExp(r'[Oo]'), '0')
+              : tok;
+        },
+      );
+    }
+
+    final matches = _currencyTokenPattern.allMatches(normalized).toList();
     if (matches.isEmpty) return null;
 
     int? best;
@@ -287,14 +318,99 @@ final class IndonesianReceiptParser {
     return best;
   }
 
+  static final RegExp _dividerOnlyPattern = RegExp(r'^[\-=_*•.,:\s]{3,}$');
+
+  static final RegExp _standaloneNumericLinePattern = RegExp(
+    r'^(?:rp\.?|idr)?\s*[+-]?\s*(?:\d{1,3}(?:[.,]\d{3})+|\d{1,9})(?:[.,]\d{2})?-?$',
+    caseSensitive: false,
+  );
+
   List<String> _normalizeLines(ReceiptOcrResult ocr) {
     final source = ocr.lines.isNotEmpty
         ? ocr.lines
         : ocr.rawText.split(RegExp(r'\r?\n'));
-    return source
+    final cleaned = source
         .map((line) => line.replaceAll(RegExp(r'\s+'), ' ').trim())
-        .where((line) => line.isNotEmpty)
+        .where((line) => line.isNotEmpty && !_dividerOnlyPattern.hasMatch(line))
         .toList(growable: false);
+    return _pairSplitColumnBlocks(cleaned);
+  }
+
+  /// Defense-in-depth for two-column receipts where OCR emitted a block of
+  /// summary labels followed immediately by an equal-length block of standalone
+  /// numeric values (e.g. `Subtotal :`, `PB1 :`, `Grand Total :` followed by
+  /// `25.910`, `2.591`, `28.500`).
+  List<String> _pairSplitColumnBlocks(List<String> lines) {
+    if (lines.length < 4) return lines;
+    final result = <String>[];
+    var i = 0;
+    while (i < lines.length) {
+      if (_isSplitColumnSummaryLabel(lines[i])) {
+        var labelEnd = i;
+        while (labelEnd < lines.length &&
+            _isSplitColumnSummaryLabel(lines[labelEnd])) {
+          labelEnd++;
+        }
+        final labelCount = labelEnd - i;
+        if (labelCount >= 2 && labelEnd + labelCount <= lines.length) {
+          var allValues = true;
+          for (var k = 0; k < labelCount; k++) {
+            if (!_standaloneNumericLinePattern.hasMatch(lines[labelEnd + k])) {
+              allValues = false;
+              break;
+            }
+          }
+          // Ensure the value block is not part of a longer unmatched numeric
+          // run (exact count parity avoids mis-aligning shifted rows).
+          final nextAfterValuesIsNumeric =
+              labelEnd + labelCount < lines.length &&
+              _standaloneNumericLinePattern.hasMatch(
+                lines[labelEnd + labelCount],
+              );
+          if (allValues && !nextAfterValuesIsNumeric) {
+            for (var k = 0; k < labelCount; k++) {
+              result.add('${lines[i + k]} ${lines[labelEnd + k]}');
+            }
+            i = labelEnd + labelCount;
+            continue;
+          }
+        }
+      }
+      result.add(lines[i]);
+      i++;
+    }
+    return result;
+  }
+
+  bool _isSplitColumnSummaryLabel(String line) {
+    if (parseIndonesianAmountToken(line, allowPlainDigits: true) != null) {
+      return false;
+    }
+    final lower = line.toLowerCase();
+    const summaryTokens = [
+      'grand total',
+      'subtotal',
+      'sub total',
+      'total',
+      'pb1',
+      'pb 1',
+      'ppn',
+      'pajak',
+      'tax',
+      'service',
+      'rounding',
+      'pembulatan',
+      'diskon',
+      'discount',
+      'cash',
+      'tunai',
+      'change',
+      'kembalian',
+      'kembali',
+      'biaya',
+      'nominal',
+    ];
+    return summaryTokens.any(lower.contains);
   }
 
   ReceiptDetectedKind _detectKind(String joinedLower, List<String> lines) {
@@ -431,21 +547,35 @@ final class IndonesianReceiptParser {
   int? _extractPrimaryAmount(List<String> lines) {
     int? bestAmount;
     var bestScore = -10000;
+    var bestLineIndex = -1;
+    var bestWasVeryHigh = false;
+    final allParsedAmounts = <int>{};
+    var hasGrandTotalLine = false;
 
     for (var i = 0; i < lines.length; i++) {
       final line = lines[i];
       final lower = line.toLowerCase();
       final prevLower = i > 0 ? lines[i - 1].toLowerCase() : '';
+      final prev2Lower = i > 1 ? lines[i - 2].toLowerCase() : '';
 
-      // Skip obvious non-amount lines (dates, IDs, phone numbers, account numbers).
+      if (_isGrandTotalLabel(lower)) {
+        hasGrandTotalLine = true;
+      }
+
+      // Skip obvious non-amount lines (dates, IDs, phone numbers, account
+      // numbers, or non-transaction footers like parking tariff notices).
       if (_isReferenceOrContactLine(lower)) continue;
+      if (_isNonTransactionFooterLine(lower, prevLower)) continue;
 
       final amount = parseIndonesianAmountToken(
         line,
         allowPlainDigits:
-            _hasStrongAmountLabel(lower) || _hasStrongAmountLabel(prevLower),
+            _hasStrongAmountLabel(lower) ||
+            _hasStrongAmountLabel(prevLower) ||
+            _isGrandTotalLabel(prev2Lower),
       );
       if (amount == null || amount <= 0) continue;
+      allParsedAmounts.add(amount);
 
       var score = 0;
       if (RegExp(r'\b(?:rp\.?|idr)\b', caseSensitive: false).hasMatch(line)) {
@@ -455,10 +585,30 @@ final class IndonesianReceiptParser {
         score += 8;
       }
 
-      score += _labelScore(lower);
-      // Two-line digital receipt pattern: label on line i-1, "Rp45.000" on line i.
-      if (i > 0 && parseIndonesianAmountToken(lines[i - 1]) == null) {
-        score += (_labelScore(prevLower) * 8) ~/ 10;
+      final ownLabelScore = _labelScore(lower);
+      var effectiveLabelScore = ownLabelScore;
+      score += ownLabelScore;
+      // Two-line digital receipt pattern: label-only line i-1 (no value/number)
+      // followed by a bare amount line i ("Rp45.000") with no label of its own.
+      if (ownLabelScore == 0 &&
+          i > 0 &&
+          parseIndonesianAmountToken(lines[i - 1], allowPlainDigits: true) ==
+              null &&
+          !RegExp(r'(?:^|[\s:])[+-]?\d+(?:$|\s)').hasMatch(lines[i - 1])) {
+        final inherited = (_labelScore(prevLower) * 8) ~/ 10;
+        score += inherited;
+        effectiveLabelScore = inherited;
+      } else if (ownLabelScore == 0 &&
+          i > 1 &&
+          _isGrandTotalLabel(prev2Lower) &&
+          parseIndonesianAmountToken(lines[i - 2], allowPlainDigits: true) ==
+              null &&
+          parseIndonesianAmountToken(lines[i - 1], allowPlainDigits: true) ==
+              null) {
+        // Resilient 2-line lookahead when an extra symbol/separator slipped
+        // between "Grand Total :" and its bare amount.
+        score += 46;
+        effectiveLabelScore = 46;
       }
 
       // Thermal receipts usually put final total in the lower half of the slip.
@@ -470,11 +620,67 @@ final class IndonesianReceiptParser {
           (score == bestScore && (bestAmount == null || amount > bestAmount))) {
         bestScore = score;
         bestAmount = amount;
+        bestLineIndex = i;
+        bestWasVeryHigh = effectiveLabelScore >= 46;
       }
     }
 
-    if (bestScore < 0) return null;
+    if (bestScore < 0 || bestAmount == null) return null;
+
+    // Integer rounding reconciliation (e.g. Indonesian POS receipts with
+    // "Total : 28.501", "Rounding : -1", "Grand Total : 28.500"): if plain
+    // Total won because Grand Total's tall thermal digits were garbled, apply
+    // the exact integer rounding delta deterministically.
+    if (!bestWasVeryHigh) {
+      final rounding = _extractSignedRoundingDelta(lines);
+      if (rounding != null && rounding.delta != 0) {
+        final reconciled = bestAmount + rounding.delta;
+        final roundingImmediatelyFollowsTotal =
+            bestLineIndex >= 0 &&
+            rounding.lineIndex > bestLineIndex &&
+            rounding.lineIndex <= bestLineIndex + 2;
+        if (reconciled > 0 &&
+            (hasGrandTotalLine ||
+                allParsedAmounts.contains(reconciled) ||
+                roundingImmediatelyFollowsTotal)) {
+          return reconciled;
+        }
+      }
+    }
+
     return bestAmount;
+  }
+
+  bool _isGrandTotalLabel(String lower) =>
+      lower.contains('grand total') ||
+      lower.contains('grandtotal') ||
+      lower.contains('grand tota1') ||
+      lower.contains('grand totai') ||
+      lower.contains('g. total') ||
+      lower.contains('g.total');
+
+  ({int delta, int lineIndex})? _extractSignedRoundingDelta(
+    List<String> lines,
+  ) {
+    final signedPattern = RegExp(r'(?:^|[\s:])([+-])\s*(\d{1,3})\b');
+    for (var i = 0; i < lines.length; i++) {
+      final lower = lines[i].toLowerCase();
+      if (!lower.contains('rounding') && !lower.contains('pembulatan')) {
+        continue;
+      }
+      final sameMatch = signedPattern.firstMatch(lines[i]);
+      final targetMatch =
+          sameMatch ??
+          (i + 1 < lines.length
+              ? signedPattern.firstMatch(lines[i + 1])
+              : null);
+      if (targetMatch == null) continue;
+      final sign = targetMatch.group(1) == '-' ? -1 : 1;
+      final mag = int.tryParse(targetMatch.group(2)!);
+      if (mag == null || mag == 0 || mag > 999) continue;
+      return (delta: sign * mag, lineIndex: i);
+    }
+    return null;
   }
 
   bool _isReferenceOrContactLine(String lower) {
@@ -508,6 +714,30 @@ final class IndonesianReceiptParser {
     return false;
   }
 
+  bool _isNonTransactionFooterLine(String lower, String prevLower) {
+    const footerTokens = [
+      'tarif parkir',
+      'free parking',
+      'ojol',
+      'kritik dan keluhan',
+      'survey kepuasan',
+      'scan qr-code',
+      'scan qr code',
+      'denda',
+    ];
+    if (footerTokens.any(lower.contains)) return true;
+    if (prevLower.contains('tarif parkir') ||
+        prevLower.contains('free parking')) {
+      return true;
+    }
+    // Universal Indonesian parking tariff line on store/restaurant footers:
+    // e.g. "Mobil : Rp. 3.000 Motor : Rp. 2.000".
+    if (lower.contains('mobil') && lower.contains('motor')) {
+      return true;
+    }
+    return false;
+  }
+
   bool _hasStrongAmountLabel(String lower) =>
       lower.contains('total') ||
       lower.contains('nominal') ||
@@ -517,10 +747,17 @@ final class IndonesianReceiptParser {
 
   int _labelScore(String lower) {
     var score = 0;
+    final isSubtotal =
+        lower.contains('subtotal') || lower.contains('sub total');
     const veryHigh = [
       'total bayar',
       'total pembayaran',
       'grand total',
+      'grandtotal',
+      'grand tota1',
+      'grand totai',
+      'g. total',
+      'g.total',
       'jumlah bayar',
       'total tagihan',
       'total transaksi',
@@ -530,7 +767,6 @@ final class IndonesianReceiptParser {
       'total harga',
     ];
     const high = ['total', 'nominal', 'jumlah', 'tagihan'];
-    const medium = ['subtotal', 'sub total', 'harga'];
     const negative = [
       'kembalian',
       'kembali',
@@ -542,8 +778,13 @@ final class IndonesianReceiptParser {
       'hemat',
       'potongan',
       'ppn',
+      'pb1',
+      'pb 1',
       'pajak',
       'tax',
+      'service charge',
+      'rounding',
+      'pembulatan',
       'poin',
       'point',
       'saldo',
@@ -553,18 +794,19 @@ final class IndonesianReceiptParser {
       'biaya transfer',
       'biaya layanan',
       'admin fee',
+      'tarif parkir',
     ];
 
     for (final k in veryHigh) {
       if (lower.contains(k)) score += 60;
     }
-    if (score == 0) {
+    if (score == 0 && !isSubtotal) {
       for (final k in high) {
         if (lower.contains(k)) score += 35;
       }
     }
-    for (final k in medium) {
-      if (lower.contains(k)) score += 10;
+    if (isSubtotal || lower.contains('harga')) {
+      score += 10;
     }
     for (final k in negative) {
       if (lower.contains(k)) score -= 70;
